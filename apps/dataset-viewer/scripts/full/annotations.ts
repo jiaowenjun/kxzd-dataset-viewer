@@ -1,17 +1,23 @@
-import { datasetRoot, labelsDir } from '../paths.ts'
+import { datasetIndex, readDataset } from '../dataset.ts'
+import { datasetRoot } from '../paths.ts'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
-import { pageId, type DatasetIndex } from '../../src/catalog.ts'
+import { pageId } from '../../src/catalog.ts'
 import { parseAnnotations } from '../../src/page-document.ts'
 import { matchesScan } from '../../src/scan-annotations.ts'
 
 const out = resolve(process.argv[2])
-const { pages }: DatasetIndex = JSON.parse(readFileSync(join(datasetRoot, 'manifest.json'), 'utf8'))
-const { blank, pending, covers }: Record<string, number[]> =
-  JSON.parse(readFileSync(join(datasetRoot, 'labels/coverage.json'), 'utf8'))
+const source = readDataset(datasetRoot)
+const index = datasetIndex(source)
+const entries = new Map(index.pages.map(entry => [entry.page, entry]))
+const pages = source.pages
+const blank = pages.filter(page => page.coverageStatus === 'unannotated').map(page => page.page)
+const pending = pages.filter(page => page.coverageStatus === 'pending').map(page => page.page)
+const covers: number[] = []
 const skip = new Set([...blank, ...pending])
 const stats = { start: pages[0].page, end: pages.at(-1)!.page, pages: [] as number[], blank, pending,
+  sourceImages: {} as Record<number, { path: string; width: number; height: number; sha256: string }>,
   covers, glyphs: 0, cells: 0, missingFrame: [] as number[], missingLayout: [] as number[],
   missingOCR: [] as number[], missingGeometry: [] as number[] }
 const large = new Set<string>([' '])
@@ -20,14 +26,16 @@ const dest = join(out, 'site/annotations')
 const lock = JSON.parse(readFileSync(new URL('../../../../dataset.lock.json', import.meta.url), 'utf8'))
 const version = lock.dataset.releaseVersion ?? lock.dataset.sourceCommit.slice(0, 12)
 mkdirSync(dest, { recursive: true })
-for (const entry of pages) {
-  const page = entry.page
+for (const sourcePage of pages) {
+  const page = sourcePage.page
   if (skip.has(page)) continue
+  const entry = entries.get(page)!
+  if (!sourcePage.image || !sourcePage.imageUrl) throw new Error('已标注页缺少原图 ' + page)
   const name = pageId(page) + '.json'
-  const bytes = readFileSync(join(labelsDir, name))
+  const bytes = readFileSync(sourcePage.annotationFile)
   const doc = JSON.parse(bytes.toString())
   const data = parseAnnotations(doc, page)
-  if (!entry.image || !matchesScan(data, entry) || doc.image.path !== entry.image
+  if (!matchesScan(data, entry) || doc.image.path !== sourcePage.image.path
     || !/^[0-9a-f]{64}$/.test(doc.provenance.source_text_sha256))
     throw new Error('标注与原图或转写不一致 ' + page)
   if (!data.layout) stats.missingLayout.push(page)
@@ -35,6 +43,12 @@ for (const entry of pages) {
   if (!data.shapes.frame.length) stats.missingFrame.push(page)
   if (!data.shapes.smallGlyph.length && !data.shapes.largeGlyph.length) stats.missingGeometry.push(page)
   stats.pages.push(page)
+  stats.sourceImages[page] = {
+    path: sourcePage.imageUrl,
+    width: sourcePage.image.width,
+    height: sourcePage.image.height,
+    sha256: sourcePage.image.sha256,
+  }
   stats.glyphs += doc.glyphs.length
   stats.cells += doc.cells.length
   for (const ch of doc.transcription.replace(/\s/gu, '') + Object.values(data.layout?.register ?? {}).join('')) small.add(ch)

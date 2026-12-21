@@ -3,7 +3,7 @@ import { ChevronDown, Frame } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ButtonGroup, ButtonGroupSeparator } from '@/components/ui/button-group'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { pageId, readAnnotation, scanMatchesSize, type PageDirectory, type PageEntry } from './catalog'
+import { readAnnotation, scanMatchesSize, type PageDirectory, type PageEntry } from './catalog'
 import { ProgressiveScan, previewUrl } from './progressive-scan'
 import { parseAnnotations } from './page-document'
 import { MatrixPage } from './renderer/MatrixPage'
@@ -40,6 +40,11 @@ export function useScanAnnotations(entry?: PageEntry) {
   useEffect(() => {
     setResult(undefined)
     if (!entry?.image) return
+    const annotation = entry.annotation
+    if (!annotation) {
+      setResult({ page: entry.page, status: '此页暂无标注', data: null })
+      return
+    }
     const controller = new AbortController()
     const { signal } = controller
     const finish = (status: string, data: ScanAnnotations | null = null) => {
@@ -47,12 +52,11 @@ export function useScanAnnotations(entry?: PageEntry) {
     }
     const load = async () => {
       try {
-        const path = entry.annotation ?? `annotations/${pageId(entry.page)}.json`
-        const response = await fetch(import.meta.env.BASE_URL + path, { signal })
+        const response = await fetch(import.meta.env.BASE_URL + annotation, { signal })
         if (response.status === 404 || response.headers.get('content-type')?.includes('text/html'))
           return finish('此页暂无标注')
         if (!response.ok) return finish('标注读取失败')
-        const data = parseAnnotations(await readAnnotation(response, path), entry.page)
+        const data = parseAnnotations(await readAnnotation(response, annotation), entry.page)
         if (!matchesScan(data, entry)) return finish('标注与原图不符')
         if (!data.ocr && !layers.some(key => data.shapes[key].length)) return finish('此页暂无标注')
         finish('', data)

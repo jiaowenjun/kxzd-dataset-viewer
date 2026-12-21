@@ -19,7 +19,7 @@ jobs:
     env:
       # 打包内置示例（scripts/pack-sample.ts）裁剪字体、生成预览用的 Python
       FONT_PYTHON: python
-      DATASET_DIR: kxzd-dataset
+      DATASET_DIR: kxzd-ocr-dataset
     steps:
       - uses: actions/checkout@v7
         with:
@@ -28,13 +28,11 @@ jobs:
       - name: 检出锁定的数据版本
         uses: actions/checkout@v7
         with:
-          repository: jiaowenjun/kxzd-dataset
-          ref: 54a10f615c8d398fe885da0f878212bd803fa5c7
-          path: kxzd-dataset
+          repository: jiaowenjun/kxzd-ocr-dataset
+          ref: 1a94fd7c0de48cf97b35755ec4acca74745e84b5
+          path: kxzd-ocr-dataset
           sparse-checkout: |
-            manifest.json
-            labels/annotations
-            labels/coverage.json
+            data
             fonts
             fonts.css
           persist-credentials: false

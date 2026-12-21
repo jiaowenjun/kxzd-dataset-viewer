@@ -1,14 +1,12 @@
 import { equal, ok } from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { test } from 'node:test'
-import { datasetRoot } from '../scripts/paths.ts'
 import { ocrPaper } from '../src/ocr-paper.ts'
 import { registerLayout } from '../src/renderer/register-layout.ts'
 import { EMPTY_STROKES_PLACEHOLDER, parseRegisterLine } from '../src/renderer/register-line.ts'
 import { framePosition } from '../src/scan-zoom.ts'
+import { example } from './examples.ts'
 
-const reference = JSON.parse(readFileSync(join(datasetRoot, 'labels/annotations/kwyd-00312.json'), 'utf8'))
+const reference = example(312)
 const [left, top, right, bottom] = reference.frame_annotation.bbox_xyxy
 const grid = { cols: 16, rows: 24 }
 

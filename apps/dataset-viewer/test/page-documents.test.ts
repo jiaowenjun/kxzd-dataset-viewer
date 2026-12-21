@@ -1,38 +1,35 @@
 import { deepEqual, equal, ok } from 'node:assert/strict'
-import { pageId } from '../src/catalog.ts'
-import { readFileSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { readDataset } from '../scripts/dataset.ts'
 import { datasetRoot } from '../scripts/paths.ts'
+import { pageId } from '../src/catalog.ts'
 import { test } from 'node:test'
 
-const annotations = join(datasetRoot, 'labels/annotations')
-const catalog = JSON.parse(readFileSync(join(datasetRoot, 'manifest.json'), 'utf8'))
-const pages = new Map(catalog.pages.map(page => [page.page, page]))
+const dataset = readDataset(datasetRoot)
+const pages = new Map(dataset.pages.map(page => [page.page, page]))
+const annotated = dataset.pages.filter(page => !page.coverageStatus)
 
-test('the local catalog contains ordered page identities and relative scan names only', () => {
-  equal(pages.size, catalog.pages.length)
+test('collection manifests contain ordered page identities and dataset-relative image paths', () => {
+  equal(pages.size, dataset.pages.length)
   let previous = 0
-  for (const entry of catalog.pages) {
-    deepEqual(Object.keys(entry).sort(), ['height', 'image', 'page', 'sha256', 'width'])
+  for (const entry of dataset.pages) {
     ok(Number.isInteger(entry.page) && entry.page > previous)
     previous = entry.page
     if (entry.image === null) {
-      deepEqual([entry.width, entry.height, entry.sha256], [null, null, null])
+      equal(entry.imageUrl, null)
     } else {
-      ok(/^images\/\d{2}\.[^/]+\/[^/\\]+\.jpg$/.test(entry.image))
-      ok(entry.width > 0 && entry.height > 0 && /^[0-9a-f]{64}$/.test(entry.sha256))
+      ok(entry.image.path.startsWith('images/'))
+      ok(entry.imageUrl?.startsWith(`data/${entry.collection.name}/images/`))
+      ok(entry.image.width > 0 && entry.image.height > 0 && /^[0-9a-f]{64}$/.test(entry.image.sha256))
     }
   }
 })
 
 test('every page has a label or an explicit coverage status, even without a scan checkout', () => {
-  const { blank, pending, covers } = JSON.parse(readFileSync(join(datasetRoot, 'labels/coverage.json'), 'utf8'))
-  const excluded = new Set([...blank, ...pending])
-  equal(excluded.size, blank.length + pending.length)
-  for (const page of excluded) ok(pages.has(page))
-  for (const page of covers) ok(pages.has(page) && !excluded.has(page))
-  const required = catalog.pages.filter(({ page }) => !excluded.has(page)).map(({ page }) => pageId(page) + '.json')
-  deepEqual(readdirSync(annotations).filter(name => name.endsWith('.json')).sort(), required)
+  equal(annotated.length + dataset.pages.filter(page => page.coverageStatus).length, dataset.pages.length)
+  for (const page of dataset.pages.filter(page => page.coverageStatus))
+    ok(['pending', 'unannotated'].includes(page.coverageStatus!))
+  for (const page of annotated) ok(page.image && pages.has(page.page))
 })
 
 function index(items) {
@@ -42,7 +39,7 @@ function index(items) {
 }
 
 test('312 preserves indents, explicit spaces, title fragments and the separate register', () => {
-  const doc = JSON.parse(readFileSync(join(annotations, 'kwyd-00312.json'), 'utf8'))
+  const doc = JSON.parse(readFileSync(pages.get(312)!.annotationFile, 'utf8'))
   equal(doc.glyphs.length, 236)
   equal(doc.glyphs.filter(g => g.size_class === 'large').length, 11)
   const blanks = doc.cells.filter(c => c.empty).map(c => c.grid_bbox)
@@ -56,9 +53,9 @@ test('312 preserves indents, explicit spaces, title fragments and the separate r
   equal(doc.layout_detection.fish_tail_column.source_register, '{子集上 一部 一}')
 })
 
-for (const file of readdirSync(annotations).filter(name => name.endsWith('.json'))) {
-  test(`${file} — scan identity, transcription source, geometry, links and reading order`, () => {
-    const d = JSON.parse(readFileSync(join(annotations, file), 'utf8'))
+for (const sourcePage of annotated) {
+  test(`${sourcePage.page_id}.json — scan identity, transcription source, geometry, links and reading order`, () => {
+    const d = JSON.parse(readFileSync(sourcePage.annotationFile, 'utf8'))
     const page = pages.get(d.source.source_page)
     ok(page?.image)
     equal(d.schema_version, 'kangxi-page-annotation/2.0')
@@ -84,12 +81,12 @@ for (const file of readdirSync(annotations).filter(name => name.endsWith('.json'
       equal(frame.bbox_xyxy.length, 4)
       ok(/^[a-f0-9]{64}$/.test(d.provenance.scan_grid_algorithm_sha256))
     }
-    equal(file, d.page_id + '.json')
-    equal(d.image.path, page.image)
+    equal(sourcePage.page_id, d.page_id)
+    equal(d.image.path, page.image.path)
     ok(/^[0-9a-f]{64}$/.test(d.provenance.source_text_sha256))
-    equal(d.image.sha256, page.sha256)
-    equal(d.image.width, page.width)
-    equal(d.image.height, page.height)
+    equal(d.image.sha256, page.image.sha256)
+    equal(d.image.width, page.image.width)
+    equal(d.image.height, page.image.height)
     const columns = index(d.columns), regions = index(d.regions), cells = index(d.cells), glyphs = index(d.glyphs)
     index(d.marks)
     for (const item of [d.frame_annotation, ...d.frame_edges, ...d.columns, ...d.regions, ...d.cells, ...d.glyphs, ...d.marks]) {

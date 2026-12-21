@@ -1,8 +1,9 @@
-import { constants, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { constants, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve, sep } from 'node:path'
 import { loadEnv } from 'vite'
 import type { DatasetIndex } from '../../src/catalog.ts'
-import { datasetRoot, labelsDir } from '../paths.ts'
+import { datasetIndex, readDataset } from '../dataset.ts'
+import { datasetRoot } from '../paths.ts'
 import { installViewer, readIndex, viewerCatalog } from './prepare.ts'
 
 const root = resolve(import.meta.dirname, '../..')
@@ -38,14 +39,30 @@ export function localResources(index: DatasetIndex, mode: string) {
 // Static builds include the available previews and subsets, without copying all original scans.
 if (import.meta.main) {
   const site = join(root, 'dist')
-  for (const name of ['manifest.json', 'fonts.css'])
-    copyFileSync(join(datasetRoot, name), join(site, name))
-  cpSync(labelsDir, join(site, 'annotations'), { recursive: true, mode: constants.COPYFILE_FICLONE })
-  const { files, sources } = localResources(readIndex(join(site, 'manifest.json')), 'production')
+  const source = readDataset(datasetRoot)
+  const index = datasetIndex(source)
+  cpSync(join(datasetRoot, 'data'), join(site, 'data'), {
+    recursive: true,
+    mode: constants.COPYFILE_FICLONE,
+    filter: file => !file.split(sep).includes('images'),
+  })
+  const fontCss = join(datasetRoot, 'fonts.css')
+  if (existsSync(fontCss)) copyFileSync(fontCss, join(site, 'fonts.css'))
+  else writeFileSync(join(site, 'fonts.css'), '')
+  const siteIndex: DatasetIndex = {
+    ...index,
+    pages: index.pages.map(entry => {
+      if (!entry.image) return entry
+      const bucket = String(Math.floor(entry.page / 100)).padStart(3, '0')
+      const original = `images/original/${bucket}/kwyd-${String(entry.page).padStart(5, '0')}.jpg`
+      return { ...entry, image: original, original }
+    }),
+  }
+  const { files, sources } = localResources(siteIndex, 'production')
   for (const [name, path] of files) {
     const dst = join(site, name)
     mkdirSync(dirname(dst), { recursive: true })
     copyFileSync(path, dst, constants.COPYFILE_FICLONE)
   }
-  installViewer(site, site, sources)
+  installViewer(site, site, sources, siteIndex)
 }

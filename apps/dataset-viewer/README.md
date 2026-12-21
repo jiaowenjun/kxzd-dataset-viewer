@@ -1,23 +1,23 @@
 # 康熙字典 OCR 数据集查看器（Web）
 
-`apps/dataset-viewer` 是 React + Vite 查看器。页面清单、单页标注、原图和字体由独立的 [`kxzd-dataset`](https://github.com/jiaowenjun/kxzd-dataset) 仓库提供。Web 与桌面端共用本目录的查看器源码。
+`apps/dataset-viewer` 是 React + Vite 查看器。页面清单、单页标注、原图和字体由独立的 [`kxzd-ocr-dataset`](https://github.com/jiaowenjun/kxzd-ocr-dataset) 仓库提供。Web 与桌面端共用本目录的查看器源码。
 
 ## 启动
 
-使用 Node.js 24.2+ 和 pnpm。先准备与 `dataset.lock.json` 一致的数据仓库 checkout，默认位置是本仓库旁边的 `../kxzd-dataset`。其他位置通过 `DATASET_DIR` 指定。
+使用 Node.js 24.2+ 和 pnpm。先准备与 `dataset.lock.json` 一致的数据仓库 checkout，默认位置是本仓库旁边的 `../kxzd-ocr-dataset`。其他位置通过 `DATASET_DIR` 指定。
 
 ```sh
-export DATASET_DIR=/path/to/kxzd-dataset
+export DATASET_DIR=/path/to/kxzd-ocr-dataset
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-默认地址为 <http://127.0.0.1:5176>。本地服务按数据仓库清单读取 `images/<册名>/<文件名>`、`labels/annotations/`、`fonts.css` 和 `fonts/`。
+默认地址为 <http://127.0.0.1:5176>。数据仓库使用 `data/catalog.json` 登记分集，再由 `data/<集名>/manifest.json`、`images/`、`labels/coverage.json` 和 `labels/annotations/` 描述分集内容。查看器直接读取这些分集清单与资源路径。字体从数据仓库根目录的 `fonts/` 与 `fonts.css` 读取。
 
-- `DATASET_SCAN_DIR` 与 `DATASET_FONT_DIR` 可覆盖原图和字体目录。
+- `DATASET_FONT_DIR` 可覆盖字体目录。
 - `DATASET_RELEASE_DIR` 可指定已有站点数据，供本地预览和逐页字体复用。
 - `DATASET_GENERATED_DIR` 指向查看器生成的检索和目录 JSON 目录。开发机应放到移动工作卷，CI runner 可使用工作区临时目录。
-- 正式 Web 发布构建校验 [dataset.lock.json](../../dataset.lock.json) 中的数据仓库提交和清单 SHA-256。更新输入时先在数据仓库完成数据变更，再在本仓库更新锁文件。
+- 正式 Web 发布构建校验 [dataset.lock.json](../../dataset.lock.json) 中的数据仓库提交、总目录摘要和逐集清单 SHA-256。更新输入时先在数据仓库完成数据变更，再在本仓库更新锁文件。
 - 正文检索索引与目录树由 `scripts/import-search.ts` 和 `scripts/import-toc.ts` 从 `DATASET_DIR` 生成到 `DATASET_GENERATED_DIR`。本地联调读取当前 checkout，正式完整站点构建先核对锁文件。派生内容不提交到 Git，构建和测试入口会自动生成。
 
 ## 开发命令
@@ -32,10 +32,10 @@ pnpm build:demo
 
 ## 完整站点构建
 
-发布版 Web 站点包含预览、压缩标注和字体子集。完整重建还需要清单对应的全部原始扫描图，以及 Node.js、Python 3.13、uv、fonttools、uharfbuzz 和 Pillow。开发机将依赖、预览和构建产物放在移动工作卷，见本仓库的[磁盘使用规范](../../docs/repository-boundary.md#磁盘和生成文件)。
+发布版 Web 站点包含预览、压缩标注和可用的字体子集。完整重建还需要清单对应的全部原始扫描图，以及 Node.js、Python 3.13、uv 和 Pillow。若数据仓库提供完整字体文件，则额外需要 fonttools、uharfbuzz。开发机将依赖、预览和构建产物放在移动工作卷，见本仓库的[磁盘使用规范](../../docs/repository-boundary.md#磁盘和生成文件)。
 
 ```sh
-export DATASET_DIR=/path/to/kxzd-dataset
+export DATASET_DIR=/path/to/kxzd-ocr-dataset
 export KXZD_WORK=/Volumes/GujiOCR-Work/kxzd-dataset-viewer
 df -h /Volumes/GujiOCR-Work
 mkdir -p "$KXZD_WORK/var/generated" "$KXZD_WORK/tmp/viewer-build" "$KXZD_WORK/var/releases"
@@ -128,6 +128,6 @@ make release-web OUT="$KXZD_WORK/var/releases/$VIEWER_VERSION"
 
 ## 验证单页标注
 
-更新 `labels/annotations/` 下的 JSON 后，先按[单页标注指南](https://github.com/jiaowenjun/kxzd-dataset/blob/main/docs/guides/kangxi-page-annotation-generation.md)核对原图和读序。在仓库根目录运行 `make check` 校验数据，运行 `make test` 检查页面解析、选区和排版。用 `make dev` 启动查看器，输入页码核对图层。发布时重新构建站点，让预览、压缩标注和站点清单使用同一版数据。
+更新 `data/<集名>/labels/annotations/` 下的 JSON 后，先按数据仓库的[分集清单与路径规范](https://github.com/jiaowenjun/kxzd-ocr-dataset/blob/main/docs/specs/collection-manifest.md)核对图像路径、页码和覆盖记录。在数据仓库根目录运行 `make check` 校验数据，运行 `make test` 检查页面解析、选区和排版。用 `make dev` 启动查看器，输入页码核对图层。发布时重新构建站点，让预览、压缩标注和站点清单使用同一版数据。
 
-[312 页](https://github.com/jiaowenjun/kxzd-dataset/blob/main/labels/annotations/kwyd-00312.json)展示算法矩形版框、8 个大列、11 个小列和左侧鱼尾栏。[314 页](https://github.com/jiaowenjun/kxzd-dataset/blob/main/labels/annotations/kwyd-00314.json)展示人工八点版框、8 个大列、16 个小列和左侧鱼尾栏。两页的鱼尾栏均为待复核候选。[349 页](https://github.com/jiaowenjun/kxzd-dataset/blob/main/labels/annotations/kwyd-00349.json)展示带圈大字和右侧鱼尾栏。
+[312 页](https://github.com/jiaowenjun/kxzd-ocr-dataset/blob/main/data/子集/labels/annotations/kwyd-00312.json)展示算法矩形版框、8 个大列、11 个小列和左侧鱼尾栏。[314 页](https://github.com/jiaowenjun/kxzd-ocr-dataset/blob/main/data/子集/labels/annotations/kwyd-00314.json)展示人工八点版框、8 个大列、16 个小列和左侧鱼尾栏。两页的鱼尾栏均为待复核候选。[349 页](https://github.com/jiaowenjun/kxzd-ocr-dataset/blob/main/data/子集/labels/annotations/kwyd-00349.json)展示带圈大字和右侧鱼尾栏。

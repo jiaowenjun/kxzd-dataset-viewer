@@ -3,7 +3,7 @@ import type { PagePaperLayout } from './renderer/PagePaper'
 import { thickFrame } from './renderer/thick-frame.ts'
 import { pageScale, type ScanFit, type ScanZoom } from './scan-zoom.ts'
 
-// 固定取自 labels/annotations/kwyd-00312.json 的 image 和 frame_annotation.bbox_xyxy。
+// 固定取自 data/子集/labels/annotations/kwyd-00312.json 的 image 和 frame_annotation.bbox_xyxy。
 // 渲染纸面按它适配，与当页原图的尺寸略有出入；两栏的宽度上限要同时看原图与它（dataset-app.tsx）。
 export const sheetScan = { width: 1891, height: 3284 }
 const thin = { top: 693.914, width: 1607.072 - 77.544, height: 2932.585 - 693.914 }

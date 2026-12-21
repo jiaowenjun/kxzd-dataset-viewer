@@ -9,16 +9,12 @@ export function readIndex(file: string): DatasetIndex {
 
 type Sources = { previews?: DatasetIndex; originals?: string; fonts?: string }
 
-// The standalone installer also supports v0.0.1 sites with only a preview path.
 export function originalPath(item: PageEntry) {
-  const path = item.original ?? (!item.preview && item.image?.startsWith('images/') ? item.image : null)
-  if (path) {
-    if (!/^images\/(?:\d{2}\.[^/]+|original\/\d{3})\/[^/\\]+\.jpg$/.test(path))
-      throw new Error('无效原图路径 ' + path)
-    return path
-  }
-  const bucket = String(Math.floor(item.page / 100)).padStart(3, '0')
-  return 'images/original/' + bucket + '/kwyd-' + String(item.page).padStart(5, '0') + '.jpg'
+  const path = item.original
+  if (!path || path.startsWith('/') || path.includes('\\') ||
+      path.split('/').some(part => !part || part === '.' || part === '..') || !path.endsWith('.jpg'))
+    throw new Error('无效原图路径 ' + path)
+  return path
 }
 
 export function viewerCatalog(index: DatasetIndex, sources: Sources) {
@@ -39,8 +35,7 @@ export function viewerCatalog(index: DatasetIndex, sources: Sources) {
     if (entry.preview && entry.image) {
       const key = entry.image.match(/^images\/(\d{3}\/kwyd-\d{5})\.webp$/)?.[1]
       if (!key || Number(key.slice(-5)) !== item.page) throw new Error('无效预览路径 ' + entry.image)
-      // A rebuilt demo may get its preview from previews.json and its JPEG from the local manifest.
-      if (sources.originals || item.original || (!item.preview && item.image?.startsWith('images/')))
+      if (sources.originals || item.original)
         entry.original = (sources.originals ?? './') + originalPath(item)
       if (sources.fonts) entry.fontCss = sources.fonts + 'page-fonts/' + key + '.css'
     }
@@ -52,8 +47,7 @@ export function viewerCatalog(index: DatasetIndex, sources: Sources) {
   return { buckets, inject: (html: string) => html.replace('</head>', script + '\n</head>') }
 }
 
-export function installViewer(viewer: string, site: string, sources: Sources) {
-  const index = readIndex(join(site, 'manifest.json'))
+export function installViewer(viewer: string, site: string, sources: Sources, index = readIndex(join(site, 'manifest.json'))) {
   const { buckets, inject } = viewerCatalog(index, sources)
   if (resolve(viewer) !== resolve(site)) cpSync(join(viewer, 'assets'), join(site, 'assets'), { recursive: true })
   mkdirSync(join(site, 'catalog'), { recursive: true })

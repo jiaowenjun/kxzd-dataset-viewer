@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { pageDirectory, type DatasetIndex, type PageDirectory, type PageEntry } from './catalog'
+import { pageDirectory, type PageDirectory, type PageEntry } from './catalog'
 
 async function readJson(path: string, signal?: AbortSignal) {
   const response = await fetch(import.meta.env.BASE_URL + path, { signal })
@@ -8,10 +8,47 @@ async function readJson(path: string, signal?: AbortSignal) {
 }
 
 export async function loadDirectory(signal: AbortSignal): Promise<PageDirectory> {
-  const info = document.getElementById('dataset-directory')?.textContent
-  if (info) return pageDirectory(JSON.parse(info), bucket => readJson(`catalog/${bucket}.json`))
-  const { pages, ...rest }: DatasetIndex = await readJson('manifest.json', signal)
-  return pageDirectory({ ...rest, pages: pages.map(e => e.page) }, async () => pages)
+  const embeddedInfo = document.getElementById('dataset-directory')?.textContent
+  if (embeddedInfo) return pageDirectory(JSON.parse(embeddedInfo), bucket => readJson(`catalog/${bucket}.json`))
+
+  const catalog: { collections: { name: string; manifest: string }[] } = await readJson('data/catalog.json', signal)
+  const collections = await Promise.all(catalog.collections.map(async collection => {
+    const [manifest, coverage]: [
+      { pages: {
+        page: number
+        page_id: string
+        image_status: 'available' | 'not_available'
+        image: { path: string; width: number; height: number; sha256: string } | null
+      }[] },
+      { pages: { page: number; status: 'pending' | 'unannotated' }[] },
+    ] = await Promise.all([
+      readJson(`data/${collection.manifest}`, signal),
+      readJson(`data/${collection.name}/labels/coverage.json`, signal),
+    ])
+    const coverageByPage = new Map(coverage.pages.map(item => [item.page, item.status]))
+    return {
+      blank: coverage.pages.filter(item => item.status === 'unannotated').map(item => item.page),
+      pages: manifest.pages.map(item => {
+        const image = item.image_status === 'available' && item.image
+          ? `data/${collection.name}/${item.image.path}` : null
+        return {
+          page: item.page,
+          image,
+          width: item.image?.width ?? null,
+          height: item.image?.height ?? null,
+          sha256: item.image?.sha256 ?? null,
+          annotation: coverageByPage.has(item.page)
+            ? undefined : `data/${collection.name}/labels/annotations/${item.page_id}.json`,
+          original: image ?? undefined,
+        }
+      }),
+    }
+  }))
+  const pages = collections.flatMap(collection => collection.pages).sort((a, b) => a.page - b.page)
+  const directoryInfo: Omit<PageDirectory, 'lookup'> = {
+    pages: pages.map(item => item.page), blank: collections.flatMap(collection => collection.blank),
+  }
+  return pageDirectory(directoryInfo, async bucket => pages.filter(item => Math.floor(item.page / 100) === bucket))
 }
 
 export function usePageEntry(index: PageDirectory | null, page: number) {

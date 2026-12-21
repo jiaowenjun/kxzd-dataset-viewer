@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { pageId, scanPath, type PageEntry, type PageDirectory } from './catalog'
+import { scanPath, type PageEntry, type PageDirectory } from './catalog'
 import { checkedJpeg, originalQueue } from './originals'
 
 const originals = originalQueue(async (url, signal, speculative) => {
@@ -73,7 +73,7 @@ export function ProgressiveScan({ entry, directory, next, previewReady, previewF
       if (signal.aborted || !following?.image || document.hidden) return
       if (!following.preview) return
       preview.src = previewUrl(following)
-      warm(import.meta.env.BASE_URL + (following.annotation ?? `annotations/${pageId(next)}.json`))
+      if (following.annotation) warm(import.meta.env.BASE_URL + following.annotation)
       if (following.fontCss) warm(following.fontCss)
     }, 100)
     return () => {

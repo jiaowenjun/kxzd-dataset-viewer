@@ -23,7 +23,7 @@ def initialize(source, destination, fonts):
 
 
 def process(entry):
-    name = entry.get('annotation', f"annotations/kwyd-{entry['page']:05d}.json")
+    name = entry['annotation']
     raw = (site / name).read_bytes()
     doc = json.loads(gzip.decompress(raw) if name.endswith('.gz') else raw)
     register = doc['layout_detection']['fish_tail_column'] or {}

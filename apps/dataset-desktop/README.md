@@ -12,8 +12,8 @@
 ├─ axum 回环静态服务（仅监听 127.0.0.1，固定优先端口 39312–39314）
 │   ├─ /、/index.html        内嵌的查看器首页，站点带 catalog/ 时注入页目摘要；打开示例时另注入示例提示条和下载界面
 │   ├─ /assets/*             内嵌的查看器脚本与样式
-│   ├─ /annotations/*        数据集目录的 annotations/，没有时取 labels/annotations/；打开示例时取示例里的
-│   ├─ 其余路径               数据集目录里的文件：清单、扫描图、字体样式与字体；打开示例时取示例里的
+│   ├─ /annotations/*        已组装查看器站点的压缩标注；数据仓库标注通过 /data/<集名>/labels/annotations/ 读取
+│   ├─ 其余路径               数据仓库的分集清单、扫描图、标注和字体，或站点里的预览与原图；打开示例时取示例里的
 │   └─ /__app/*              示例提示条与下载界面的接口：读状态、选目录、切到指定的目录，下载的状态、开始、暂停、取消、选保存位置
 └─ 窗口加载 http://127.0.0.1:<端口>/
 ```
@@ -37,11 +37,11 @@
 - 把数据集文件夹拖进窗口；
 - 启动时把目录作为参数：`/path/to/康熙字典.app/Contents/MacOS/kxzd-dataset-desktop /path/to/dataset`，Windows 上是 `kxzd-dataset-desktop.exe C:\path\to\dataset`。App 已在运行时再次启动只会聚焦既有窗口，带了目录参数则切换过去。
 
-可以打开的目录（识别依据是根下有 `manifest.json`）：
+可以打开的数据仓库根目录或已组装查看器站点：
 
 | 目录形态 | 例子 | 表现 |
 | --- | --- | --- |
-| 数据仓库的根目录 | 通过 `DATASET_DIR` 指向的 `kxzd-dataset` checkout | 与 `make dev` 相同，列出清单里的全部页码，直接读原图 |
+| 数据仓库的根目录 | 通过 `DATASET_DIR` 指向的 `kxzd-ocr-dataset` checkout | 读取 `data/catalog.json` 和各集清单，按清单路径直接读原图和标注 |
 | 组装好的站点 | 锁定数据版本生成的 `site/`，离线包解开并装好查看器的 `public/`，`pnpm build` 的 `dist/` | 与线上相同：按百页读 `catalog/`，先出预览再换高清原图，逐页字体可用 |
 | 只解开附件的离线目录 | v0.0.1 附件解开、没装查看器 | 显示预览和标注；清单里没有原图路径时停在预览 |
 
@@ -63,10 +63,10 @@
 
 ## 构建与运行
 
-macOS 上需要 Rust 工具链、Xcode 命令行工具，以及查看器要求的 Node.js 24.2+ 和 pnpm。打包内置示例另需两样：Python 环境里有 fontTools、uharfbuzz 和 Pillow（默认用仓库的 `var/venvs/dataset-web`，与十页示例同一个环境，也可用 `FONT_PYTHON` 指定）；仓库里的两张原图 `images/01.子集/01_0006_L.jpg` 与 `01_0007_R.jpg`（或用 `DATASET_SCAN_DIR` 指向原图目录），本机没有时脚本从线上全量站取，并按清单核对 SHA-256。先按仓库首页设置 `DATASET_DIR` 和指向移动工作卷的 `DATASET_GENERATED_DIR`，然后运行：
+macOS 上需要 Rust 工具链、Xcode 命令行工具，以及查看器要求的 Node.js 24.2+ 和 pnpm。打包内置示例需要 Python 和 Pillow（默认使用查看器仓库 `var/venvs/dataset-web`，也可用 `FONT_PYTHON` 指定）。若数据快照提供完整字体，还需 fontTools 和 uharfbuzz 来裁剪字体；当前快照缺少字体时样例使用系统字体。示例使用第 312、313 页的标注和原图，构建脚本直接读取对应分集清单。样例原图在本机缺失时仍可从历史线上站点取，并按清单核对 SHA-256。先按仓库首页设置 `DATASET_DIR` 和指向移动工作卷的 `DATASET_GENERATED_DIR`，然后运行：
 
 ```sh
-export DATASET_DIR=/path/to/kxzd-dataset
+export DATASET_DIR=/path/to/kxzd-ocr-dataset
 pnpm --dir apps/dataset-viewer install --frozen-lockfile
 pnpm --dir apps/dataset-desktop install --frozen-lockfile
 make app-dev   # 构建查看器、打包示例，再编译并运行开发版
@@ -74,6 +74,7 @@ make app       # 构建查看器、打包示例，再产出 .app 与 .dmg
 ```
 
 - 产物在 `var/dataset-desktop-target/release/bundle/`：`macos/康熙字典.app` 与 `dmg/康熙字典_0.1.0_aarch64.dmg`。`.cargo/config.toml` 把 `target/` 指到仓库的 `var/`，按[磁盘使用规范](../../docs/repository-boundary.md#磁盘和生成文件)落在外置工作卷。
+- 新数据仓库目前还没有根级 `fonts.css` 或字体文件。桌面内置示例会回退到系统字体，完整 Web 字体构建和逐页字体子集仍需等字体资源迁入并完成许可核验。
 - 改了查看器源码要重新 `make app` 或 `make app-dev`；日常前端开发仍走 `make dev`，在浏览器里看。
 - `make app` 构建的是当时工作副本里的查看器，包括尚未提交的改动；示例同样取当时工作副本里的标注、原图和字体。
 - 测试：`pnpm --dir apps/dataset-desktop test` 先构建查看器再运行 `cargo test`。测试用的是替身资源和替身示例，本身不依赖构建产物。下载器的用例连的是测试里现起的假来源（本机的原始 TCP 服务，能掐断线、拖住不应答、回错状态码、发错内容），不联网；对着真实来源完整下一遍（13.3 GB）的用例平时跳过，给出一个剩余空间够的目录才跑：`KXZD_REAL_DOWNLOAD_DIR=/Volumes/外置盘/kxzd cargo test real_sources -- --ignored --nocapture`。
@@ -153,5 +154,5 @@ apps/dataset-desktop/
 - Windows 版的界面（窗口、菜单、目录选择框、拖放）只能在 Windows 上人工验证。自动化覆盖到的是服务层用例（`cargo test`，在 Windows 上由 `app-windows` 工作流重跑）和启动检查（`scripts/smoke.mjs`）；macOS 上另有 `cargo check --target x86_64-pc-windows-msvc` 能提前发现只在 Windows 分支里的编译错误。
 - 没有托盘、后台任务和自动更新；下载因此只在窗口开着时进行。
 - 下载器取包的两处来源（GitHub Release、Hugging Face）在国内网络下能否连上没有验证过，App 里也没有镜像或换源的设置；连不上时面板里会说明原因。
-- 数据集与字体的许可以仓库的说明为准。下载器只是把两处公开来源的包拼成一个可用的数据集目录，不带授权检查；[字体来源与许可](https://github.com/jiaowenjun/kxzd-dataset/tree/main/fonts) 记着字体的再分发许可尚未核验，对外分发安装包前要先确认。
+- 数据集与字体的许可以仓库的说明为准。下载器只是把历史 GitHub Release 与 Hugging Face 来源拼成一个可用的数据集目录，不带授权检查；新数据仓库的[字体来源与许可记录](https://github.com/jiaowenjun/kxzd-ocr-dataset/tree/main/fonts)仍需迁移和核验，对外分发安装包前要先确认。
 - 目录选择框、拖放和原生菜单只能在 App 里手动验证；自动化覆盖的是服务层（`cargo test`）。

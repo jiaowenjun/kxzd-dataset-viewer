@@ -4,8 +4,9 @@ import { pageDirectory, scanPath, type PageEntry } from '../src/catalog.ts'
 import { originalQueue, checkedJpeg } from '../src/originals.ts'
 import { viewerCatalog } from '../scripts/viewer/prepare.ts'
 
-const scan = { page: 312, width: 1891, height: 3284, sha256: 'abc', image: '01.子集/01_0006_L.jpg' }
-const preview = { ...scan, image: 'images/003/kwyd-00312.webp',
+const scan = { page: 312, width: 1891, height: 3284, sha256: 'abc',
+  image: 'data/子集/images/01_0006_L.jpg', original: 'data/子集/images/01_0006_L.jpg' }
+const preview = { ...scan, image: 'images/003/kwyd-00312.webp', original: 'images/original/003/kwyd-00312.jpg',
   annotation: 'annotations/kwyd-00312.json.gz', preview: { width: 830, height: 1441, sha256: 'xyz' } }
 
 test('local, offline and hosted viewers use the same catalog and preserve local annotations', () => {
@@ -27,11 +28,11 @@ test('local, offline and hosted viewers use the same catalog and preserve local 
   throws(() => viewerCatalog({ pages: [{ ...preview, image: 'images/../wrong.webp' }] }, {}))
 })
 
-test('2.0 images use the same root-relative path with or without an independent preview', () => {
-  const image = 'images/01.子集/01_0006_L.jpg'
+test('collection images keep their dataset-relative path when a preview is available', () => {
+  const image = 'data/子集/images/01_0006_L.jpg'
   const original = { ...scan, image }
   equal(scanPath(original), image)
-  equal(scanPath(scan), 'images/original/003/kwyd-00312.jpg')
+  equal(scanPath(scan), 'data/子集/images/01_0006_L.jpg')
   const local = viewerCatalog({ pages: [original] }, { originals: './', previews: { pages: [preview] } })
   const page = local.buckets.get(3)![0]
   equal(scanPath(page), preview.image)

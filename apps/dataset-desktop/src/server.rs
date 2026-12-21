@@ -530,7 +530,7 @@ mod tests {
     fn get(&self, path: &str) -> Option<Cow<'_, [u8]>> {
       match path {
         "manifest.json" => Some(Cow::Borrowed(
-          r#"{"pages":[{"page":312,"image":"images/01.子集/01_0006_L.jpg"},{"page":313}]}"#.as_bytes(),
+          r#"{"pages":[{"page":312,"image":"images/003/kwyd-00312.webp"},{"page":313}]}"#.as_bytes(),
         )),
         "catalog/3.json" => Some(Cow::Borrowed(
           r#"[{"page":312,"image":"images/003/kwyd-00312.webp"},{"page":313}]"#.as_bytes(),
@@ -575,13 +575,16 @@ mod tests {
     (source, downloader)
   }
 
-  /// 一个数据集目录：有站点清单，可选带 `catalog/` 的站点形态。
+  /// 数据源目录直接带分集目录。组装好的站点另带根清单和页目分桶。
   fn dataset(with_catalog: bool) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
-    let manifest = "{\"pages\":[{\"page\":312},{\"page\":400}],\"version\":\"v<9>\"}";
-    std::fs::write(dir.path().join("manifest.json"), manifest).unwrap();
     if with_catalog {
+      let manifest = "{\"pages\":[{\"page\":312},{\"page\":400}],\"version\":\"v<9>\"}";
+      std::fs::write(dir.path().join("manifest.json"), manifest).unwrap();
       std::fs::create_dir(dir.path().join("catalog")).unwrap();
+    } else {
+      std::fs::create_dir_all(dir.path().join("data")).unwrap();
+      std::fs::write(dir.path().join("data/catalog.json"), "{\"collections\":[]}").unwrap();
     }
     dir
   }
@@ -657,7 +660,7 @@ mod tests {
   async fn a_dataset_that_stops_being_usable_falls_back_to_the_sample_too() {
     let dir = dataset(false);
     let server = server(Some(dir.path()));
-    std::fs::remove_file(dir.path().join("manifest.json")).unwrap();
+    std::fs::remove_file(dir.path().join("data/catalog.json")).unwrap();
     let router = server.router();
     assert!(text(send(&router, "GET", "/manifest.json").await).await.contains("\"page\":313"), "坏掉的目录不再供文件");
     assert!(text(send(&router, "GET", "/").await).await.contains(DEMO_NOTICE));
@@ -772,7 +775,8 @@ mod tests {
     std::fs::write(outside.path().join("secret.txt"), "secret").unwrap();
     let root = outside.path().join("site");
     std::fs::create_dir(&root).unwrap();
-    std::fs::write(root.join("manifest.json"), "{\"pages\":[]}").unwrap();
+    std::fs::create_dir(root.join("data")).unwrap();
+    std::fs::write(root.join("data/catalog.json"), "{\"collections\":[]}").unwrap();
     let router = server(Some(&root)).router();
     for uri in ["/..%2Fsecret.txt", "/%2e%2e/secret.txt", "/a/../../secret.txt", "/images/..%2F..%2Fsecret.txt"] {
       let response = send(&router, "GET", uri).await;
@@ -782,23 +786,20 @@ mod tests {
   }
 
   #[tokio::test]
-  async fn annotations_follow_the_layout_of_the_dataset_directory() {
+  async fn collection_files_are_served_from_their_dataset_paths() {
     let dir = dataset(false);
-    std::fs::create_dir_all(dir.path().join("labels/annotations")).unwrap();
-    std::fs::write(dir.path().join("labels/annotations/kwyd-00312.json"), "{\"page\":312}").unwrap();
+    let label = dir.path().join("data/子集/labels/annotations/kwyd-00312.json");
+    std::fs::create_dir_all(label.parent().unwrap()).unwrap();
+    std::fs::write(&label, "{\"page\":312}").unwrap();
     let router = server(Some(dir.path())).router();
-    let response = send(&router, "GET", "/annotations/kwyd-00312.json").await;
+    let response = send(&router, "GET", "/data/%E5%AD%90%E9%9B%86/labels/annotations/kwyd-00312.json").await;
     assert_eq!(response.headers().get(header::CONTENT_TYPE).unwrap(), "application/json");
     assert_eq!(text(response).await, "{\"page\":312}");
-
-    std::fs::create_dir(dir.path().join("annotations")).unwrap();
-    std::fs::write(dir.path().join("annotations/kwyd-00312.json"), "{\"page\":400}").unwrap();
-    assert_eq!(text(send(&router, "GET", "/annotations/kwyd-00312.json").await).await, "{\"page\":400}");
   }
 
   #[tokio::test]
   async fn head_requests_report_the_size_without_a_body() {
-    let dir = dataset(false);
+    let dir = dataset(true);
     let router = server(Some(dir.path())).router();
     let get = send(&router, "GET", "/manifest.json").await;
     let size = get.headers().get(header::CONTENT_LENGTH).unwrap().clone();
@@ -823,9 +824,9 @@ mod tests {
       state_json(&shown(dir.path()), None)
     );
 
-    std::fs::remove_file(dir.path().join("manifest.json")).unwrap();
+    std::fs::remove_file(dir.path().join("data/catalog.json")).unwrap();
     let state = text(send(&router, "GET", "/__app/state").await).await;
-    assert!(state.contains("manifest.json"), "{state}");
+    assert!(state.contains("data/catalog.json"), "{state}");
   }
 
   #[tokio::test]
@@ -866,7 +867,7 @@ mod tests {
     assert_eq!(snapshot.dataset_dir, Some(shown(current.path())));
     assert_eq!(
       snapshot.problem,
-      Some(format!("不是数据集目录，根下没有 manifest.json：{}", shown(bare.path())))
+      Some(format!("不是数据集目录，根下没有 data/catalog.json 或已组装的查看器站点：{}", shown(bare.path())))
     );
     assert!(changes.lock().unwrap().is_empty());
     assert!(text(send(&server.router(), "GET", "/").await).await.contains("<body>viewer</body>"));
@@ -1119,8 +1120,8 @@ mod tests {
     // 没换成：回 409，说的是这个目录为什么不行
     assert_eq!(response.status(), StatusCode::CONFLICT);
     let error: serde_json::Value = serde_json::from_str(&text(response).await).unwrap();
-    assert_eq!(error["error"], format!("不是数据集目录，根下没有 manifest.json：{}", shown(bare.path())));
-    assert_eq!(server.snapshot(), Snapshot { dataset_dir: None, problem: Some(format!("不是数据集目录，根下没有 manifest.json：{}", shown(bare.path()))) });
+    assert_eq!(error["error"], format!("不是数据集目录，根下没有 data/catalog.json 或已组装的查看器站点：{}", shown(bare.path())));
+    assert_eq!(server.snapshot(), Snapshot { dataset_dir: None, problem: Some(format!("不是数据集目录，根下没有 data/catalog.json 或已组装的查看器站点：{}", shown(bare.path()))) });
     // 不给目录
     assert_eq!(send_from_app(&router, "POST", "/__app/open").await.status(), StatusCode::BAD_REQUEST);
   }

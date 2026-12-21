@@ -2,7 +2,8 @@
 import { existsSync, lstatSync, mkdirSync, readlinkSync, symlinkSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { loadEnv } from 'vite'
-import { assetDirs, datasetRoot, scanFile } from '../paths.ts'
+import { datasetIndex, readDataset, sourceFile } from '../dataset.ts'
+import { datasetRoot } from '../paths.ts'
 import { installViewer, originalPath, readIndex } from './prepare.ts'
 
 const app = resolve(import.meta.dirname, '../..')
@@ -10,9 +11,8 @@ const env = loadEnv('production', app, 'DATASET_')
 const dir = resolve(app, env.DATASET_RELEASE_DIR || '../../var/dataset/0.0.1')
 const site = join(dir, 'site')
 const target = join(dir, 'local')
-const root = assetDirs('production').scans
 const pages = readIndex(join(site, 'manifest.json')).pages
-const scans = new Map(readIndex(join(datasetRoot, 'manifest.json')).pages.map(e => [e.page, e]))
+const scans = new Map(datasetIndex(readDataset(datasetRoot)).pages.map(e => [e.page, e]))
 
 function link(source: string, name: string) {
   const file = join(target, name)
@@ -33,7 +33,7 @@ for (const name of new Set(pages.map(e => dirname(e.image!)))) link(join(site, n
 for (const entry of pages) {
   const scan = scans.get(entry.page)
   if (!scan?.image || scan.sha256 !== entry.sha256) throw new Error('原图清单不符 ' + entry.page)
-  link(scanFile(root, scan.image), originalPath(entry))
+  link(sourceFile(datasetRoot, scan.image), originalPath(entry))
 }
 installViewer(join(app, 'dist-viewer'), target, { originals: './', fonts: withFonts ? './' : undefined })
 console.log(target)

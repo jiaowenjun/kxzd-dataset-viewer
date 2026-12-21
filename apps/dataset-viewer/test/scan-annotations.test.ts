@@ -1,30 +1,19 @@
 import { deepEqual, equal, throws } from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { test } from 'node:test'
+import { datasetIndex, readDataset } from '../scripts/dataset.ts'
 import { datasetRoot } from '../scripts/paths.ts'
 import { bookTitlePath, matchesScan } from '../src/scan-annotations.ts'
 import { parseAnnotations } from '../src/page-document.ts'
 import { annotations, example } from './examples.ts'
 
 const doc = example(314)
-const { pages } = JSON.parse(readFileSync(join(datasetRoot, 'manifest.json'), 'utf8'))
+const { pages } = datasetIndex(readDataset(datasetRoot))
 
 test('a page is self-contained, including without the offline source digest', () => {
   const data = parseAnnotations({ ...doc, provenance: {} }, 314)
   equal(data.ocr.count, 375)
   equal(data.layout.titles.length, 24)
   equal(data.shapes.smallGlyph.length, 375)
-})
-
-test('legacy 1.0 bbox and 2.0 rectangle yield identical layers, OCR, selection and layout', () => {
-  const current = example(312)
-  const legacy = structuredClone(current)
-  legacy.schema_version = 'kangxi-page-annotation/1.0'
-  legacy.image.path = 'images/original/003/kwyd-00312.jpg'
-  legacy.frame_annotation.geometry = { type: 'bbox', xyxy: legacy.frame_annotation.bbox_xyxy }
-  delete legacy.frame_annotation.bbox_xyxy
-  deepEqual(parseAnnotations(legacy, 312), parseAnnotations(current, 312))
 })
 
 test('a wrong page, view or document version is rejected before displaying annotations', () => {

@@ -1,11 +1,14 @@
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { pageId } from '../src/catalog.ts'
 import { parseAnnotations } from '../src/page-document.ts'
+import { readDataset } from '../scripts/dataset.ts'
 import { datasetRoot } from '../scripts/paths.ts'
 
+const pages = new Map(readDataset(datasetRoot).pages.map(page => [page.page, page]))
+
 export function example(page: number) {
-  return JSON.parse(readFileSync(join(datasetRoot, 'labels/annotations', `${pageId(page)}.json`), 'utf8'))
+  const source = pages.get(page)
+  if (!source || source.coverageStatus) throw new Error(`第 ${page} 页没有标注`)
+  return JSON.parse(readFileSync(source.annotationFile, 'utf8'))
 }
 
 export function annotations(page: number) {

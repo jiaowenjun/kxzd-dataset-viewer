@@ -1,6 +1,6 @@
 # 《康熙字典》OCR 数据集查看器
 
-本仓库维护 Web 查看器和 macOS、Windows 桌面端。正式扫描、标注、页面清单与字体由 [`kxzd-dataset`](https://github.com/jiaowenjun/kxzd-dataset) 维护。两个仓库通过固定的数据快照和公开发布附件协作。
+本仓库维护 Web 查看器和 macOS、Windows 桌面端。正式扫描、标注、分集清单与字体由 [`kxzd-ocr-dataset`](https://github.com/jiaowenjun/kxzd-ocr-dataset) 维护。查看器通过固定的数据仓库提交和清单摘要读取数据。
 
 应用源码已从数据仓库导入。本次导入基于数据仓库提交 `dedeb2e23aaff1f5c2a2cf45edbc8705f5c07dfc`。Web 与桌面端共用 `apps/dataset-viewer/`，桌面端在构建时将其嵌入 Tauri 应用。
 
@@ -18,7 +18,7 @@ kxzd-dataset-viewer/
 
 ## 开发
 
-从工作区中的数据仓库读取本地清单、标注、原图和字体。默认路径为 `../kxzd-dataset`，也可以设置 `DATASET_DIR`。本地联调可使用当前数据 checkout，正式构建则需准备锁文件指定的提交。
+从工作区中的数据仓库读取本地清单、标注、原图和字体。默认路径为 `../kxzd-ocr-dataset`，也可以设置 `DATASET_DIR`。查看器直接读取 `data/catalog.json` 和各集的 `data/<集名>/manifest.json`，并按数据清单中的路径访问原图与标注。本地联调可使用当前数据 checkout，正式构建则需准备锁文件指定的提交。
 
 ```sh
 export KXZD_WORK=/Volumes/GujiOCR-Work/kxzd-dataset-viewer
@@ -33,12 +33,13 @@ make dev
 
 桌面端还需安装自己的依赖，并准备 Rust、Tauri 和字体处理用 Python 环境。具体步骤见 [Web 查看器说明](apps/dataset-viewer/README.md) 和 [桌面端说明](apps/dataset-desktop/README.md)。
 
-正式构建使用 [dataset.lock.json](dataset.lock.json) 固定的数据仓库提交，并核对 `manifest.json` 摘要。数据仓库 `var/`、`tmp/`、缓存、预览和构建产物按工作区的[磁盘使用规范](docs/repository-boundary.md#磁盘和生成文件)写入移动硬盘。
+正式构建使用 [dataset.lock.json](dataset.lock.json) 固定的数据仓库提交，并核对 `data/catalog.json` 和各分集 `manifest.json` 摘要。全书检索与目录索引生成到 `DATASET_GENERATED_DIR`。数据仓库 `var/`、`tmp/`、缓存、预览和构建产物按工作区的[磁盘使用规范](docs/repository-boundary.md#磁盘和生成文件)写入移动硬盘。
 
 ## 分工
 
 - [项目边界、迁移和维护规范](docs/repository-boundary.md)
-- [数据格式规范](https://github.com/jiaowenjun/kxzd-dataset/tree/main/docs/specs)
-- [当前数据发布](https://github.com/jiaowenjun/kxzd-dataset/releases)
+- [分集清单与路径规范](https://github.com/jiaowenjun/kxzd-ocr-dataset/blob/main/docs/specs/collection-manifest.md)
+- [数据集目录与 Git 跟踪规范](https://github.com/jiaowenjun/kxzd-ocr-dataset/blob/main/docs/standards/dataset-layout-and-git.md)
+- [当前数据发布](https://github.com/jiaowenjun/kxzd-ocr-dataset/releases)
 
 应用源码许可尚未单独选择。数据、扫描图和字体沿用数据仓库记录的来源与许可说明。

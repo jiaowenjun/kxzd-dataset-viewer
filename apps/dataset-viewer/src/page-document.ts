@@ -107,7 +107,7 @@ function polygon(region: Region): Polygon | null {
 }
 
 export function parseAnnotations(doc: PageDocument, page: number): ScanAnnotations {
-  if (doc.schema_version !== 'kangxi-page-annotation/1.0' && doc.schema_version !== 'kangxi-page-annotation/2.0')
+  if (doc.schema_version !== 'kangxi-page-annotation/2.0')
     throw new Error('不支持的单页标注版本')
   if (doc.page_id !== pageId(page) || doc.view_id !== 'original-scan' || doc.source.source_page !== page)
     throw new Error('标注文档与页码或视图不符')

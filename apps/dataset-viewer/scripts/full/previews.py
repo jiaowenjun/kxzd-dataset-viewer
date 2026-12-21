@@ -9,14 +9,14 @@ import sys
 from PIL import Image
 
 dataset = Path(sys.argv[1])
-source = dataset
 output = Path(sys.argv[2])
 site = output if '--demo' in sys.argv else output / 'site'
 
 
 def preview(entry):
     page = entry['page']
-    raw = (source / entry['image']).read_bytes()
+    source_path = entry.get('source', entry.get('image'))
+    raw = ((dataset if 'source' in entry else site) / source_path).read_bytes()
     if hashlib.sha256(raw).hexdigest() != entry['sha256']:
         raise ValueError(f'原图摘要不符 {page}')
     path = f'images/{page // 100:03}/kwyd-{page:05}.webp'
@@ -41,10 +41,11 @@ if __name__ == '__main__':
         entries = json.loads((site / 'manifest.json').read_text())['pages']
         (site / 'previews.json').write_text(json.dumps({'pages': list(map(preview, entries))}) + '\n')
         sys.exit()
-    entries = json.loads((dataset / 'manifest.json').read_text())['pages']
     selected = json.loads((output / 'audit.json').read_text())['pages']
-    by_page = {e['page']: e for e in entries}
-    pages = [by_page[n] for n in selected]
+    source_images = json.loads((output / 'audit.json').read_text())['sourceImages']
+    pages = [dict(page=n, source=source_images[str(n)]['path'],
+                  width=source_images[str(n)]['width'], height=source_images[str(n)]['height'],
+                  sha256=source_images[str(n)]['sha256']) for n in selected]
     print(len(pages), 'scans', flush=True)
     with Pool(5) as pool, (output / 'previews.jsonl').open('w') as out:
         for i, result in enumerate(pool.imap(preview, pages), 1):

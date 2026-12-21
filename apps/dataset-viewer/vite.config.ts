@@ -4,28 +4,27 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, type Connect, type Plugin } from 'vite'
 import { fontFiles } from './src/font-files.ts'
-import { pageId, type DatasetIndex } from './src/catalog.ts'
-import { assetDirs, datasetRoot, generatedDataDir, labelsDir, scanFile } from './scripts/paths.ts'
+import type { DatasetIndex } from './src/catalog.ts'
+import { datasetIndex, readDataset, sourceFile } from './scripts/dataset.ts'
+import { assetDirs, dataDir, generatedDataDir } from './scripts/paths.ts'
 import { localResources } from './scripts/viewer/local.ts'
 
 // 只为开发和预览映射清单里的资源。每次请求重新打开文件，补字后刷新即可。
 function localAssets(mode: string): Plugin {
-  const { scans: scanDir, fonts: fontDir } = assetDirs(mode)
+  const { fonts: fontDir } = assetDirs(mode)
+  const dataRoot = dataDir(mode)
   let resources: ReturnType<typeof localResources> | undefined
   const attach = (middlewares: Connect.Server) => {
     const files = new Map<string, string>()
     for (const file of fontFiles) files.set('/fonts/' + file, path.resolve(fontDir, file))
-    const manifest = path.join(datasetRoot, 'manifest.json')
-    files.set('/manifest.json', manifest)
-    files.set('/fonts.css', path.join(datasetRoot, 'fonts.css'))
-    const index: DatasetIndex = JSON.parse(readFileSync(manifest, 'utf8'))
+    const dataset = readDataset(dataRoot)
+    files.set('/fonts.css', path.join(dataRoot, 'fonts.css'))
+    const index: DatasetIndex = datasetIndex(dataset)
     resources = localResources(index, mode)
     for (const [name, path] of resources.files) files.set('/' + name, path)
-    for (const { page, image } of index.pages) {
-      if (!image || !/\.jpg$/i.test(image)) continue
-      files.set('/' + encodeURI(image), scanFile(scanDir, image))
-      const name = pageId(page) + '.json'
-      files.set('/annotations/' + name, path.join(labelsDir, name))
+    for (const { image, annotation } of index.pages) {
+      if (image && /\.jpg$/i.test(image)) files.set('/' + encodeURI(image), sourceFile(dataRoot, image))
+      if (annotation) files.set('/' + encodeURI(annotation), sourceFile(dataRoot, annotation))
     }
     middlewares.use((req, res, next) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') return next()

@@ -2,8 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-/// 数据集目录的识别依据是根下的站点清单——仓库根目录、组装好的站点、
-/// 只解开附件的离线目录都有 `manifest.json`。返回 `None` 表示可用。
+/// 数据源仓库带有分集目录。已组装的查看器站点带有页目清单和分桶目录。
 pub fn dataset_problem(path: Option<&Path>) -> Option<String> {
   let path = path?;
   let shown = path.display();
@@ -13,8 +12,10 @@ pub fn dataset_problem(path: Option<&Path>) -> Option<String> {
   if !path.is_dir() {
     return Some(format!("不是目录：{shown}"));
   }
-  if !path.join("manifest.json").is_file() {
-    return Some(format!("不是数据集目录，根下没有 manifest.json：{shown}"));
+  let source = path.join("data/catalog.json").is_file();
+  let site = path.join("manifest.json").is_file() && path.join("catalog").is_dir();
+  if !source && !site {
+    return Some(format!("不是数据集目录，根下没有 data/catalog.json 或已组装的查看器站点：{shown}"));
   }
   None
 }
@@ -52,14 +53,9 @@ fn means_something_else_on_windows(segment: &str) -> bool {
   matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") || serial_port(b"COM") || serial_port(b"LPT")
 }
 
-/// 单页标注的位置随目录形态而变：站点在 `annotations/`，仓库根在
-/// `labels/annotations/`（查看器固定请求 `annotations/<页号>.json`）。
+/// 查看器发布站点中的标注位于 `annotations/`。
 pub fn annotation_file(root: &Path, rest: &str) -> Option<PathBuf> {
-  let site = resolve(root, &format!("annotations/{rest}"))?;
-  if root.join("annotations").exists() {
-    return Some(site);
-  }
-  resolve(root, &format!("labels/annotations/{rest}"))
+  resolve(root, &format!("annotations/{rest}"))
 }
 
 /// 启动参数（不含开头的可执行文件路径）里第一个不是选项的参数当作数据集目录。
@@ -102,8 +98,17 @@ mod tests {
   }
 
   #[test]
-  fn dataset_is_usable_when_the_root_holds_a_manifest() {
+  fn dataset_is_usable_when_the_root_holds_a_collection_catalog() {
     let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("data")).unwrap();
+    std::fs::write(dir.path().join("data/catalog.json"), "{\"collections\":[]}").unwrap();
+    assert_eq!(dataset_problem(Some(dir.path())), None);
+  }
+
+  #[test]
+  fn an_assembled_viewer_site_is_usable() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("catalog")).unwrap();
     std::fs::write(dir.path().join("manifest.json"), "{\"pages\":[]}").unwrap();
     assert_eq!(dataset_problem(Some(dir.path())), None);
   }
@@ -127,17 +132,13 @@ mod tests {
     std::fs::create_dir(&bare).unwrap();
     assert_eq!(
       dataset_problem(Some(&bare)),
-      Some(format!("不是数据集目录，根下没有 manifest.json：{}", bare.display()))
+      Some(format!("不是数据集目录，根下没有 data/catalog.json 或已组装的查看器站点：{}", bare.display()))
     );
   }
 
   #[test]
-  fn annotations_come_from_the_site_layout_when_it_exists() {
+  fn annotations_are_read_from_the_viewer_site() {
     let dir = tempfile::tempdir().unwrap();
-    std::fs::create_dir_all(dir.path().join("labels/annotations")).unwrap();
-    let labels = dir.path().join("labels/annotations/kwyd-00312.json");
-    assert_eq!(annotation_file(dir.path(), "kwyd-00312.json"), Some(labels));
-
     std::fs::create_dir(dir.path().join("annotations")).unwrap();
     let site = dir.path().join("annotations/kwyd-00312.json");
     assert_eq!(annotation_file(dir.path(), "kwyd-00312.json"), Some(site));

@@ -1,8 +1,9 @@
 import { deepEqual, equal, ok, throws } from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { datasetRoot, generatedDataDir } from '../scripts/paths.ts'
+import { readDataset } from '../scripts/dataset.ts'
 import { compactText, findText, highlight, searchBook, searchIndex, searchLeaves, searchSnippet, type SearchIndex } from '../src/search.ts'
 import { projectSelection } from '../src/ocr-selection.ts'
 import { tocPath, tocStarts } from '../src/toc.ts'
@@ -10,6 +11,8 @@ import { annotations } from './examples.ts'
 
 const { leaves } = JSON.parse(readFileSync(join(generatedDataDir(), 'search-data.json'), 'utf8'))
 const { toc } = JSON.parse(readFileSync(join(generatedDataDir(), 'toc-data.json'), 'utf8'))
+const annotatedPages = readDataset(datasetRoot).pages.filter(page => !page.coverageStatus)
+const annotationFile = new Map(annotatedPages.map(page => [page.page, page.annotationFile]))
 
 // 两叶：第二叶的正文跨三列，中间夹着字格空位；𠀤 在扩展区，占两个 UTF-16 码元。
 const docs = [
@@ -198,8 +201,7 @@ test('a page resolves to its place in the contents, from the volume down to the 
 })
 
 test('the generated search data is every annotated page in book order, without whitespace', () => {
-  const labels = join(datasetRoot, 'labels/annotations')
-  equal(leaves.length, readdirSync(labels).filter(name => /^kwyd-\d{5}\.json$/.test(name)).length)
+  equal(leaves.length, annotatedPages.length)
   const index: SearchIndex = searchIndex(leaves, tocStarts(toc))
   ok(index.pages.every((page, at) => !at || page > index.pages[at - 1]))
   // 连读的叶直接相接，其余（页码不相邻，或后叶是卷、部的首页）以换行分隔；末叶以换行收尾。
@@ -208,12 +210,13 @@ test('the generated search data is every annotated page in book order, without w
   ok(!/\s/.test(index.text.replaceAll('\n', '')), '正文里除叶间的换行不留空白')
   // 抽查首叶、示例页和末叶：与标注里去掉空白的转写一致。
   for (const page of [8, 312, 314, 349, 7731]) {
-    const name = `kwyd-${String(page).padStart(5, '0')}.json`
-    const doc = JSON.parse(readFileSync(join(labels, name), 'utf8'))
+    const file = annotationFile.get(page)
+    ok(file, `分集清单应登记第 ${page} 页标注`)
+    const doc = JSON.parse(readFileSync(file, 'utf8'))
     equal(leaves.find(([at]) => at === page)?.[1], compactText(doc.transcription), `第 ${page} 页`)
   }
   // 一个跨列的字词：第 312 页第一列以「萬物」收尾、第二列以「廣韻」起头，去掉换行后才连得上。
-  const { transcription } = JSON.parse(readFileSync(join(labels, 'kwyd-00312.json'), 'utf8'))
+  const { transcription } = JSON.parse(readFileSync(annotationFile.get(312)!, 'utf8'))
   const at = transcription.indexOf('萬物\n廣韻')
   ok(at >= 0, '第 312 页的转写里应有跨列的「萬物／廣韻」')
   const query = compactText(transcription.slice(at, at + 5))

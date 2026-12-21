@@ -29,19 +29,14 @@ export async function readAnnotation(response: Response, path: string) {
 
 export const pageId = (page: number) => `kwyd-${String(page).padStart(5, '0')}`
 
-// Only legacy manifests without a dataset-relative URL need the old deployment bucket.
-export function scanPath({ page, image, preview }: PageEntry) {
-  if (image && (preview || image.startsWith('images/'))) return image
-  const bucket = String(Math.floor(page / 100)).padStart(3, '0')
-  return `images/original/${bucket}/${pageId(page)}.jpg`
-}
+export function scanPath({ image }: PageEntry) { return image ?? '' }
 
 export type PageDirectory = Omit<DatasetIndex, 'pages'> & {
   pages: number[]
   lookup: (page: number) => Promise<PageEntry>
 }
 
-// Only fetch the relevant hundred-page bucket. Keep the original manifest for dataset consumers.
+// Fetch a hundred-page bucket on demand.
 export function pageDirectory(info: Omit<PageDirectory, 'lookup'>,
   readBucket: (bucket: number) => Promise<PageEntry[]>): PageDirectory {
   const cache = new Map<number, Promise<PageEntry[]>>()

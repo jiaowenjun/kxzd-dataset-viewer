@@ -2,9 +2,12 @@
 # Build a viewer release from the locked dataset checkout. Write products to a fresh directory.
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)
-dataset=${DATASET_DIR:-../kxzd-dataset}
+dataset=${DATASET_DIR:-../kxzd-ocr-dataset}
 [[ "$dataset" == /* ]] || dataset="$root/$dataset"
 export DATASET_DIR="$dataset"
+generated=${DATASET_GENERATED_DIR:-"$root/var/generated"}
+[[ "$generated" == /* ]] || generated="$root/$generated"
+export DATASET_GENERATED_DIR="$generated"
 : "${VIEWER_VERSION:?请指定查看器版本号}"
 [[ $VIEWER_VERSION =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]] || { echo "版本号无效" >&2; exit 1; }
 out=${1:-var/viewer/$VIEWER_VERSION}
@@ -17,15 +20,24 @@ if [[ -e "$out" ]]; then
 fi
 node "$root/scripts/check-dataset-lock.mjs"
 pnpm --dir "$root/apps/dataset-viewer" generate:data
-"$python" -c 'import fontTools, brotli, PIL.Image'
+"$python" -c 'import PIL.Image'
 pnpm --dir "$root/apps/dataset-viewer" exec tsc -b
-"$python" "$dataset/tools/pack_release.py" --check
 mkdir -p "$out/site"
 node "$scripts/annotations.ts" "$out"
 "$python" "$scripts/previews.py" "$dataset" "$out"
-"$python" "$scripts/fonts.py" "$dataset/fonts" "$out"
+font_files=(guji-large.ttf guji-plane0.ttf guji-plane2.ttf guji-planef.ttf guji-wuyingdian-plane0.ttf guji-wuyingdian-plane2.ttf guji-wuyingdian-planef.ttf)
+has_fonts=1
+[[ -f "$dataset/fonts.css" ]] || has_fonts=0
+for file in "${font_files[@]}"; do [[ -f "$dataset/fonts/$file" ]] || has_fonts=0; done
+if [[ $has_fonts == 1 ]]; then
+  "$python" -c 'import fontTools, brotli'
+  "$python" "$scripts/fonts.py" "$dataset/fonts" "$out"
+else
+  echo "数据仓库没有完整字体资源，完整站点将使用系统字体" >&2
+  : > "$out/site/fonts.css"
+fi
 node "$scripts/site.ts" "$out"
-if [[ ${WITH_PAGE_FONTS:-0} == 1 ]]; then
+if [[ ${WITH_PAGE_FONTS:-0} == 1 && $has_fonts == 1 ]]; then
   "$python" "$scripts/../viewer/page_fonts.py" "$out/site" "$out/page-fonts" "$dataset/fonts"
 fi
 "$python" "$scripts/pack.py" "$out"

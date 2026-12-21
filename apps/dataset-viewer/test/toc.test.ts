@@ -2,6 +2,7 @@ import { deepEqual, equal, ok, throws } from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { readDataset } from '../scripts/dataset.ts'
 import { datasetRoot, generatedDataDir } from '../scripts/paths.ts'
 import { stageTocRows, tocFromRegisters, tocPath, tocRows, tocSideStep, tocStarts, tocTrail, type TocNode, type TocRow } from '../src/toc.ts'
 
@@ -106,8 +107,7 @@ test('left and right arrows expand, collapse and climb to the parent row', () =>
 })
 
 test('the generated contents are three levels of pages from the manifest, in book order', () => {
-  const { pages } = JSON.parse(readFileSync(join(datasetRoot, 'manifest.json'), 'utf8')) as { pages: { page: number }[] }
-  const listed = new Set(pages.map(entry => entry.page))
+  const listed = new Set(readDataset(datasetRoot).pages.map(entry => entry.page))
   const stems = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥']
   deepEqual(toc.map(node => node.title), ['總目', ...stems.map(stem => stem + '集'), '補遺', '備考'])
   for (const stem of stems) {

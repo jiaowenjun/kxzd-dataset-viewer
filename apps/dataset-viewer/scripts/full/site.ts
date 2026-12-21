@@ -24,7 +24,10 @@ const pages = lines.map((line, index) => {
   if (doc.page_id !== name || entry.sha256 !== doc.image.sha256 ||
       entry.width !== doc.image.width || entry.height !== doc.image.height)
     throw new Error('标注与扫描图不一致 ' + name)
-  return { ...entry, original: doc.image.path, annotation }
+  const sourceImage = audit.sourceImages[String(entry.page)]
+  if (!sourceImage?.path) throw new Error('分集清单缺少原图路径 ' + name)
+  const bucket = String(Math.floor(entry.page / 100)).padStart(3, '0')
+  return { ...entry, original: `images/original/${bucket}/${name}.jpg`, annotation }
 })
 const { start, end, blank, pending, covers, glyphs, cells } = audit
 const manifest = { version: process.env.VIEWER_VERSION, datasetVersion: audit.datasetVersion,
