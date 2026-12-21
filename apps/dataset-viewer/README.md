@@ -37,6 +37,8 @@ pnpm build:demo
 ```sh
 export DATASET_DIR=/path/to/kxzd-dataset
 export KXZD_WORK=/Volumes/GujiOCR-Work/kxzd-dataset-viewer
+df -h /Volumes/GujiOCR-Work
+mkdir -p "$KXZD_WORK/var/generated" "$KXZD_WORK/tmp/viewer-build" "$KXZD_WORK/var/releases"
 export TMPDIR="$KXZD_WORK/tmp/viewer-build"
 export TMP="$TMPDIR" TEMP="$TMPDIR"
 export DATASET_GENERATED_DIR="$KXZD_WORK/var/generated"

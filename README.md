@@ -22,6 +22,7 @@ kxzd-dataset-viewer/
 
 ```sh
 export KXZD_WORK=/Volumes/GujiOCR-Work/kxzd-dataset-viewer
+df -h /Volumes/GujiOCR-Work
 mkdir -p "$KXZD_WORK/var/generated" "$KXZD_WORK/tmp/viewer"
 export DATASET_GENERATED_DIR="$KXZD_WORK/var/generated"
 export TMPDIR="$KXZD_WORK/tmp/viewer"
