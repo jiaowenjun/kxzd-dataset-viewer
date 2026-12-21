@@ -49,6 +49,8 @@ make release-web OUT="$KXZD_WORK/var/releases/$VIEWER_VERSION"
 
 发布输出目录必须是新目录。构建过程先核对锁定提交和清单摘要，再执行数据检查、站点构建和附件打包。txy 部署与回滚说明见下文。
 
+完整 Web 发布默认生成逐页字体子集到输出目录的 `page-fonts/`，然后再生成页面目录，因此每个页面会引用自己的字体 CSS。这样单页翻阅只需加载当前页所用的字体。若要生成不含逐页字体的实验构建，显式设置 `WITH_PAGE_FONTS=0`。
+
 ## 已发布数据快照
 
 数据集 v0.0.1 的[GitHub Release](https://github.com/jiaowenjun/kxzd-dataset/releases/tag/v0.0.1) 和 [GitHub Pages 历史站点](https://jiaowenjun.github.io/kxzd-dataset/)继续保留。桌面端下载器当前使用 v0.0.1 附件和固定的 Hugging Face revision。此数据版本与查看器版本分别记录。
