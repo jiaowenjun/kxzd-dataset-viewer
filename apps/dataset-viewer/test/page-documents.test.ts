@@ -94,10 +94,10 @@ for (const sourcePage of annotated) {
         if (box == null) continue
         const [x, y, r, b] = box
         ok(box.length === 4 && box.every(Number.isFinite) &&
-          0 <= x && x < r && r <= page.width && 0 <= y && y < b && b <= page.height, item.id)
+          0 <= x && x < r && r <= page.image.width && 0 <= y && y < b && b <= page.image.height, item.id)
       }
       for (const [x, y] of item?.geometry?.points ?? [])
-        ok(Number.isFinite(x) && Number.isFinite(y) && 0 <= x && x <= page.width && 0 <= y && y <= page.height, item.id)
+        ok(Number.isFinite(x) && Number.isFinite(y) && 0 <= x && x <= page.image.width && 0 <= y && y <= page.image.height, item.id)
     }
     const body = d.columns.filter(col => col.class === 'body-column').sort((a, b) => a.order - b.order)
     deepEqual(body.map(c => c.order), body.map((_, i) => i))

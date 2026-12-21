@@ -13,7 +13,7 @@ test('local, offline and hosted viewers use the same catalog and preserve local 
   const sources = { originals: './', fonts: './', previews: { pages: [preview] } }
   const local = viewerCatalog({ pages: [scan] }, sources).buckets.get(3)![0]
   equal(local.image, preview.image)
-  equal(local.original, './images/original/003/kwyd-00312.jpg')
+  equal(local.original, './' + scan.original)
   equal(local.fontCss, './page-fonts/003/kwyd-00312.css')
   equal(local.annotation, undefined)
   const url = 'https://example.org/kxzd-dataset/'
@@ -22,7 +22,9 @@ test('local, offline and hosted viewers use the same catalog and preserve local 
   equal(hosted.buckets.get(3)![0].annotation, preview.annotation)
   const html = hosted.inject('<head></head>')
   deepEqual(JSON.parse(html.split('>')[2].split('<')[0]), { version: '0.0.1', pages: [312], blank: [329] })
-  deepEqual(viewerCatalog({ pages: [preview] }, {}).buckets.get(3), [preview])
+  deepEqual(viewerCatalog({ pages: [preview] }, {}).buckets.get(3), [
+    { ...preview, original: './' + preview.original },
+  ])
   const different = { ...scan, sha256: 'other' }
   deepEqual(viewerCatalog({ pages: [different] }, sources).buckets.get(3), [different])
   throws(() => viewerCatalog({ pages: [{ ...preview, image: 'images/../wrong.webp' }] }, {}))
