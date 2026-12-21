@@ -2,6 +2,7 @@
 import hashlib
 import json
 from pathlib import Path
+import re
 import sys
 from zipfile import ZipFile, ZIP_DEFLATED, ZIP_STORED
 
@@ -28,15 +29,27 @@ font_files = sorted(
     for p in page_fonts.rglob('*')
     if p.is_file()
 ) if page_fonts.exists() else []
-catalog_font_css = {
-    entry['fontCss'].removeprefix('./')
+catalog_fonts = {
+    entry['page']: entry['fontCss'].removeprefix('./')
     for catalog in (root / 'catalog').glob('*.json')
     for entry in json.loads(catalog.read_text())
     if entry.get('fontCss')
 }
+catalog_font_css = set(catalog_fonts.values())
+manifest_fonts = {e['page']: e['fontCss'] for e in manifest['pages'] if e.get('fontCss')}
+if manifest_fonts and manifest_fonts != catalog_fonts:
+    raise ValueError('Font groups in catalog and manifest disagree')
 available_font_css = {name for name in font_files if name.endswith('.css')}
 if catalog_font_css != available_font_css:
     raise ValueError('Catalog font CSS does not match page-fonts files')
+referenced = set()
+for css in available_font_css:
+    names = re.findall(r'url\("([^"]+)"\)', (base / css).read_text())
+    if not names or any(not name.startswith(Path(css).stem + '-') or '/' in name for name in names):
+        raise ValueError(f'Invalid font URL in {css}')
+    referenced.update((Path(css).parent / name).as_posix() for name in names)
+if referenced != set(font_files) - available_font_css:
+    raise ValueError('Missing or unreferenced page font files')
 if font_files:
     parts['page-fonts'] = font_files
 output.mkdir(exist_ok=False)

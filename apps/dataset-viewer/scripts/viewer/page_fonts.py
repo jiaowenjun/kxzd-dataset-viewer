@@ -1,67 +1,169 @@
-"""Generate small per-page web fonts for the same viewer on slow connections."""
+"""Build one stylesheet and up to three WOFF2 files per reading group."""
 import gzip
+from hashlib import sha256
 from io import BytesIO
 import json
-from pathlib import Path
 from multiprocessing import Pool
+import os
+from pathlib import Path
 import sys
 
+from fontTools.merge import Merger
 from fontTools.ttLib import TTFont
 import uharfbuzz as hb
 
 
-def initialize(source, destination, fonts):
-    global site, output, families
-    site, output = source, destination
-    families = {}
-    for family, stem in [('GujiLarge', 'guji-large'), ('Guji', 'guji'), ('GujiWuyingdian', 'guji-wuyingdian')]:
-        planes = [''] if family == 'GujiLarge' else ['Plane0', 'Plane2', 'PlaneF']
-        for plane in planes:
-            name = stem + ('-' + plane.lower() if plane else '') + '.ttf'
-            face = hb.Face(hb.Blob.from_file_path(str(fonts / name)))
-            families[family + plane] = (hb.subset_preprocess(face), set(face.unicodes))
+def page_input(entry, raw):
+    doc = json.loads(gzip.decompress(raw) if entry['annotation'].endswith('.gz') else raw)
+    if doc['page_id'] != f"kwyd-{entry['page']:05d}":
+        raise ValueError(f"Annotation mismatch: {entry['annotation']}")
+    tail = doc['layout_detection']['fish_tail_column'] or {}
+    register = (tail.get('source_register') or '').strip()
+    # The right half has the register at its LEFT edge. Some front matter
+    # lacks leaf numbers, so the edge also identifies unnumbered halves.
+    upper = bool(register) or tail.get('side') == 'left'
+    lower = not register and tail.get('side') == 'right'
+    chars = ''.join(doc['transcription'].split())
+    if not chars:
+        raise ValueError(f"Empty transcription: {entry['annotation']}")
+    return {
+        'page': entry['page'], 'annotation': entry['annotation'],
+        'upper': upper, 'lower': lower,
+        'chars': chars + '康熙字典 　' + register.strip('{}'),
+        'large': ''.join(g['text'] for g in doc['glyphs'] if g['size_class'] == 'large'),
+    }
 
 
-def process(entry):
-    name = entry['annotation']
-    raw = (site / name).read_bytes()
-    doc = json.loads(gzip.decompress(raw) if name.endswith('.gz') else raw)
-    register = doc['layout_detection']['fish_tail_column'] or {}
-    extra = '康熙字典 　' + (register.get('source_register') or '').strip('{}')
-    chars = set(map(ord, ''.join(doc['transcription'].split()) + extra))
-    large = set(ord(c) for g in doc['glyphs'] if g['size_class'] == 'large' for c in g['text'])
-    path = output / f"{entry['page']//100:03d}"
-    path.mkdir(parents=True, exist_ok=True)
-    rules = []
-    found = set()
-    for family, (face, coverage) in families.items():
-        points = coverage & (large if family == 'GujiLarge' else chars)
-        if not points or points == {32}:
+def reading_groups(pages, size, source_images):
+    if size not in (1, 2, 3):
+        raise ValueError('PAGE_FONT_GROUP_SIZE must be 1, 2 or 3')
+    group = []
+    collection = None
+    for entry in pages:
+        if not entry.get('annotation'):
             continue
+        # Full builds flatten annotations, demos keep data/<collection>/... paths.
+        path = source_images.get(str(entry['page']), {}).get('path', entry['annotation'])
+        parts = path.split('/')
+        if len(parts) < 3 or parts[0] != 'data' or not parts[1]:
+            raise ValueError(f'Missing collection for {path}')
+        # A missing half must not shift all subsequent pairs. Three-page
+        # mode deliberately follows the reading list, including across gaps.
+        paired = (size == 2 and group and group[0]['upper'] and entry['lower']
+                  and entry['page'] == group[0]['page'] + 1)
+        if group and (len(group) == size or collection != parts[1] or (size == 2 and not paired)):
+            yield group
+            group = []
+        collection = parts[1]
+        group.append(entry)
+    if group:
+        yield group
+
+
+def initialize(destination, fonts):
+    global output, families
+    output = destination
+    families = {}
+    # Keep the CSS fallback order. The merged small families use the first
+    # existing CSS name, including characters from planes 2 and F.
+    for family, stem in [('GujiLarge', 'guji-large'), ('GujiPlane0', 'guji'),
+                         ('GujiWuyingdianPlane0', 'guji-wuyingdian')]:
+        families[family] = []
+        for plane in ([''] if family == 'GujiLarge' else ['-plane0', '-plane2', '-planef']):
+            face = hb.Face(hb.Blob.from_file_path(str(fonts / (stem + plane + '.ttf'))))
+            families[family].append((hb.subset_preprocess(face), set(face.unicodes)))
+
+
+def subset(planes, chars):
+    remaining = chars.copy()
+    parts = []
+    for face, coverage in planes:
+        points = remaining & coverage
+        if not points:
+            continue
+        remaining -= points
         request = hb.SubsetInput()
         request.flags |= hb.SubsetFlags.NO_HINTING | hb.SubsetFlags.NO_BIDI_CLOSURE
         request.unicode_set.update(points)
-        raw = hb.subset(face, request).blob.data
-        font = TTFont(BytesIO(raw), recalcTimestamp=False)
-        found.update(font.getBestCmap())
-        dest = path / f"{doc['page_id']}-{family}.woff2"
-        font.flavor = 'woff2'
-        font.save(dest)
-        rules.append(f'@font-face{{font-family:{family};src:url("{dest.name}") format("woff2");font-display:swap}}')
+        parts.append(BytesIO(hb.subset(face, request).blob.data))
+    expected = chars - remaining
+    if not expected or expected == {32}:
+        return b'', set()
+    if len(parts) == 1:
+        font = TTFont(parts[0], recalcTimestamp=False)
+    else:
+        # Only plane 0 has vertical metrics. The viewer lays out horizontal
+        # glyphs in individual grid cells, so these tables are not needed.
+        merger = Merger()
+        merger.options.drop_tables = ['vhea', 'vmtx']
+        font = merger.merge(parts)
+        # Merger otherwise writes the wall clock, changing URLs between builds.
+        font.recalcTimestamp = False
+        with TTFont(parts[0], lazy=True) as primary:
+            font['head'].created = primary['head'].created
+            font['head'].modified = primary['head'].modified
+    if set(font.getBestCmap()) != expected:
+        raise ValueError('Unexpected subset coverage')
+    font.flavor = 'woff2'
+    buf = BytesIO()
+    font.save(buf)
+    return buf.getvalue(), expected
+
+
+def process(group):
+    chars = {ord(c) for entry in group for c in entry['chars']}
+    large = {ord(c) for entry in group for c in entry['large']}
+    first = group[0]['page']
+    files = {}
+    found = set()
+    digest = sha256()
+    for family, planes in families.items():
+        data, points = subset(planes, large if family == 'GujiLarge' else chars)
+        if data:
+            files[family] = data
+            digest.update(sha256(data).digest())
+            found.update(points)
     if chars - found:
-        raise ValueError(f"{doc['page_id']}: missing {chars-found}")
-    (path / (doc['page_id'] + '.css')).write_text('\n'.join(rules) + '\n')
+        raise ValueError(f"Group starting at {first}: missing {chars-found}")
+
+    path = output / f'{first//100:03d}'
+    path.mkdir(parents=True, exist_ok=True)
+    stem = f'kwyd-{first:05d}-g{len(group)}-{digest.hexdigest()[:12]}'
+    rules = []
+    for family, data in files.items():
+        dest = path / f'{stem}-{family}.woff2'
+        dest.write_bytes(data)
+        rules.append(f'@font-face{{font-family:{family};src:url("{dest.name}") format("woff2");font-display:swap}}')
+    (path / (stem + '.css')).write_text('\n'.join(rules) + '\n')
+    return f'page-fonts/{path.name}/{stem}.css'
+
+
+def build(source, destination, fonts, size, read_bytes, workers=3):
+    manifest = source / 'manifest.json'
+    index = json.loads(manifest.read_text())
+    audit = source.parent / 'audit.json'
+    images = json.loads(audit.read_text())['sourceImages'] if audit.exists() else {}
+    entries = {e['page']: e for e in index['pages'] if e.get('annotation')}
+    pages = (page_input(e, read_bytes(e['annotation'])) for e in entries.values())
+    groups = list(reading_groups(pages, size, images))
+    args = (destination, fonts)
+    if len(groups) <= 20:
+        initialize(*args)
+        paths = list(map(process, groups))
+    else:
+        paths = []
+        with Pool(workers, initialize, args) as pool:
+            for i, css in enumerate(pool.imap(process, groups, chunksize=4), 1):
+                paths.append(css)
+                if i % 250 == 0 or i == len(groups):
+                    print(i, 'of', len(groups), 'groups', flush=True)
+    for group, css in zip(groups, paths, strict=True):
+        for entry in group:
+            entries[entry['page']]['fontCss'] = css
+    manifest.write_text(json.dumps(index, ensure_ascii=False, separators=(',', ':')) + '\n')
 
 
 if __name__ == '__main__':
     source, destination, fonts = map(Path, sys.argv[1:])
-    pages = json.loads((source / 'manifest.json').read_text())['pages']
-    if len(pages) <= 20:
-        initialize(source, destination, fonts)
-        for page in pages:
-            process(page)
-        sys.exit()
-    with Pool(3, initialize, (source, destination, fonts)) as pool:
-        for i, _ in enumerate(pool.imap(process, pages, chunksize=8), 1):
-            if i % 250 == 0 or i == len(pages):
-                print(i, pages[i-1]['page'], flush=True)
+    size = int(os.environ.get('PAGE_FONT_GROUP_SIZE', '2'))
+    build(source, destination, fonts, size, lambda name: (source / name).read_bytes())

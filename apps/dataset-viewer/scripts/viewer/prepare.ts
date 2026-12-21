@@ -22,27 +22,39 @@ export function viewerCatalog(index: DatasetIndex, sources: Sources) {
   const info = { version, fontFormat, blank, pages: pages.map(e => e.page) }
   const scans = new Map(sources.previews?.pages.map(e => [e.page, e]))
   const buckets = new Map<number, PageEntry[]>()
+  let grouped = false
   for (const item of pages) {
     const bucket = Math.floor(item.page / 100)
     const group = buckets.get(bucket) ?? []
     const entry = { ...item }
+    // The manifest stores relative paths. Only expose them when this
+    // installation includes fonts and the preview matches the scan.
+    let fontCss = entry.fontCss
+    delete entry.fontCss
     const scan = scans.get(item.page)
     if (scan?.preview && scan.sha256 && scan.sha256 === item.sha256 &&
         scan.width === item.width && scan.height === item.height) {
       entry.image = scan.image
       entry.preview = scan.preview
+      fontCss = scan.fontCss ?? fontCss
     }
     if (entry.preview && entry.image) {
       const key = entry.image.match(/^images\/(\d{3}\/kwyd-\d{5})\.webp$/)?.[1]
       if (!key || Number(key.slice(-5)) !== item.page) throw new Error('无效预览路径 ' + entry.image)
       if (sources.originals || item.original)
         entry.original = (sources.originals ?? './') + originalPath(item)
-      if (sources.fonts) entry.fontCss = sources.fonts + 'page-fonts/' + key + '.css'
+      if (sources.fonts) {
+        const path = fontCss ?? 'page-fonts/' + key + '.css'
+        if (!/^page-fonts\/\d{3}\/kwyd-\d{5}(-g[123]-[a-f0-9]{12})?\.css$/.test(path))
+          throw new Error('无效字体路径 ' + path)
+        entry.fontCss = sources.fonts + path
+        if (path.includes('-g')) grouped = true
+      }
     }
     group.push(entry)
     buckets.set(bucket, group)
   }
-  const script = '<script type="application/json" id="dataset-directory">' +
+  const script = '<script type="application/json" ' + (grouped ? 'data-grouped-fonts ' : '') + 'id="dataset-directory">' +
     JSON.stringify(info).replaceAll('<', '\\u003c') + '</script>'
   return { buckets, inject: (html: string) => html.replace('</head>', script + '\n</head>') }
 }

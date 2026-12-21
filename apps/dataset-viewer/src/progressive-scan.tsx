@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { scanPath, type PageEntry, type PageDirectory } from './catalog'
+import { savingData, scheduleBackground } from './page-fonts'
 import { checkedJpeg, originalQueue } from './originals'
 
 const originals = originalQueue(async (url, signal) => {
@@ -7,8 +8,6 @@ const originals = originalQueue(async (url, signal) => {
   if (!response.ok) throw new Error('高清原图读取失败')
   return response.blob()
 })
-
-const savingData = () => (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
 
 export function previewUrl(entry: PageEntry) {
   return import.meta.env.BASE_URL + scanPath(entry)
@@ -39,7 +38,7 @@ export function ProgressiveScan({ entry, directory, next, previewReady, previewF
     if (!original || (!previewReady && !previewFailed)) return
     let active = true
     let url = ''
-    const timer = setTimeout(async () => {
+    const cancel = scheduleBackground(previewFailed || attempt ? 0 : 180, async () => {
       try {
         const blob = await checkedJpeg(await originals.get(original), entry.sha256)
         if (active) {
@@ -49,10 +48,10 @@ export function ProgressiveScan({ entry, directory, next, previewReady, previewF
       } catch {
         if (active) setFailed(true)
       }
-    }, previewFailed ? 0 : 180)
+    })
     return () => {
       active = false
-      clearTimeout(timer)
+      cancel()
       if (url) URL.revokeObjectURL(url)
     }
   }, [entry, original, previewReady, previewFailed, attempt])
@@ -67,29 +66,16 @@ export function ProgressiveScan({ entry, directory, next, previewReady, previewF
     const warm = (path: string) => {
       void fetch(path, { signal, priority: 'low' }).then(r => r.arrayBuffer()).catch(() => {})
     }
-    const warmFonts = (path: string) => {
-      void fetch(path, { signal, priority: 'low' }).then(async response => {
-        if (!response.ok) return
-        const css = await response.text()
-        const base = new URL(path, document.baseURI)
-        const urls = [...css.matchAll(/url\((['"]?)(.*?)\1\)/g)].map(match => match[2])
-        await Promise.all(urls.map(url =>
-          fetch(new URL(url, base), { signal, priority: 'low' })
-            .then(font => font.ok ? font.arrayBuffer() : undefined)
-            .catch(() => undefined)))
-      }).catch(() => {})
-    }
-    const timer = setTimeout(async () => {
+    const cancel = scheduleBackground(100, async () => {
       if (document.hidden) return
       const following = await directory.lookup(next).catch(() => null)
       if (signal.aborted || !following?.image || document.hidden) return
       if (!following.preview) return
       preview.src = previewUrl(following)
       if (following.annotation) warm(import.meta.env.BASE_URL + following.annotation)
-      if (following.fontCss) warmFonts(following.fontCss)
-    }, 100)
+    })
     return () => {
-      clearTimeout(timer)
+      cancel()
       controller.abort()
       if (!preview.complete) preview.removeAttribute('src')
     }

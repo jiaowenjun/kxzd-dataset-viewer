@@ -12,6 +12,38 @@
     </script>
   </head>
   <body>
+    <script>
+      // Overlap the initial catalog and main layout font with the application bundle.
+      // Only generated Web catalogs opt in. The App serves its own no-store directory.
+      (() => {
+        const directory = document.querySelector("#dataset-directory[data-grouped-fonts]");
+        if (!directory || navigator.connection?.saveData) return;
+        const { pages } = JSON.parse(directory.textContent);
+        let saved;
+        try { saved = Number(localStorage.getItem("kangxi-dataset-page")); } catch {}
+        const requested = Number(new URLSearchParams(location.search).get("page"));
+        const page = [requested, saved, 312, pages[0]].find(n => pages.includes(n));
+        if (!page) return;
+        const bucket = Math.floor(page / 100);
+        const entries = fetch("./catalog/" + bucket + ".json")
+          .then(r => r.ok ? r.json() : undefined).catch(() => undefined);
+        directory.initialBucket = { bucket, entries };
+        entries.then(rows => {
+          const href = rows?.find(e => e.page === page)?.fontCss;
+          if (!href || !/-g[123]-[a-f0-9]{12}\.css$/.test(href)) return;
+          const style = document.createElement("link");
+          style.rel = "preload";
+          style.as = "style";
+          style.href = href;
+          const font = document.createElement("link");
+          font.rel = "preload";
+          font.as = "font";
+          font.crossOrigin = "anonymous";
+          font.href = href.replace(/\.css$/, "-GujiWuyingdianPlane0.woff2");
+          document.head.append(style, font);
+        });
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

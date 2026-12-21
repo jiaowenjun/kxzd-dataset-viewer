@@ -47,14 +47,18 @@ export TMPDIR="$KXZD_WORK/tmp/viewer-build"
 export TMP="$TMPDIR" TEMP="$TMPDIR"
 export DATASET_GENERATED_DIR="$KXZD_WORK/var/generated"
 export FONT_PYTHON="$KXZD_WORK/var/venvs/dataset-web/bin/python"
-export VIEWER_VERSION=0.1.2
+export VIEWER_VERSION=0.1.3
 make check-dataset
 make release-web OUT="$KXZD_WORK/var/releases/$VIEWER_VERSION"
 ```
 
 发布输出目录必须是新目录。构建过程先核对锁定提交和清单摘要，再执行数据检查、站点构建和附件打包。页面时序、txy 部署和回滚步骤见[页面加载流程与时序规范](../../docs/page-load-sequence.md)。
 
-完整 Web 发布默认将逐页字体子集以 WOFF2 写入输出目录的 `page-fonts/`，再生成页面目录，因此每个页面会引用自己的字体 CSS。当前页显示预览后，查看器会以低优先级预热下一页的预览、标注和字体资源，避免翻页时才开始取字体。高清原图请求也使用低优先级，让文本字体请求先完成。打包时字体文件单独放入 `kxzd-<版本>-page-fonts.zip`，解压后与 Web 文件处于同一发布根目录。若要生成不含逐页字体的实验构建，显式设置 `WITH_PAGE_FONTS=0`。
+完整 Web 发布默认按同一版心的上、下半叶配对（`PAGE_FONT_GROUP_SIZE=2`）。例如第 312、313 页共用一份 CSS，大字、宋体、武英殿体最多各一份 WOFF2。缺少另一半时单独成组。设置 `PAGE_FONT_GROUP_SIZE=3` 可切换到每集按阅读顺序每三页一组，`PAGE_FONT_GROUP_SIZE=1` 则逐页生成。三种规模都会合并小字平面。设置 `WITH_PAGE_FONTS=0` 可只使用全书分块。生成规则和实测数据见[分组实验](../../docs/page-font-groups.md)。
+
+[分组脚本](scripts/viewer/page_fonts.py)读取七份源 TTF，将相对路径写入输出站点的 `manifest.json`。安装时生成分桶并加上资源前缀。字体和样式表单独放入 `kxzd-<版本>-page-fonts.zip`，解压后 `page-fonts/` 与 `catalog/` 同级。用本地开发站验证时，将 `DATASET_RELEASE_DIR` 指向包含 `site/` 和 `page-fonts/` 的构建目录。
+
+在本目录执行 `node --test test/page-fonts.test.ts test/viewer.test.ts` 验证目录与预热逻辑。使用上述环境执行 `"$FONT_PYTHON" -B -m unittest test.test_page_fonts` 验证分组边界、真实字体合并后的码位、轮廓、字宽及生成结果的稳定性。
 
 ## 已发布数据快照
 

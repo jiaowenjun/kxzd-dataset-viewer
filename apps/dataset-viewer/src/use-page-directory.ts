@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { nextFontGroup, savingData, scheduleBackground, warmFonts, type FontMode } from './page-fonts'
 import { pageDirectory, type PageDirectory, type PageEntry } from './catalog'
 
 async function readJson(path: string, signal?: AbortSignal) {
@@ -8,8 +9,17 @@ async function readJson(path: string, signal?: AbortSignal) {
 }
 
 export async function loadDirectory(signal: AbortSignal): Promise<PageDirectory> {
-  const embeddedInfo = document.getElementById('dataset-directory')?.textContent
-  if (embeddedInfo) return pageDirectory(JSON.parse(embeddedInfo), bucket => readJson(`catalog/${bucket}.json`))
+  const embedded = document.getElementById('dataset-directory') as (HTMLElement & {
+    initialBucket?: { bucket: number; entries: Promise<PageEntry[] | undefined> }
+  }) | null
+  if (embedded?.textContent) return pageDirectory(JSON.parse(embedded.textContent), async bucket => {
+    const initial = embedded.initialBucket
+    if (initial?.bucket === bucket) {
+      const entries = await initial.entries
+      if (entries) return entries
+    }
+    return readJson(`catalog/${bucket}.json`)
+  })
 
   const catalog: { collections: { name: string; manifest: string }[] } = await readJson('data/catalog.json', signal)
   const collections = await Promise.all(catalog.collections.map(async collection => {
@@ -63,14 +73,17 @@ export function usePageEntry(index: PageDirectory | null, page: number) {
     })
     return () => { current = false }
   }, [index, page])
-  return result?.page === page ? result : { entry: undefined, error: undefined }
+  // Keep the resolved stylesheet while a new lookup is pending, even across buckets.
+  const current = result?.page === page ? result : undefined
+  return { entry: current?.entry, error: current?.error, fontEntry: result?.entry }
 }
 
 export function usePageFonts(entry?: PageEntry) {
   const [failed, setFailed] = useState<string>()
+  const resolved = !!entry
   const href = entry?.fontCss
   useEffect(() => {
-    if (!entry) return
+    if (!resolved) return
     setFailed(undefined)
     const sheet = document.createElement('link')
     sheet.rel = 'stylesheet'
@@ -83,6 +96,30 @@ export function usePageFonts(entry?: PageEntry) {
     }
     document.head.append(sheet)
     return () => { sheet.onerror = null; sheet.remove() }
-  }, [entry, href])
+  }, [resolved, href])
   return !!href && failed !== href
+}
+
+// ScanView is keyed by page. Keep this task at app level so a turn within a
+// group neither aborts a pending fetch nor repeats a completed one.
+export function useWarmFonts(directory: PageDirectory | null, entry: PageEntry | undefined,
+  previewReady: boolean, mode?: FontMode) {
+  const href = entry?.fontCss
+  const task = useRef<AbortController | null>(null)
+  useEffect(() => () => {
+    task.current?.abort()
+    task.current = null
+  }, [href, mode])
+  useEffect(() => {
+    if (!directory || !entry || !href || !previewReady || !mode || savingData() || task.current) return
+    let active = true
+    const cancel = scheduleBackground(100, async () => {
+      if (document.hidden) return
+      const next = await nextFontGroup(directory, entry).catch(() => undefined)
+      if (!active || !next || document.hidden || savingData()) return
+      task.current = new AbortController()
+      void warmFonts(next, mode, task.current.signal).catch(() => {})
+    })
+    return () => { active = false; cancel() }
+  }, [directory, entry, href, previewReady, mode])
 }

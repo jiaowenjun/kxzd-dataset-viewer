@@ -25,6 +25,7 @@ export function localResources(index: DatasetIndex, mode: string) {
       files.set(entry.image, join(base, 'site', entry.image))
       if (!entry.fontCss) continue
       const css = entry.fontCss.slice(2)
+      if (files.has(css)) continue
       const dir = dirname(css)
       if (!fontNames.has(dir)) fontNames.set(dir, readdirSync(join(base, dir)))
       for (const file of fontNames.get(dir)!) {

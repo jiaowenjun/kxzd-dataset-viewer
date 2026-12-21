@@ -19,6 +19,10 @@ case "$with_page_fonts" in
   0|1) ;;
   *) echo "WITH_PAGE_FONTS 必须是 0 或 1" >&2; exit 1 ;;
 esac
+case "${PAGE_FONT_GROUP_SIZE:-2}" in
+  1|2|3) ;;
+  *) echo "PAGE_FONT_GROUP_SIZE 必须是 1、2 或 3" >&2; exit 1 ;;
+esac
 if [[ -e "$out" ]]; then
   echo "请指定新的构建目录，已有目录保留：$out" >&2
   exit 1
@@ -40,11 +44,11 @@ else
   echo "数据仓库没有完整字体资源，完整站点将使用系统字体" >&2
   : > "$out/site/fonts.css"
 fi
-# 先生成 manifest 和静态资源，逐页字体脚本依赖 manifest。
+# 先生成 manifest 和静态资源，分组字体脚本依赖 manifest。
 node "$scripts/site.ts" "$out" --build-only
 if [[ $with_page_fonts == 1 && $has_fonts == 1 ]]; then
   "$python" "$scripts/../viewer/page_fonts.py" "$out/site" "$out/page-fonts" "$dataset/fonts"
 fi
-# 最后写入 catalog，使页面项包含逐页 fontCss。
+# 最后写入 catalog，使同组页面共享 fontCss。
 node "$scripts/site.ts" "$out" --install-only
 "$python" "$scripts/pack.py" "$out"

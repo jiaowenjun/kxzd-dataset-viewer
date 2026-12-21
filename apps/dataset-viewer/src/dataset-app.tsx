@@ -3,7 +3,7 @@ import { BookOpen, ChevronLeft, ChevronRight, Type } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu'
 import type { PageDirectory } from './catalog'
-import { loadDirectory, usePageEntry, usePageFonts } from './use-page-directory'
+import { loadDirectory, usePageEntry, usePageFonts, useWarmFonts } from './use-page-directory'
 import { useRenderSmallFont } from './use-render-small-font'
 import { sheetScan } from './ocr-paper'
 import { OutlineControls, ScanView, SplitButton, useScanAnnotations } from './scan-layers'
@@ -124,10 +124,11 @@ export function DatasetApp() {
   }, [])
 
   const indexAt = index?.pages.indexOf(pageNo) ?? -1
-  const { entry, error: pageError } = usePageEntry(index, pageNo)
-  const pageFonts = usePageFonts(entry)
+  const { entry, fontEntry, error: pageError } = usePageEntry(index, pageNo)
+  const pageFonts = usePageFonts(fontEntry)
   const font = useRenderSmallFont(entry ? pageFonts || index?.fontFormat === 'woff2' : undefined, ocrMode === 'layout')
   const annotations = useScanAnnotations(entry)
+  useWarmFonts(index, fontEntry, !!entry && !!annotations.image, showOcr ? ocrMode : undefined)
   const ocr = annotations.data?.ocr
   // 先占好 OCR 面板的位置，等标注载入后再用正文替换，避免原图从单栏跳到双栏。
   const reserveOcr = showOcr && (!!ocr || (!!index && !entry && !pageError) || annotations.loading)
