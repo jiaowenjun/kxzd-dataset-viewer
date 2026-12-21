@@ -1,0 +1,71 @@
+/* 线框高亮的唯一样式定义：原图（SVG 描边 + 半透明填充）与渲染图（outline + 背景）
+   从同一组参数取值，视觉一致。调线色、线宽或底色深浅只改这里的 :root。 */
+:root {
+  --hl-color-frame: #e44238;
+  --hl-color-body: #216cea;
+  --hl-color-small: #008b63;
+  --hl-color-largeGlyph: #7940c7;
+  --hl-color-circledGlyph: #bd428e;
+  --hl-color-smallGlyph: #087d9e;
+  --hl-color-bookTitle: #ce2354;
+  --hl-line: 1px;      /* 通用线宽 */
+  --hl-line-strong: 2px; /* 大列加粗一档 */
+  --hl-tint: 18%;      /* 通用底色深浅 */
+  --hl-tint-soft: 12%; /* 大列底色浅一档 */
+}
+
+/* 侧栏色块与原图线框按层名取参数；版框不加底色，与渲染图的细边框一致。 */
+[data-layer="frame"] { --layer-color: var(--hl-color-frame); --hl-stroke: var(--hl-line); --hl-fill: 0%; }
+[data-layer="body"] { --layer-color: var(--hl-color-body); --hl-stroke: var(--hl-line-strong); --hl-fill: var(--hl-tint-soft); }
+[data-layer="small"] { --layer-color: var(--hl-color-small); --hl-stroke: var(--hl-line); --hl-fill: var(--hl-tint); }
+[data-layer="largeGlyph"] { --layer-color: var(--hl-color-largeGlyph); --hl-stroke: var(--hl-line); --hl-fill: var(--hl-tint); }
+[data-layer="circledGlyph"] { --layer-color: var(--hl-color-circledGlyph); --hl-stroke: var(--hl-line); --hl-fill: var(--hl-tint); }
+[data-layer="smallGlyph"] { --layer-color: var(--hl-color-smallGlyph); --hl-stroke: var(--hl-line); --hl-fill: var(--hl-tint); }
+[data-layer="bookTitle"] { --layer-color: var(--hl-color-bookTitle); --hl-stroke: var(--hl-line); --hl-fill: var(--hl-tint); }
+[data-layer="ocr"] { --layer-color: #aa6807; }
+
+/* 原图侧：与渲染图同款的实线描边 + 半透明底色。 */
+.scan-overlay :is(polygon, path) {
+  vector-effect: non-scaling-stroke;
+  stroke: var(--layer-color);
+  stroke-width: var(--hl-stroke, var(--hl-line));
+  fill: color-mix(in srgb, var(--layer-color) var(--hl-fill, 0%), transparent);
+  stroke-linejoin: round;
+}
+
+/* 渲染图侧：同一组参数作用在 CSS 盒上。 */
+.ocr-sheet[data-layers~="frame"] .m-lines {
+  border-color: var(--hl-color-frame);
+}
+.ocr-sheet[data-layers~="body"] .m-band {
+  outline: var(--hl-line-strong) solid var(--hl-color-body);
+  outline-offset: calc(-1 * var(--hl-line-strong));
+  background: color-mix(in srgb, var(--hl-color-body) var(--hl-tint-soft), transparent);
+}
+.ocr-sheet[data-layers~="small"] .m-run {
+  outline: var(--hl-line) solid var(--hl-color-small);
+  outline-offset: calc(-1 * var(--hl-line));
+  background: color-mix(in srgb, var(--hl-color-small) var(--hl-tint), transparent);
+}
+/* 字格上的三层（大字、带圈大字、小字）只写 background-color、不用 background 简写：选区的黄底
+   （matrix.css 的 [data-selected]）靠背景图层压在这些底色上面，简写会把背景图层重置掉。 */
+/* 空格（data-empty）不是字形，原图侧无对应字框，不画框。 */
+.ocr-sheet[data-layers~="largeGlyph"] :is(.m-large:not(.m-raised-cell), .m-raised-cell:not([data-circled])):not([data-empty]) {
+  outline: var(--hl-line) solid var(--hl-color-largeGlyph);
+  outline-offset: calc(-1 * var(--hl-line));
+  background-color: color-mix(in srgb, var(--hl-color-largeGlyph) var(--hl-tint), transparent);
+}
+.ocr-sheet[data-layers~="circledGlyph"] :is(.m-circle, .m-raised-cell[data-circled]) {
+  outline: var(--hl-line) solid var(--hl-color-circledGlyph);
+  outline-offset: calc(-1 * var(--hl-line));
+  background-color: color-mix(in srgb, var(--hl-color-circledGlyph) var(--hl-tint), transparent);
+}
+.ocr-sheet[data-layers~="smallGlyph"] .m-cell:not([data-empty]) {
+  outline: var(--hl-line) solid var(--hl-color-smallGlyph);
+  outline-offset: calc(-1 * var(--hl-line));
+  background-color: color-mix(in srgb, var(--hl-color-smallGlyph) var(--hl-tint), transparent);
+}
+.ocr-sheet[data-layers~="bookTitle"] .m-book {
+  border-color: var(--hl-color-bookTitle);
+  background: color-mix(in srgb, var(--hl-color-bookTitle) var(--hl-tint), transparent);
+}

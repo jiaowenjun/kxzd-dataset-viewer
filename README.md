@@ -1,33 +1,43 @@
 # 《康熙字典》OCR 数据集查看器
 
-本仓库用于维护 Web 查看器和 macOS、Windows 桌面端。数据集的原始扫描、正式标注、清单、字体和数据版本由 [`kxzd-dataset`](https://github.com/jiaowenjun/kxzd-dataset) 维护。
+本仓库维护 Web 查看器和 macOS、Windows 桌面端。正式扫描、标注、页面清单与字体由 [`kxzd-dataset`](https://github.com/jiaowenjun/kxzd-dataset) 维护。两个仓库通过固定的数据快照和公开发布附件协作。
 
-两个项目通过有版本号和校验摘要的数据发布包协作。查看器构建必须固定数据集版本，不读取数据仓库的浮动分支作为正式发布输入。
+应用源码已从数据仓库导入。本次导入基于数据仓库提交 `dedeb2e23aaff1f5c2a2cf45edbc8705f5c07dfc`。Web 与桌面端共用 `apps/dataset-viewer/`，桌面端在构建时将其嵌入 Tauri 应用。
 
-## 项目状态
-
-仓库已创建，应用源码尚未从 `kxzd-dataset` 迁入。迁移期间，现有查看器源码仍以 `kxzd-dataset/apps/` 中的版本为准。不要在两个仓库同时开发同一份应用代码。
-
-## 目标目录
+## 目录
 
 ```text
 kxzd-dataset-viewer/
-├── apps/
-│   ├── dataset-viewer/       # React + Vite Web 查看器
-│   └── dataset-desktop/      # Tauri 桌面端，共用 Web 查看器
-├── fixtures/                 # 合成或经许可的轻量测试数据
-├── docs/                     # 仓库边界、开发、构建和发布规范
-├── .github/workflows/        # 查看器 CI、桌面构建和发布
-├── dataset.lock.json         # 发布使用的数据集版本与摘要
-└── Makefile                  # 面向开发者的常用命令
+├── apps/dataset-viewer/       # React + Vite Web 查看器、测试和站点构建
+├── apps/dataset-desktop/      # Tauri 桌面端与下载器
+├── .github/workflows/         # 平台构建
+├── dataset.lock.json          # 固定的数据仓库提交、标注格式和清单摘要
+├── Makefile                   # Web 与桌面常用命令
+└── docs/repository-boundary.md # 两个项目的边界与维护规范
 ```
 
-目录是迁移目标。迁移完成前，除本说明和规范文档外，应用源码仍位于 `kxzd-dataset`。
+## 开发
 
-## 规范
+从工作区中的数据仓库读取本地清单、标注、原图和字体。默认路径为 `../kxzd-dataset`，也可以设置 `DATASET_DIR`。本地联调可使用当前数据 checkout，正式构建则需准备锁文件指定的提交。
 
-- [项目边界、迁移方案与维护规范](docs/repository-boundary.md)
-- [数据集 v0.0.1 发布页](https://github.com/jiaowenjun/kxzd-dataset/releases/tag/v0.0.1)
-- [数据格式说明](https://github.com/jiaowenjun/kxzd-dataset/tree/main/docs/specs)
+```sh
+export KXZD_WORK=/Volumes/GujiOCR-Work/kxzd-dataset-viewer
+mkdir -p "$KXZD_WORK/var/generated" "$KXZD_WORK/tmp/viewer"
+export DATASET_GENERATED_DIR="$KXZD_WORK/var/generated"
+export TMPDIR="$KXZD_WORK/tmp/viewer"
+export TMP="$TMPDIR" TEMP="$TMPDIR"
+pnpm --dir apps/dataset-viewer install --frozen-lockfile
+make dev
+```
 
-本仓库不存放全量扫描图、正式标注或未核实可再分发许可的字体。数据和应用代码的许可分别核对并说明。
+桌面端还需安装自己的依赖，并准备 Rust、Tauri 和字体处理用 Python 环境。具体步骤见 [Web 查看器说明](apps/dataset-viewer/README.md) 和 [桌面端说明](apps/dataset-desktop/README.md)。
+
+正式构建使用 [dataset.lock.json](dataset.lock.json) 固定的数据仓库提交，并核对 `manifest.json` 摘要。数据仓库 `var/`、`tmp/`、缓存、预览和构建产物按工作区的[磁盘使用规范](docs/repository-boundary.md#磁盘和生成文件)写入移动硬盘。
+
+## 分工
+
+- [项目边界、迁移和维护规范](docs/repository-boundary.md)
+- [数据格式规范](https://github.com/jiaowenjun/kxzd-dataset/tree/main/docs/specs)
+- [当前数据发布](https://github.com/jiaowenjun/kxzd-dataset/releases)
+
+应用源码许可尚未单独选择。数据、扫描图和字体沿用数据仓库记录的来源与许可说明。

@@ -1,0 +1,169 @@
+.page-paper {
+  --guji-unit: var(--guji-scale, 25px);
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
+  color: #1c1c1c;
+}
+
+/* 内容框外的一层：版框粗线按内容框的边缘定位，而纸张有最小高度、会被撑高，粗框底边不能按纸张底边算 */
+.page-body {
+  position: relative;
+}
+
+/* 版框粗线（原图边栏的外框，四周双线里粗的那一道；线宽、留白、竖线在哪侧由 PagePaper 注入）：
+   三条边——上、下两条横线一直画到页面边缘（--guji-frame-edge 是书脑那一侧的纸边宽），
+   竖线在书脑对侧；书脑（鱼尾栏）那一侧就是页面边缘，不画。绝对定位的空盒子用 border 画线：
+   不占纸张的布局，也不接鼠标；颜色同内容框的边线和墨字。 */
+.page-frame {
+  position: absolute;
+  pointer-events: none;
+  border: 0 solid currentColor;
+  top: calc(-1 * (var(--guji-frame-gap) + var(--guji-frame-line)));
+  bottom: calc(-1 * (var(--guji-frame-gap) + var(--guji-frame-line)));
+  border-top-width: var(--guji-frame-line);
+  border-bottom-width: var(--guji-frame-line);
+}
+.page-frame[data-frame-side="right"] {
+  right: calc(-1 * (var(--guji-frame-gap) + var(--guji-frame-line)));
+  left: calc(-1 * var(--guji-frame-edge));
+  border-right-width: var(--guji-frame-line);
+}
+.page-frame[data-frame-side="left"] {
+  left: calc(-1 * (var(--guji-frame-gap) + var(--guji-frame-line)));
+  right: calc(-1 * var(--guji-frame-edge));
+  border-left-width: var(--guji-frame-line);
+}
+
+/* 书脑（鱼尾栏）：页面边缘到内容框之间的那一条，在粗框竖线的对侧，贴着内容框、与内容框共用竖边线
+   （内容框自己的 border），这里不再画内侧竖线。上、下两条细横线与内容框的边线接上（原图内细框的书脑一段），
+   一起通到页面边缘；两条粗横线在它们外侧。栏宽固定（小列列宽），伸出页面边缘的部分裁掉：盒子的宽是
+   栏宽与纸边里较小的那个，鱼尾按整个栏宽画、锚在贴内容框的一侧。绝对定位，不占纸张的布局，也不接鼠标 */
+.page-register {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: var(--guji-register-width);
+  overflow: hidden;
+  pointer-events: none;
+  border: 0 solid currentColor;
+  border-top-width: 1px;
+  border-bottom-width: 1px;
+}
+.page-register[data-register-side="left"] {
+  right: 100%;
+}
+.page-register[data-register-side="right"] {
+  left: 100%;
+}
+
+/* 鱼尾（书脑靠上处）：上横线、黑鱼尾、与斜底边平行的斜线。viewBox 与元素同大、单位就是像素，
+   线宽固定 1px。画的是书脑在左的样子（黑鱼尾贴细竖线一侧高），书脑在右时整幅左右翻转。
+   锚在贴内容框的一侧（书脑在左靠右、书脑在右靠左），页面边缘那一侧多出的部分由栏裁掉 */
+.page-fishtail {
+  position: absolute;
+  right: 0;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+}
+.page-fishtail polygon {
+  fill: currentColor;
+  stroke: none;
+}
+.page-register[data-register-side="right"] .page-fishtail {
+  right: auto;
+  left: 0;
+  transform: scaleX(-1);
+}
+
+/* 书名：书脑上半格，细顶线下面起每字一格（一格一个小列列宽见方），字体、字号都同正文小字（0.8 个列宽，
+   见 matrix.css 的 .m-run），在格子里居中——字心仍正对页面边缘。
+   字格宽 = 栏宽，一半探出页面边缘（书脑在左时向左、在右时向右），由栏的 overflow 裁掉——只露出朝内容框的半边 */
+.page-register-title {
+  position: absolute;
+  top: 0;
+  width: var(--guji-register-width);
+  display: grid;
+  grid-auto-rows: var(--guji-register-width);
+  font-family: "GujiPlane0", "GujiPlane2", "GujiPlaneF", "中华书局宋体00平面",
+    "中华书局宋体02平面", "中华书局宋体15平面", "HanaMinA", serif;
+  font-size: calc(var(--guji-register-width) * 0.8);
+  line-height: var(--guji-register-width);
+  text-align: center;
+  color: inherit;
+  pointer-events: none;
+}
+.page-register[data-register-side="left"] .page-register-title {
+  left: calc(-0.5 * var(--guji-register-width));
+}
+.page-register[data-register-side="right"] .page-register-title {
+  right: calc(-0.5 * var(--guji-register-width));
+}
+
+/* 书脑下半格：首行从第七个小格起，底边仍在原书页码线位置。卷名、部首、余画依次向下排，字段之间留一个字格；
+   页名贴底。部首页缺余画时用一个全角空格占一字格。页码线是紧贴这段底边的一条
+   细横线，奇偶页都画；文字原书只在偶数页印，奇数页只有线、格内留白。
+   每行竖排、在栏里水平居中、整个露出（不学书名切半）。四行字号与正文小字相同，为 0.8 个列宽。普通行的字间距
+   与正文小字格高相同。页码压紧：一个字不压、两个字压到 0.8、三个字以上压到 0.6（同带圈合字的
+   叠排），格高跟着压。余画根据页码上方的可用高度收紧字距、压扁字形（见 registerLayout）。 */
+.page-register-lower {
+  position: absolute;
+  left: 0;
+  width: var(--guji-register-width);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  pointer-events: none;
+}
+.page-register-line {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  width: var(--guji-register-width);
+  flex: 0 0 auto;
+  font-family: "GujiPlane0", "GujiPlane2", "GujiPlaneF", "中华书局宋体00平面",
+    "中华书局宋体02平面", "中华书局宋体15平面", "HanaMinA", serif;
+  font-size: calc(var(--guji-unit) * 0.8);
+  text-align: center;
+  color: inherit;
+}
+.page-register-line + .page-register-line {
+  margin-top: var(--guji-unit-v);
+}
+.page-register-line[data-kind="leaf"] {
+  margin-top: auto;
+}
+.page-register-segment {
+  position: relative;
+  width: 100%;
+  /* 外层高度 = 字数 × 格高（压缩后的） */
+  height: calc(var(--guji-pitch) * var(--guji-stack-n));
+}
+/* 内层每字一行（行高 = 格高 ÷ 压扁比，PagePaper 注入），整体纵向压扁；压扁不占布局 */
+.page-register-segment-inner {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  line-height: var(--guji-line-height);
+  transform: scale(1, var(--guji-squash));
+  transform-origin: 0 0;
+}
+.page-register-segment-inner > span {
+  display: block;
+}
+/* 页码线：下半格底边上的细横线，从页面边缘到栏的另一头（位置由 PagePaper 注入） */
+.page-register-rule {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  background: currentColor;
+  pointer-events: none;
+}

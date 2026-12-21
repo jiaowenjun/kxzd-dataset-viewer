@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fcf8ef"/>
+      <stop offset="1" stop-color="#eee3cc"/>
+    </linearGradient>
+  </defs>
+  <!-- 纸面：macOS 图标网格里居中的 824pt 圆角方块 -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#paper)"/>
+  <!-- 版框：外粗内细的朱红双边栏 -->
+  <rect x="190" y="190" width="644" height="644" rx="6" fill="none" stroke="#b23a2e" stroke-width="14"/>
+  <rect x="222" y="222" width="580" height="580" rx="3" fill="none" stroke="#b23a2e" stroke-width="5"/>
+  <!-- 黑鱼尾：版心正中的墨色鱼尾 -->
+  <path d="M352 292H672L576 512L672 732H352L448 512Z" fill="#1c1917"/>
+</svg>

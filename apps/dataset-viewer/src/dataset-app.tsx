@@ -1,0 +1,346 @@
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
+import { BookOpen, ChevronLeft, ChevronRight, Type } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu'
+import type { PageDirectory } from './catalog'
+import { loadDirectory, usePageEntry, usePageFonts } from './use-page-directory'
+import { useRenderSmallFont } from './use-render-small-font'
+import { sheetScan } from './ocr-paper'
+import { OutlineControls, ScanView, SplitButton, useScanAnnotations } from './scan-layers'
+import { heightLimitedWidth, paneMaxWidth } from './scan-zoom'
+import { SearchMenu } from './search-menu'
+import { TocMenu } from './toc-menu'
+import { TopBar } from './top-bar'
+import { useOutlineLayers, type OutlineLayer } from './use-outline-layers'
+import { nextOpenMenu, type ToolbarMenu } from './use-toolbar-menu'
+import { useScanZoom } from './use-scan-view'
+import { turnButton } from './page-turn'
+import { ZoomControls } from './zoom-controls'
+
+const DEFAULT_PAGE = 312
+const PAGE_KEY = 'kangxi-dataset-page'
+// 与 dataset.css 里原图、OCR 面板上下堆叠的断点保持一致。
+const STACKED_QUERY = '(max-width: 720px)'
+// 控制态／阅读态：鼠标进入视口边缘这一圈或悬在控件上时进入控制态，离开 2 秒后回到阅读态。
+const CONTROL_EDGE = 60
+const READING_DELAY = 2000
+const CONTROLS = '.dataset-topbar, .page-float, .page-bottom'
+// 原图与右侧面板内容（渲染纸面、纯文本卡片）之间的水平间隙上限。间隙里不变的部分是栏间距与两侧面板的内边距，
+// 数值同 dataset.css 宽屏的 --pane-gap 与面板内边距；其余额度分给纸面两侧的留白。
+const PANE_GAP_MAX = 100
+const PANE_GAP_FIXED = 14 + 16 * 2
+const PANE_PADDING = 16
+
+function initialPage() {
+  try {
+    const value = Number(localStorage.getItem(PAGE_KEY))
+    return Number.isInteger(value) && value > 0 ? value : DEFAULT_PAGE
+  } catch {
+    return DEFAULT_PAGE
+  }
+}
+
+function useMediaQuery(query: string) {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches)
+  useEffect(() => {
+    const media = window.matchMedia(query)
+    const update = () => setMatches(media.matches)
+    update()
+    media.addEventListener('change', update)
+    return () => media.removeEventListener('change', update)
+  }, [query])
+  return matches
+}
+
+function useSystemTheme() {
+  const systemDark = useMediaQuery('(prefers-color-scheme: dark)')
+
+  const resolved = systemDark ? 'dark' : 'light'
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', resolved === 'dark')
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', resolved === 'dark' ? '#050505' : '#f5f5f4')
+  }, [resolved])
+}
+
+function IconButton({
+  label, onClick, children, disabled,
+}: {
+  label: string
+  onClick: () => void
+  children: ReactNode
+  disabled: boolean
+}) {
+  return (
+    <Button type="button" variant="ghost" size="icon" disabled={disabled} onClick={onClick} aria-label={label} title={label}>
+      {children}
+    </Button>
+  )
+}
+
+export function DatasetApp() {
+  const [index, setIndex] = useState<PageDirectory | null>(null)
+  const [loadError, setLoadError] = useState('')
+  const [pageNo, setPageNo] = useState(initialPage)
+  // 悬停「线框」菜单里某一勾选行时的预览：只画这一行的线框，其余暂时隐藏（分项一行是它自己，组名一行是整组）。
+  const [previewLayers, setPreviewLayers] = useState<readonly OutlineLayer[] | null>(null)
+  // 线框：菜单里的勾选是配置（浏览器记住），「线框」按钮只管显隐；预览期间只画预览的那几层。
+  const outline = useOutlineLayers(previewLayers)
+  const [showOcr, setShowOcr] = useState(true)
+  const [immersive, setImmersive] = useState(false)
+  // 五个下拉菜单（目录、搜索、线框、文本、缩放）互斥：记着当前开着的那一个，开一个时其余的关掉。
+  // 菜单挂在 body 下、不在工具栏里，开着期间要单独保持控制态。
+  const [openMenu, setOpenMenu] = useState<ToolbarMenu | null>(null)
+  const menuOpen = openMenu !== null
+  // 控制态显示顶栏、翻页键和完整页码；阅读态收起它们，页码只留当前页。初始为控制态。
+  const [control, setControl] = useState(true)
+  // 底部页码坞：平时只显示页码，点击后换成输入框跳页。
+  const [jumpOpen, setJumpOpen] = useState(false)
+  const jumpInput = useRef<HTMLInputElement>(null)
+  const [ocrMode, setOcrMode] = useState<'layout' | 'text'>('layout')
+  const [pageInput, setPageInput] = useState('')
+  // 从搜索结果跳页：目标页的正文就绪后选中命中的字词（ScanView 的 locate），用掉即清。
+  const [locate, setLocate] = useState<{ page: number; needle: string; atEnd?: boolean } | null>(null)
+  const located = useCallback(() => setLocate(null), [])
+  const shell = useRef<HTMLElement>(null)
+  useSystemTheme()
+
+  useEffect(() => {
+    const controller = new AbortController()
+    const { signal } = controller
+    loadDirectory(signal)
+      .then((data) => {
+        if (signal.aborted) return
+        if (!Array.isArray(data.pages) || !data.pages.length) throw new Error('页面清单为空')
+        const fallback = data.pages.find(page => page === DEFAULT_PAGE) ?? data.pages[0]
+        const requested = Number(new URLSearchParams(location.search).get('page'))
+        setPageNo(current => data.pages.includes(requested) ? requested :
+          data.pages.includes(current) ? current : fallback)
+        setIndex(data)
+      })
+      .catch((error: unknown) => {
+        if (!signal.aborted) setLoadError(error instanceof Error ? error.message : '无法读取页面清单')
+      })
+    return () => controller.abort()
+  }, [])
+
+  const indexAt = index?.pages.indexOf(pageNo) ?? -1
+  const { entry, error: pageError } = usePageEntry(index, pageNo)
+  const pageFonts = usePageFonts(entry)
+  const font = useRenderSmallFont(entry ? pageFonts || index?.fontFormat === 'woff2' : undefined, ocrMode === 'layout')
+  const annotations = useScanAnnotations(entry)
+  const ocr = annotations.data?.ocr
+  // 先占好 OCR 面板的位置，等标注载入后再用正文替换，避免原图从单栏跳到双栏。
+  const reserveOcr = showOcr && (!!ocr || (!!index && !entry && !pageError) || annotations.loading)
+  const size = entry?.preview ? null : annotations.image
+  // 窄屏开着 OCR 时上下堆叠，原图面板只剩半高：整页适配会把书页压得很窄、两侧大片留白，改为按宽度适配。
+  const stacked = useMediaQuery(STACKED_QUERY) && reserveOcr
+  const pageSize = size ?? { width: entry?.width ?? 1, height: entry?.height ?? 1 }
+  const sizing = useScanZoom(pageSize, stacked ? 'width' : 'contain')
+  const { zoom, percent } = sizing
+  const previous = index && indexAt > 0 ? index.pages[indexAt - 1] : undefined
+  const next = index && indexAt >= 0 ? index.pages[indexAt + 1] : undefined
+  // 原图与右侧面板内容之间的水平间隙不超过 100px：两栏比纸面宽出太多时收窄两栏（dataset.css 的 --pane-max），
+  // 纸面按高度适配，大小不变。纯文本卡片铺满面板、不留白，额度全给原图一侧。
+  const paneMax = !stacked && sizing.viewport.height > 0
+    ? paneMaxWidth((ocrMode === 'layout' ? [pageSize, sheetScan] : [pageSize])
+      .map(page => heightLimitedWidth(sizing.viewport.height, page, zoom, sizing.fit)), zoom, PANE_GAP_MAX - PANE_GAP_FIXED)
+    : Infinity
+
+  useEffect(() => {
+    try { localStorage.setItem(PAGE_KEY, String(pageNo)) } catch { /* 当前浏览仍可继续 */ }
+    if (index?.version) {
+      const url = new URL(location.href)
+      url.searchParams.set('page', String(pageNo))
+      history.replaceState(null, '', url)
+      document.title = `康熙字典 · 第 ${pageNo} 页 · 数据集 v${index.version}`
+    }
+  }, [pageNo, index])
+
+  // 离开目标页后这项就作废：那一页没有可用正文时它一直没被用掉，不该等到日后再翻回来才生效。
+  useEffect(() => { if (locate && locate.page !== pageNo) setLocate(null) }, [locate, pageNo])
+
+  const step = useCallback((direction: -1 | 1) => {
+    const target = direction < 0 ? previous : next
+    if (target) {
+      setPageInput('')
+      setPageNo(target)
+    }
+  }, [next, previous])
+
+  useEffect(() => {
+    const keydown = (event: KeyboardEvent) => {
+      // 焦点在下拉菜单里时按键归菜单处理（方向键移焦点、Esc 关菜单），不触发翻页、沉浸等快捷键。
+      // 搜索菜单里是搜索框，按对话框陈列，同样算在内。
+      if (event.defaultPrevented || event.target instanceof HTMLInputElement ||
+        (event.target instanceof HTMLTextAreaElement && event.key !== 'Escape') ||
+        (event.target instanceof Element && event.target.closest('[role="menu"], [role="dialog"]'))) return
+      if (event.key === 'ArrowLeft' || event.key === 'PageDown') {
+        event.preventDefault()
+        step(1)
+      } else if (event.key === 'ArrowRight' || event.key === 'PageUp') {
+        event.preventDefault()
+        step(-1)
+      } else if (event.key === 'Escape') {
+        // Esc 显示控件：退出沉浸浏览并回到控制态。
+        setImmersive(false)
+        setControl(true)
+      } else if (event.key === 'Tab') {
+        // 键盘用户在阅读态按 Tab 时先把控件叫出来，后续的 Tab 才落得到控件上。
+        setControl(true)
+      } else if (event.key.toLowerCase() === 'i') {
+        setPreviewLayers(null)
+        setImmersive(current => !current)
+        setControl(true)
+      }
+    }
+    window.addEventListener('keydown', keydown)
+    return () => window.removeEventListener('keydown', keydown)
+  }, [step])
+
+  // 鼠标贴近视口边缘或悬在控件上时进入控制态，离开 2 秒后回到阅读态；触屏没有悬停，始终保持控制态。
+  useEffect(() => {
+    let timer: number | undefined
+    const leave = () => {
+      timer ??= window.setTimeout(() => {
+        timer = undefined
+          // 正在输入页码或开着下拉菜单时不收起；其余情况下把落在控件上的焦点挪回主容器，不留焦点在看不见的控件上。
+          if (jumpOpen || menuOpen) return
+        if (document.activeElement?.closest(CONTROLS)) shell.current?.focus({ preventScroll: true })
+        setControl(false)
+      }, READING_DELAY)
+    }
+    const enter = () => {
+      window.clearTimeout(timer)
+      timer = undefined
+      setControl(true)
+    }
+    const move = (event: PointerEvent) => {
+      if (event.pointerType !== 'mouse') return
+      const { clientX: x, clientY: y } = event
+      const onEdge = x < CONTROL_EDGE || y < CONTROL_EDGE || x > innerWidth - CONTROL_EDGE || y > innerHeight - CONTROL_EDGE
+      if (onEdge || (event.target instanceof Element && event.target.closest(CONTROLS))) enter()
+      else leave()
+    }
+    // 指针离开窗口同样算离开边缘区域，否则控件会一直停在控制态。
+    const exit = (event: PointerEvent) => { if (event.pointerType === 'mouse') leave() }
+    window.addEventListener('pointermove', move)
+    document.documentElement.addEventListener('pointerleave', exit)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('pointermove', move)
+      document.documentElement.removeEventListener('pointerleave', exit)
+    }
+  }, [jumpOpen, menuOpen])
+
+  const pageLabel = String(pageNo).padStart(4, '0')
+  const range = index && index.pages[0] > 1
+    ? `${index.pages[0]}–${index.pages.at(-1)}` : ''
+  // 页码移到底部坞后，数据集版本与总页数挂到坞的提示上。
+  const summary = index && `数据集 ${index.version ? `v${index.version} · ` : ''}${range ? `${range} 页 · ` : ''}共 ${index.pages.length} 页`
+  useEffect(() => { if (jumpOpen) jumpInput.current?.select() }, [jumpOpen])
+  const menuChanged = (menu: ToolbarMenu) => (open: boolean) => {
+    setOpenMenu(current => nextOpenMenu(current, menu, open))
+    if (open) setControl(true)
+  }
+  const submitPage = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const value = Number(pageInput.trim().replace(/^@/, ''))
+    if (Number.isInteger(value) && index?.pages.includes(value)) {
+      setPageNo(value)
+      setPageInput('')
+      setJumpOpen(false)
+      shell.current?.focus()
+    } else if (range) {
+      const input = event.currentTarget.querySelector('input')!
+      input.setCustomValidity(index?.blank?.includes(value)
+        ? `第 ${value} 页没有转写内容，已跳过` : `请输入 ${range} 之间的原书页码`)
+      input.reportValidity()
+      input.setCustomValidity('')
+    }
+  }
+
+  if (!index && !loadError) return <main className="dataset-loading"><BookOpen size={24} />正在打开康熙字典数据集…</main>
+  if (loadError && !index) return <main className="dataset-loading dataset-error">无法打开数据集<span>{loadError}</span></main>
+
+  return (
+    <main ref={shell} className="dataset-shell" tabIndex={-1} aria-label={`康熙字典第 ${pageLabel} 页`}
+      data-sidebar={immersive ? 'immersive' : 'open'} data-mode={control ? 'control' : 'reading'} data-zoomed={percent > 100} data-fit-frame={zoom === 'frame'} data-render-small-font={font.applied}
+      style={Number.isFinite(paneMax) ? { '--pane-max': `${paneMax + 2 * PANE_PADDING}px` } as CSSProperties : undefined}
+      onClick={event => {
+        if (immersive && event.target instanceof Element && !event.target.closest('.ocr-pane')) {
+          setImmersive(false)
+          setControl(true)
+        }
+      }}>
+      {entry && index
+        ? <ScanView key={entry.page} entry={entry} directory={index} next={next} annotations={annotations} visible={outline.visible}
+          sizing={sizing} showOcr={showOcr} ocrMode={ocrMode} reserveOcr={reserveOcr} locate={locate} onLocated={located} />
+        : <>
+          <section className="scan-pane"><span className="scan-missing">{pageError || '正在读取页面信息…'}</span></section>
+          {reserveOcr && <div className="ocr-pane ocr-pending" aria-hidden="true" />}
+        </>}
+
+      {/* 顶部一行悬浮工具栏（top-bar.tsx 的 TopBar，放置见 dataset.css 的 .dataset-toprow）：同一个组件的两个实例，
+          顶栏贴在视口左上角，标注栏贴在视口右上角。沉浸模式整行卸载；阅读态由 data-mode 统一把两条一起收起。 */}
+      {!immersive && (
+        <div className="dataset-toprow">
+          {/* 顶栏：「目录」「搜索」是集 → 卷 → 部 的跳转入口与全书检索。 */}
+          <TopBar side="start" label="顶部工具栏">
+            <TocMenu pages={index?.pages ?? []} page={pageNo} open={openMenu === 'toc'} onOpenChange={menuChanged('toc')} onSelect={setPageNo} />
+            <SearchMenu pages={index?.pages ?? []} open={openMenu === 'search'} onOpenChange={menuChanged('search')}
+              onSelect={(page, needle, atEnd) => { setPageNo(page); setLocate({ page, needle, atEnd }) }} />
+          </TopBar>
+          {/* 标注栏：「线框」「文本」两个分裂按钮；标注状态（载入中、此页暂无标注等）是下面的一行小字。 */}
+          <TopBar side="end" label="文本与线框标注" status={annotations.status}>
+            <OutlineControls annotations={annotations} enabled={outline.enabled} onChange={outline.setEnabled} shown={outline.shown}
+              open={openMenu === 'outline'}
+              onToggle={outline.toggle} onPreview={setPreviewLayers} onMenuOpenChange={menuChanged('outline')} />
+            {/* 「文本」（OCR 文本）：左段开关控制面板显隐，右段箭头的单选项切换面板显示纯文本还是排版渲染图。 */}
+            <SplitButton label="文本" icon={<Type />} pressed={showOcr} disabled={!ocr} open={openMenu === 'ocr'} onOpenChange={menuChanged('ocr')}
+              title={ocr ? (showOcr ? '隐藏 OCR 文本' : '显示 OCR 文本') : annotations.status || '暂无 OCR 文本'}
+              onToggle={() => setShowOcr(current => !current)}>
+              <DropdownMenuRadioGroup value={ocrMode}
+                onValueChange={value => { if (value === 'text' || value === 'layout') setOcrMode(value) }}>
+                <DropdownMenuRadioItem value="text">纯文本</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="layout">排版</DropdownMenuRadioItem>
+              </DropdownMenuRadioGroup>
+            </SplitButton>
+          </TopBar>
+        </div>
+      )}
+
+      {/* 翻页键悬浮在视口左右两侧正中，绝对定位不占行列；沉浸模式收起工具栏后仍保留，是唯一的鼠标翻页入口。
+          古籍自右向左读：左侧的去下一页、右侧的去上一页，与方向键同向（page-turn.ts）。
+          阅读态由 data-mode 统一收起（见 dataset.css），这里不卸载以保留顶栏里的展开状态。 */}
+      <nav className="page-float" aria-label="翻页">
+        <IconButton label={turnButton('left').label} disabled={!next} onClick={() => step(turnButton('left').direction)}><ChevronLeft size={22} /></IconButton>
+        <IconButton label={turnButton('right').label} disabled={!previous} onClick={() => step(turnButton('right').direction)}><ChevronRight size={22} /></IconButton>
+      </nav>
+
+      {/* 底部坞：页码药丸在前、缩放按钮组在后，两者作为一组居中悬浮在视口底部，点击页码换成输入框跳页，Esc 收回。
+          沉浸模式整组保留；阅读态由 data-mode 把缩放按钮组横向收起、页码收成当前页，两者各自回到正中（见 dataset.css）。 */}
+      <div className="page-bottom">
+        <div className="page-dock" title={summary || undefined}>
+          {jumpOpen ? (
+            <form className="page-dock-form" onSubmit={submitPage}>
+              <input ref={jumpInput} aria-label="跳转到页码" value={pageInput} onChange={event => setPageInput(event.target.value)}
+                placeholder={range ? String(pageNo) : pageLabel} inputMode="numeric" enterKeyHint="go"
+                onKeyDown={event => { if (event.key === 'Escape') { setPageInput(''); setJumpOpen(false) } }} />
+              {pageInput
+                ? <button type="submit" aria-label="跳转">前往</button>
+                : <span>/ {String(index?.pages.length ?? 0).padStart(4, '0')}</span>}
+            </form>
+          ) : (
+            <button type="button" className="page-dock-label" aria-label={`当前第 ${pageNo} 页，点击输入页码跳页`}
+              onClick={() => setJumpOpen(true)}>
+              {pageLabel}<span className="page-dock-total"><span>/ {String(index?.pages.length ?? 0).padStart(4, '0')}</span></span>
+            </button>
+          )}
+        </div>
+        <div className="zoom-dock">
+          <ZoomControls sizing={sizing} open={openMenu === 'zoom'} onMenuOpenChange={menuChanged('zoom')} />
+        </div>
+      </div>
+    </main>
+  )
+}

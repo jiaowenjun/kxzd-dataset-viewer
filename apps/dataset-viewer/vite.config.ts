@@ -1,0 +1,91 @@
+import { createReadStream, readFileSync } from 'node:fs'
+import path from 'node:path'
+import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+import { defineConfig, type Connect, type Plugin } from 'vite'
+import { fontFiles } from './src/font-files.ts'
+import { pageId, type DatasetIndex } from './src/catalog.ts'
+import { assetDirs, datasetRoot, generatedDataDir, labelsDir, scanFile } from './scripts/paths.ts'
+import { localResources } from './scripts/viewer/local.ts'
+
+// 只为开发和预览映射清单里的资源。每次请求重新打开文件，补字后刷新即可。
+function localAssets(mode: string): Plugin {
+  const { scans: scanDir, fonts: fontDir } = assetDirs(mode)
+  let resources: ReturnType<typeof localResources> | undefined
+  const attach = (middlewares: Connect.Server) => {
+    const files = new Map<string, string>()
+    for (const file of fontFiles) files.set('/fonts/' + file, path.resolve(fontDir, file))
+    const manifest = path.join(datasetRoot, 'manifest.json')
+    files.set('/manifest.json', manifest)
+    files.set('/fonts.css', path.join(datasetRoot, 'fonts.css'))
+    const index: DatasetIndex = JSON.parse(readFileSync(manifest, 'utf8'))
+    resources = localResources(index, mode)
+    for (const [name, path] of resources.files) files.set('/' + name, path)
+    for (const { page, image } of index.pages) {
+      if (!image || !/\.jpg$/i.test(image)) continue
+      files.set('/' + encodeURI(image), scanFile(scanDir, image))
+      const name = pageId(page) + '.json'
+      files.set('/annotations/' + name, path.join(labelsDir, name))
+    }
+    middlewares.use((req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return next()
+      const url = (req.url ?? '').split('?')[0]
+      const bucket = url.match(/^\/catalog\/(\d+)\.json$/)
+      const entries = bucket && resources?.catalog.buckets.get(Number(bucket[1]))
+      if (entries) {
+        res.setHeader('Content-Type', 'application/json')
+        res.end(JSON.stringify(entries))
+        return
+      }
+      const file = files.get(url)
+      if (!file) return next()
+      const stream = createReadStream(file)
+      stream.on('open', () => {
+        const types: Record<string, string> = { '.ttf': 'font/ttf', '.webp': 'image/webp',
+          '.css': 'text/css', '.json': 'application/json', '.woff': 'font/woff', '.jpg': 'image/jpeg' }
+        res.setHeader('Content-Type', types[path.extname(file).toLowerCase()])
+        res.setHeader('Cache-Control', /\.(ttf|json|css)$/.test(file) ? 'no-cache' : 'private, max-age=300')
+        if (req.method === 'HEAD') res.end()
+        else stream.pipe(res)
+      })
+      stream.on('error', () => {
+        if (res.headersSent) res.destroy()
+        else next()
+      })
+      res.on('close', () => stream.destroy())
+    })
+  }
+  return {
+    name: 'local-dataset-assets',
+    transformIndexHtml(html) { return resources?.catalog.inject(html) ?? html },
+    configureServer(server) { attach(server.middlewares) },
+    configurePreviewServer(server) { attach(server.middlewares) },
+  }
+}
+
+export default defineConfig(({ mode }) => {
+  const generated = generatedDataDir()
+  const generatedData: Plugin = {
+    name: 'generated-dataset-data',
+    resolveId(id) {
+      if (id === 'virtual:kxzd/search-data') return '\0kxzd/search-data'
+      if (id === 'virtual:kxzd/toc-data') return '\0kxzd/toc-data'
+    },
+    load(id) {
+      if (id === '\0kxzd/search-data') {
+        return `export const { leaves } = ${readFileSync(path.join(generated, 'search-data.json'), 'utf8')}`
+      }
+      if (id === '\0kxzd/toc-data') {
+        return `export const { toc } = ${readFileSync(path.join(generated, 'toc-data.json'), 'utf8')}`
+      }
+    },
+  }
+  return {
+    base: './',
+    appType: 'mpa',
+    publicDir: false,
+    plugins: [generatedData, react(), tailwindcss(), localAssets(mode)],
+    resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
+    server: { host: '127.0.0.1', port: 5176, strictPort: true },
+  }
+})

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "康熙字典",
+  "version": "0.1.0",
+  "identifier": "ink.weimo.kxzd-dataset",
+  "build": {
+    "frontendDist": "http://127.0.0.1/",
+    "beforeBuildCommand": "pnpm viewer && pnpm sample",
+    "beforeDevCommand": "pnpm viewer && pnpm sample"
+  },
+  "app": {
+    "windows": []
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app", "dmg", "nsis"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "category": "Reference",
+    "shortDescription": "康熙字典 OCR 数据集离线查看器",
+    "longDescription": "在本地打开康熙字典 OCR 数据集目录，离线浏览扫描图、标注和 OCR 正文。数据不随 App 分发。",
+    "macOS": {
+      "minimumSystemVersion": "13.3"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      },
+      "nsis": {
+        "installerIcon": "icons/icon-installer.ico",
+        "uninstallerIcon": "icons/icon-installer.ico",
+        "languages": ["SimpChinese", "English"]
+      }
+    }
+  }
+}

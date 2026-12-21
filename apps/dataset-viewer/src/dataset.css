@@ -1,0 +1,462 @@
+:root {
+  color-scheme: light;
+  --dataset-bg: #f5f5f4;
+  --dataset-ink: #191919;
+  --dataset-muted: #858585;
+  --dataset-glass: rgb(255 255 255 / 76%);
+  --dataset-glass-border: rgb(25 25 25 / 8%);
+}
+
+:root.dark {
+  color-scheme: dark;
+  --dataset-bg: #050505;
+  --dataset-ink: #f4f4f4;
+  --dataset-muted: #8b8b8b;
+  --dataset-glass: rgb(35 35 35 / 78%);
+  --dataset-glass-border: rgb(255 255 255 / 10%);
+}
+
+* { box-sizing: border-box; }
+html, body, #root { width: 100%; height: 100%; margin: 0; }
+body { background: var(--dataset-bg); color: var(--dataset-ink); font-family: "Geist Variable", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; overflow: hidden; }
+button, input { font: inherit; }
+button { color: inherit; }
+
+/* 阅读面板平分宽度；工具栏绝对定位悬浮在顶部，不占网格行列。 */
+.dataset-shell {
+  --pane-gap: 14px;
+  /* 顶部工具栏一行与视口左右边缘的留白。 */
+  --bar-inset: 24px;
+  /* 每栏的宽度上限：双栏总宽不超过 1440px；原图与右侧面板内容（渲染纸面、纯文本卡片）之间的水平间隙因此超过 100px 时，
+     dataset-app.tsx 按纸面宽度设 --pane-max，两栏向中间收窄、纸面大小不变（没设时取 100%，只有 1440px 这一道）。 */
+  --pane-cap: min(calc((1440px - var(--pane-gap)) / 2), var(--pane-max, 100%));
+  position: relative;
+  display: grid; grid-auto-flow: column;
+  grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: "scan";
+  width: 100%; height: 100dvh; gap: var(--pane-gap); padding: 24px max(16px, env(safe-area-inset-right)) 24px 24px;
+  overflow: hidden; outline: none; background: var(--dataset-bg); color: var(--dataset-ink);
+  transition: background-color 180ms ease, color 180ms ease;
+}
+.dataset-shell:has(> .ocr-pane) { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "scan ocr"; }
+/* 面板用命名区域显式放置，不依赖 auto-flow 的自动放置游标。 */
+.scan-pane { grid-area: scan; }
+.ocr-pane { grid-area: ocr; }
+.dataset-shell[data-sidebar="immersive"] { padding: 14px; }
+/* 顶部一行悬浮工具栏，是同一个组件（top-bar.tsx 的 TopBar）的实例，目前两个：顶栏（贴左上角，放「目录」「搜索」）
+   与标注栏（贴右上角，放「线框」「文本」），一起悬浮在面板上方，不占纵向空间。
+   行是三列网格，三列对应组件的三种定位（data-side）：左右两列平分余宽，居中的栏落在中间一列即视口正中
+   （与底部页码坞同一条中线），两侧的栏分别贴着行的起点与终点，即视口左上角、右上角。
+   余宽不够时两侧的栏各自收窄换行，居中的栏保持完整；各在自己的列里，互不重叠。
+   整行横跨视口顶部，自身不接指针，指针只落在工具栏上。行左右对称，右侧安全区只让贴右角的栏让位（同 shell 的右内边距）。 */
+.dataset-toprow {
+  position: absolute; inset: 12px var(--bar-inset) auto; z-index: 5;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; gap: 12px;
+  pointer-events: none;
+}
+.dataset-topbar[data-side="start"] { grid-column: 1; justify-self: start; }
+.dataset-topbar[data-side="center"] { grid-column: 2; justify-self: center; }
+.dataset-topbar[data-side="end"] {
+  grid-column: 3; justify-self: end;
+  margin-right: max(0px, calc(env(safe-area-inset-right) - var(--bar-inset)));
+}
+/* 工具栏本体：磨砂胶囊，竖排两行——上面一行控件（.bar-controls），下面一行状态小字（.bar-status，可选）。
+   布局、尺寸、材质只在这里定义一次，各实例只差 data-side。 */
+.dataset-topbar {
+  --bar-accent: #18695c;
+  --bar-muted: #68716f;
+  --bar-hover: color-mix(in srgb, var(--bar-accent) 9%, transparent);
+  --bar-line: rgb(24 46 40 / 10%);
+  /* 方形按钮边长，统一的高度来源：胶囊高度 = 该值 + 上下内边距 + 边框。 */
+  --bar-button: 36px;
+  /* 分裂按钮的箭头段比左段窄 4px。 */
+  --bar-arrow: calc(var(--bar-button) - 4px);
+  pointer-events: auto;
+  display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 4px;
+  width: fit-content; min-width: 0; max-width: 100%; padding: 6px 12px;
+  /* 磨砂半透明材质：与翻页键、页码坞同一套玻璃变量，透过模糊的底层面板。 */
+  border: 1px solid var(--float-line); border-radius: 16px; background: var(--float-glass);
+  /* 磨砂声明一律带前缀的在前、无前缀的在后（下面几处同一写法）：构建时 Lightning CSS 把紧随其后的带前缀声明当成
+     对前一条的覆盖，只留下 -webkit- 那条，而 Chromium（Edge、WebView2、Chrome）只认无前缀的 backdrop-filter，
+     WebKit 两条都认——顺序反了，Windows 版和线上站的磨砂就整个消失，macOS 版却看不出来。 */
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 12px 36px rgb(14 31 27 / 7%), 0 2px 5px rgb(14 31 27 / 4%);
+  font-size: 13px; font-variant-numeric: tabular-nums;
+  transition: translate 180ms ease, opacity 180ms ease, visibility 180ms;
+}
+.dark .dataset-topbar {
+  --bar-accent: #86d9c4;
+  --bar-muted: #acb6b3;
+  --bar-line: rgb(255 255 255 / 11%);
+}
+/* 控件行：纯图标的按钮与分裂按钮横排，放不下时在行内换行，整体在胶囊里居中。 */
+.bar-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; }
+
+/* 翻页键、底部坞（页码与缩放）与顶部工具栏共用一套玻璃变量。
+   翻页键：圆形磨砂玻璃、高透明度，悬浮在视口左右两侧正中，不占行列。
+   绝对定位铺满 shell（shell 是 containing block），按钮钉死在视口两缘，
+   开合 OCR 面板、超宽屏收拢都不跟着面板走；pointer-events: none 不挡平移拖拽。 */
+.page-float, .page-bottom, .dataset-topbar {
+  --float-glass: rgb(255 255 255 / 40%);
+  --float-hover: rgb(255 255 255 / 64%);
+  --float-line: rgb(25 25 25 / 14%);
+  --float-accent: #18695c;
+}
+.page-float { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+.dark .page-float, .dark .page-bottom, .dark .dataset-topbar {
+  --float-glass: rgb(22 22 22 / 42%);
+  --float-hover: rgb(34 34 34 / 66%);
+  --float-line: rgb(255 255 255 / 18%);
+  --float-accent: #86d9c4;
+}
+.page-float button {
+  position: absolute; top: 50%; translate: 0 -50%;
+  width: 56px; height: 56px; border: 1px solid var(--float-line); border-radius: 50%;
+  background: var(--float-glass);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 6px 18px rgb(14 31 27 / 16%);
+  color: var(--dataset-ink);
+  cursor: pointer; pointer-events: auto;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease, opacity 180ms ease, visibility 180ms;
+}
+.page-float button:first-of-type { left: 8px; }
+.page-float button:last-of-type { right: 8px; }
+/* 图标尺寸走 CSS：Tailwind 的 size-4 会盖过 lucide 的 size 属性。 */
+.page-float svg { width: 26px; height: 26px; }
+.page-float button:enabled:hover { background: var(--float-hover); color: var(--float-accent); box-shadow: 0 8px 22px rgb(14 31 27 / 22%); }
+/* 不可用：底色、边框、图标各按四成调暗，玻璃照常磨砂。不能让按钮整体带 opacity——合成器把模糊后的底图连同这一层
+   一起按 opacity 混回原画面，底图的模糊被冲淡、原样内容透出来，不可用的翻页键就成了透明圆圈。
+   IconButton 走 shadcn Button，基类自带 disabled:opacity-50，这里要显式压回 1。
+   阅读态的 opacity: 0 是整体淡出，收起后本来就看不见，不受此限。 */
+.page-float button:disabled {
+  opacity: 1;
+  background: color-mix(in srgb, var(--float-glass) 40%, transparent);
+  border-color: color-mix(in srgb, var(--float-line) 40%, transparent);
+  color: color-mix(in srgb, var(--dataset-ink) 40%, transparent);
+  box-shadow: none; cursor: not-allowed;
+}
+.page-float button:focus-visible { outline: 2px solid var(--float-accent); outline-offset: 2px; box-shadow: none; }
+
+/* 底部坞：页码药丸与缩放按钮组作为一组居中悬浮在视口底部，页码在前、缩放在后。
+   页码药丸平时显示「当前页 / 总页数」，点击换成输入框跳页。
+   --dock-height 是两者的唯一高度来源，页码与缩放控件任何时候都等高。
+   不能用 left: 50% 居中——绝对定位的可用宽度只剩右半边，并排时会把缩放按钮组挤窄。 */
+.page-bottom {
+  --dock-height: 32px;
+  position: absolute; bottom: 16px; left: 0; right: 0; z-index: 4;
+  display: flex; align-items: center; justify-content: center;
+  width: fit-content; max-width: calc(100% - 2 * var(--bar-inset)); margin-inline: auto;
+  font-size: 13px; font-variant-numeric: tabular-nums; color: var(--dataset-ink);
+}
+.page-dock {
+  flex: none;
+  display: flex; align-items: center; height: var(--dock-height); padding-inline: 3px;
+  border: 1px solid var(--float-line); border-radius: 999px; background: var(--float-glass);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  box-shadow: 0 6px 18px rgb(14 31 27 / 16%);
+}
+.page-dock button { cursor: pointer; }
+.page-dock-label { display: flex; align-items: center; height: 100%; padding-inline: 10px; border-radius: 999px; color: inherit; font-weight: 600; }
+.page-dock-label:hover { color: var(--float-accent); }
+/* 总页数跟在当前页码后 6px；阅读态横向收起，间距跟着归零。 */
+.page-dock-total { display: grid; grid-template-columns: 1fr; min-width: 0; margin-left: 6px; transition: grid-template-columns 200ms ease, margin-left 200ms ease, opacity 200ms ease; }
+.page-dock-total > span { min-width: 0; overflow: hidden; white-space: nowrap; color: var(--dataset-muted); font-size: 11.5px; font-weight: 500; }
+.page-dock-form { display: flex; align-items: center; gap: 5px; padding-inline: 8px; }
+.page-dock-form input { width: 58px; color: var(--dataset-ink); font-size: 14px; font-weight: 600; text-align: center; border-radius: 6px; }
+.page-dock-form input::placeholder { color: var(--dataset-muted); opacity: 1; }
+.page-dock-form input:focus-visible { outline: 2px solid var(--float-accent); box-shadow: none; }
+.page-dock-form button { height: 24px; padding-inline: 10px; border-radius: 999px; background: var(--float-accent); color: white; font-weight: 550; }
+.dark .page-dock-form button { color: #10241d; }
+.page-dock-form span { color: var(--dataset-muted); font-size: 11.5px; }
+
+/* 阅读态（dataset-app.tsx 的 data-mode）：顶栏上移淡出、翻页键淡出、页码后面的缩放按钮组横向收起，
+   收起后不占位置、不参与命中与焦点；页码坞只留当前页码，两者各自回到正中。 */
+.dataset-shell[data-mode="reading"] .dataset-topbar { translate: 0 -8px; opacity: 0; visibility: hidden; }
+.dataset-shell[data-mode="reading"] .page-float button { opacity: 0; visibility: hidden; }
+.dataset-shell[data-mode="reading"] .page-dock-total { grid-template-columns: 0fr; margin-left: 0; opacity: 0; }
+.dataset-shell[data-mode="reading"] .zoom-dock { grid-template-columns: 0fr; margin-left: 0; opacity: 0; visibility: hidden; }
+
+/* 状态行（载入中、此页暂无标注等）：控件行下面的一行小字，靠右排，状态文字比控件行短，不撑宽胶囊，按钮不随状态出现而挪动。
+   右留白让文字右缘对齐最右一段箭头图标的右缘，即箭头段比图标宽出的部分的一半。 */
+.bar-status {
+  padding: 0 calc((var(--bar-arrow) - var(--bar-button) / 2) / 2) 2px;
+  color: var(--bar-muted); font-size: 12px; white-space: nowrap; text-align: right;
+}
+
+/* 顶栏里的按钮一律是纯图标的方形按钮：边长与图标（边长的一半）在这里定义一次，往栏里加按钮不必另写规则；
+   名称只在 aria-label 与悬停提示里，箭头段自带 size-4 的图标也被这里盖过。dataset.css 未分层，这里的规则优先于组件自带的工具类。 */
+.dataset-topbar button {
+  width: var(--bar-button); height: var(--bar-button); padding-inline: 0; color: var(--dataset-ink);
+  cursor: pointer; transition: background-color 140ms ease, color 140ms ease;
+}
+.dataset-topbar button svg { width: calc(var(--bar-button) / 2); height: calc(var(--bar-button) / 2); }
+.dataset-topbar button:enabled:hover, .dataset-topbar button[aria-expanded="true"] { background: var(--bar-hover); color: var(--dataset-ink); }
+.dataset-topbar button:disabled { cursor: not-allowed; color: var(--bar-muted); opacity: .65; }
+.dataset-topbar :is(button, input):focus-visible { outline: 2px solid var(--bar-accent); outline-offset: 2px; box-shadow: none; }
+/* 分裂按钮（shadcn 的 ButtonGroup + DropdownMenu，scan-layers.tsx 的 SplitButton）：左段图标执行主要操作——显示／隐藏，
+   未点亮时是普通墨色，点亮（开关开着）换强调色并衬淡底；右段箭头展开下拉菜单，两段之间一条短竖线。
+   两段都是 button（箭头段经 asChild 合并后 data-slot 是 dropdown-menu-trigger），按位置区分；箭头段窄 4px。 */
+.layer-split > :first-child { border-radius: 8px 0 0 8px; }
+.layer-split > :last-child { width: var(--bar-arrow); border-radius: 0 8px 8px 0; }
+.dataset-topbar .layer-split > button[aria-pressed="true"] { background: var(--bar-hover); color: var(--bar-accent); }
+.layer-split > [data-slot="button-group-separator"] { align-self: center; height: 16px; background: var(--bar-line); }
+
+/* 顶栏的下拉菜单由 Radix 挂到 body 下，拿不到顶栏上的 --bar-* 变量，配色走 shadcn 的 popover／accent 令牌；
+   圆角与投影沿用原先折叠面板的柔和质感。
+   五个菜单（目录、搜索、线框、文本、缩放方式）统一一套字号：条目正文一档、辅助小字一档；
+   菜单项自带的 text-sm 工具类被这里的非层叠规则盖过。 */
+.toolbar-menu { --menu-font: 15px; --menu-small: 13px; min-width: 9rem; border-radius: 14px; font-size: var(--menu-font); box-shadow: 0 12px 36px rgb(14 31 27 / 7%), 0 2px 5px rgb(14 31 27 / 4%); }
+.toolbar-menu [role^="menuitem"] { cursor: pointer; font-size: var(--menu-font); }
+.toolbar-menu .layer-detail { margin-left: auto; padding-left: 24px; color: var(--muted-foreground); font-size: var(--menu-small); }
+/* 勾选项左侧的小方框沿用原图线框的图层色，方便与图上的线框对上。 */
+.toolbar-menu :is([data-layer], [data-group]) > span:first-child { width: 15px; height: 15px; border-radius: 4px; }
+.toolbar-menu [data-layer] > span:first-child {
+  color: white; border: 1.5px solid var(--layer-color); background: color-mix(in srgb, var(--layer-color) 6%, transparent);
+}
+.dark .toolbar-menu [data-layer]:not([data-disabled]) > span:first-child { border-color: color-mix(in srgb, var(--layer-color) 72%, white); }
+.toolbar-menu [data-layer][data-state="checked"] > span:first-child { background: var(--layer-color); }
+.toolbar-menu [data-layer][data-disabled] > span:first-child { border-color: var(--muted-foreground); background: none; opacity: .55; }
+/* 「线框」菜单按组陈列（scan-layers.tsx）：组名一行是整组勾选，分项勾选缩进一行跟在后面。
+   组开关的小方框与分项同尺寸，用普通墨色：全勾选时填实打勾，部分勾选时画横线，全不勾时只剩空框。 */
+.toolbar-menu [data-group] { font-weight: 600; }
+/* 勾的颜色取菜单底色而不是固定白色：深色主题下墨色框是浅底，白勾会看不见。 */
+.toolbar-menu [data-group] > span:first-child { color: var(--popover); border: 1.5px solid color-mix(in srgb, var(--popover-foreground) 55%, transparent); }
+.toolbar-menu [data-group]:is([data-state="checked"], [data-state="indeterminate"]) > span:first-child { border-color: var(--popover-foreground); }
+.toolbar-menu [data-group][data-state="checked"] > span:first-child { background: var(--popover-foreground); }
+/* shadcn 的勾选指示器在半选态也会渲染自带的勾；半选只画横线，把勾藏掉。 */
+.toolbar-menu [data-group][data-state="indeterminate"] > span:first-child svg { display: none; }
+.toolbar-menu [data-group][data-state="indeterminate"] > span:first-child::after {
+  content: ""; width: 9px; height: 2px; border-radius: 1px; background: var(--popover-foreground);
+}
+.toolbar-menu [data-group][data-disabled] > span:first-child { border-color: var(--muted-foreground); }
+.toolbar-menu [data-layer] > span:first-child > svg { width: 12px; height: 12px; stroke-width: 3; }
+.toolbar-menu [data-slot="dropdown-menu-group"] > [data-layer] { padding-left: 2.5rem; }
+.toolbar-menu [data-slot="dropdown-menu-group"] > [data-layer] > span:first-child { left: 1.25rem; }
+
+/* 目录菜单（toc-menu.tsx）：集 → 卷 → 部 三层，没展开过的只列第一层，每次打开展开到当前页，放不下时在菜单内滚动。
+   每行定高：行首箭头展开／收起，行内文字是跳转目标，右侧灰字是起始页。
+   展开与收起按行高、透明度过渡——新行以「高 0、透明」挂上，隔两帧放开；撤下的行过渡完再卸载（toc.ts 的 stageTocRows），
+   行首箭头随之转向。
+   当前页所在的条目（aria-current）高亮：强调色加粗、衬同色淡底，与顶栏按钮的点亮态是同一个颜色（菜单挂在 body 下，
+   拿不到顶栏上的 --bar-accent，这里另记一份），与悬停、移焦的灰底区分开；悬停或移焦到它上面时底色加深。 */
+.toc-menu { --toc-current: #18695c; width: 16rem; max-width: calc(100vw - 24px); max-height: min(var(--radix-dropdown-menu-content-available-height), 70vh); }
+.dark .toc-menu { --toc-current: #86d9c4; }
+.toc-row { height: 32px; padding-right: 10px; overflow: hidden; transition: height 200ms ease, opacity 200ms ease; }
+.toc-row[data-entering="true"], .toc-row[data-removing="true"] { height: 0; opacity: 0; }
+.toc-row[aria-current="page"] { color: var(--toc-current); font-weight: 600; background: color-mix(in srgb, var(--toc-current) 10%, transparent); }
+.toc-row[aria-current="page"]:is(:hover, :focus) { background: color-mix(in srgb, var(--toc-current) 18%, transparent); }
+.toc-row[data-depth="1"] { padding-left: 1.5rem; }
+.toc-row[data-depth="2"] { padding-left: 2.5rem; }
+/* 箭头格 20px 见方，向左探进内边距 4px，让可点区域大一些；文字的位置与没有箭头的行对齐。 */
+.toc-twistie { display: grid; flex: none; place-items: center; width: 20px; height: 20px; margin-left: -4px; color: var(--muted-foreground); }
+.toc-twistie svg { transition: rotate 180ms ease; }
+.toc-row[aria-expanded="true"] .toc-twistie svg { rotate: 90deg; }
+.toc-page { margin-left: auto; padding-left: 16px; color: var(--muted-foreground); font-size: var(--menu-small); font-variant-numeric: tabular-nums; }
+/* 页目里没有这一页的条目（如十页示例）：文字置灰，箭头照常可以展开。 */
+.toc-row[data-missing="true"] > :not(.toc-twistie) { opacity: .45; }
+
+/* 搜索菜单（search-menu.tsx）：上面是搜索框，下面是结果列表，高度至多到视口的七成，结果在列表里滚动。
+   每条结果：行首是所在的卷、部，右侧灰字是页码；下面两行是命中处前后的正文，命中的字词衬高亮底色。
+   字词跨叶时记在起始叶的名下，摘要里以灰底小块标出翻到下一叶。
+   焦点始终留在搜索框里，高亮的行只表示上下方向键、回车当前对着的那一条。 */
+.search-menu {
+  /* 命中字词的底色：与 OCR 文本的选区同一抹黄，深色主题下换成半透明的。 */
+  --search-mark: #ffdf78;
+  width: 20rem; max-width: calc(100vw - 24px); max-height: min(var(--radix-dropdown-menu-content-available-height), 70vh);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.dark .search-menu { --search-mark: rgb(255 208 96 / 34%); }
+.search-field {
+  flex: none; display: flex; align-items: center; gap: 8px; height: 36px; margin: 4px; padding-inline: 12px;
+  border: 1px solid transparent; border-radius: 999px; background: var(--muted); color: var(--muted-foreground);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.search-field:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
+.search-field > svg { flex: none; width: 16px; height: 16px; }
+.search-field input { flex: 1; min-width: 0; height: 100%; color: var(--popover-foreground); background: none; border: none; outline: none; }
+.search-field input::placeholder { color: var(--muted-foreground); opacity: 1; }
+.search-clear {
+  flex: none; display: grid; place-items: center; width: 18px; height: 18px; padding: 0;
+  border: none; border-radius: 50%; background: var(--popover-foreground); color: var(--popover); cursor: pointer;
+}
+.search-clear > svg { width: 12px; height: 12px; stroke-width: 3; }
+.search-results { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.search-hit { padding: 8px 12px 9px; cursor: pointer; }
+.search-hit + .search-hit { border-top: 1px solid var(--border); }
+.search-hit[aria-selected="true"] { background: var(--accent); }
+.search-hit-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-weight: 600; }
+.search-hit-page { color: var(--muted-foreground); font-size: var(--menu-small); font-weight: 400; font-variant-numeric: tabular-nums; }
+.search-hit-text {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  font-size: var(--menu-small); line-height: 1.6; overflow-wrap: anywhere;
+}
+/* 行内盒子上下各多衬 1px，底色盖住整个字面又不撑高行距；折行断开的每一截各自成圆角。 */
+.search-hit-text mark {
+  padding-block: 1px; border-radius: 3px; background: var(--search-mark); color: inherit;
+  -webkit-box-decoration-break: clone; box-decoration-break: clone;
+}
+/* 跨叶的命中在摘要里翻页：灰底的小块写明接下去的那一叶，页码栏同时写作「312–313」。 */
+.search-break {
+  display: inline-block; margin-inline: 3px; padding-inline: 4px; border-radius: 4px;
+  background: var(--muted); color: var(--muted-foreground);
+  font-size: 11px; line-height: 1.5; vertical-align: 1px; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.search-note { padding: 8px 12px 10px; color: var(--muted-foreground); font-size: var(--menu-small); }
+.search-retry { padding: 0; border: none; background: none; color: var(--popover-foreground); font-weight: 600; text-decoration: underline; cursor: pointer; }
+
+/* 缩放按钮组跟在页码后面（zoom-controls.tsx）：缩小 / 当前比例 / 放大，比例段向上展开适配方式的单选菜单。
+   缩放坞是外层轨道，阅读态 1fr→0fr 横向收起（与页码「/ 总页数」同一套过渡），页码回到正中；
+   淡入淡出与 visibility 离散过渡也放在这一层——收起后不占位置、不参与焦点与悬停。 */
+.zoom-dock {
+  display: grid; grid-template-columns: 1fr; min-width: 0; margin-left: 8px;
+  transition: grid-template-columns 200ms ease, margin-left 200ms ease, opacity 200ms ease, visibility 200ms;
+}
+/* 按钮组即胶囊本体，与页码药丸同一套玻璃材质：各段之间留一道竖线。
+   跟着轨道一起伸缩（宽高都取自动值，固定高度放在按钮上——容器有了固定高度，0fr 行轨道就收不到 0），
+   overflow: clip 裁掉收起时溢出的按钮，clip-margin 给按钮的焦点环留出 4px。
+   外框用 1px 的 spread 投影画在盒外，盒内不放 border——border 会计入 0fr 轨道的最小尺寸，收起时会残留 2px。
+   字色用普通墨色，悬停和展开只换底色；比例按钮定最小宽度，数字位数变化时不带动整组抖动。 */
+.zoom-group {
+  width: auto; height: auto; min-width: 0; min-height: 0; overflow: clip; overflow-clip-margin: 4px;
+  border-radius: 999px; background: var(--float-glass);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  box-shadow: 0 0 0 1px var(--float-line), 0 6px 18px rgb(14 31 27 / 16%);
+}
+.zoom-group > button {
+  /* 高度取 --dock-height 减去盒外上下各 1px 的外框。 */
+  height: calc(var(--dock-height) - 2px); color: var(--dataset-ink); font-weight: 550; cursor: pointer;
+  background: transparent; border-color: transparent; transition: background-color 140ms ease;
+}
+.zoom-group > button:not(:last-child) { border-right-color: var(--float-line); }
+.zoom-group > :first-child { border-radius: 999px 0 0 999px; }
+.zoom-group > :last-child { border-radius: 0 999px 999px 0; }
+.zoom-group > button:enabled:hover, .zoom-group > button[aria-expanded="true"] { background: var(--float-hover); }
+.zoom-group button:focus-visible { outline: 2px solid var(--float-accent); outline-offset: 2px; box-shadow: none; }
+.zoom-percent { min-width: 3.5rem; font-variant-numeric: tabular-nums; }
+
+.page-paper { color: #000000; }
+/* 深色模式保留暖白墨色。 */
+.dark .page-paper { color: #ddd5c3; }
+.page-paper, .page-paper * { print-color-adjust: exact; }
+.empty-page, .dataset-loading { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 14px; min-height: 100%; color: var(--dataset-muted); font-size: 14px; }
+.dataset-loading { width: 100vw; height: 100dvh; }
+.dataset-loading span { font-size: 12px; }
+.dataset-error { color: #b45353; }
+
+/* 单栏原图占满可用宽度，双栏时每栏宽度上限见 .dataset-shell 的 --pane-cap。
+   扫描图面板不带边框、背景与圆角（勾选 OCR 前后样式一致）；面板本身也不带外壳——纯文本的玻璃卡片在 .ocr-text 上。 */
+.scan-pane:has(+ .ocr-pane) { width: 100%; max-width: var(--pane-cap); justify-self: end; }
+.ocr-pane { width: 100%; max-width: var(--pane-cap); padding: 16px; }
+/* 只在纸张放得下时用自动外边距居中，溢出时从左上角开始滚动。 */
+.scan-pane, .ocr-render {
+  display: flex; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain;
+  overflow-anchor: none; user-select: none; -webkit-user-select: none;
+}
+.scan-pane { padding: 16px; }
+.scan-paper, .ocr-sheet { flex: none; margin: auto; }
+.scan-paper { position: relative; }
+[data-zoomed="true"] :is(.scan-pane, .ocr-render) { cursor: grab; }
+[data-zoomed="true"] :is(.scan-pane, .ocr-render):active { cursor: grabbing; }
+.scan-image { display: block; width: 100%; height: 100%; box-shadow: 0 7px 30px rgb(0 0 0 / 12%); user-select: none; }
+.scan-original {
+  position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0;
+  pointer-events: none; transition: opacity 360ms ease-in-out;
+}
+.scan-original[data-ready="true"] { opacity: 1; }
+.retry-original {
+  position: absolute; z-index: 1; inset: 8px 8px auto auto; padding: 5px 9px;
+  color: var(--dataset-ink); background: var(--dataset-bg); border-radius: 6px;
+  font-size: 12px; cursor: pointer;
+}
+.scan-missing { display: grid; place-items: center; width: 100%; height: 100%; color: var(--dataset-muted); font-size: 12px; }
+
+/* 线框高亮的线色、线宽与底色统一维护在 layer-highlight.css。 */
+.scan-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.scan-overlay .ocr-highlight polygon { fill: #ffed27; fill-opacity: .45; stroke: #713605; stroke-width: 1.8; }
+.ocr-pane { position: relative; overflow: hidden; outline: none; }
+.ocr-pane:focus-within .ocr-text { border-color: color-mix(in srgb, #bd881d 60%, var(--dataset-glass-border)); }
+.ocr-text {
+  display: block; width: 100%; height: 100%; resize: none; outline: none; cursor: text;
+  padding: 20px 24px; border: 1px solid var(--dataset-glass-border); border-radius: 18px; background: var(--dataset-glass); color: var(--dataset-ink); caret-color: transparent;
+  font-family: 'GujiPlane0', 'GujiPlane2', 'GujiPlaneF', 'GujiLarge', 'Songti SC', serif;
+  font-size: clamp(18px, 1.45vw, 23px); line-height: 1.7; letter-spacing: .04em;
+  white-space: pre-wrap; overflow-wrap: anywhere; overscroll-behavior: contain;
+}
+.ocr-text::selection { color: #261900; background: #ffdf78; }
+/* OCR 文本切武英殿体：三个平面之后仍回退到原宋体栈，未覆盖的码位不缺字 */
+[data-render-small-font="wuyingdian"] .ocr-text {
+  font-family: 'GujiWuyingdianPlane0', 'GujiWuyingdianPlane2', 'GujiWuyingdianPlaneF',
+    'GujiPlane0', 'GujiPlane2', 'GujiPlaneF', 'GujiLarge', 'Songti SC', serif;
+}
+.ocr-render { width: 100%; height: 100%; }
+@media (min-width: 721px) {
+  /* 和原图一样让左右留白随纸面滚动，避免在面板边缘提前裁掉鱼尾。 */
+  [data-fit-frame="true"] .ocr-pane:has(.ocr-render) { padding-inline: 0; }
+  [data-fit-frame="true"] .ocr-render { padding-inline: 16px; }
+}
+/* 外描边会被滚动视口裁切，也可能被内部定位内容盖住；在纸张内层叠绘制。 */
+/* 纸质背景在 sheet 层：覆盖整张纸（含版框外留白），亮 ≈ #e6e6e5／暗 ≈ #171717 */
+.ocr-sheet { position: relative; isolation: isolate; background: color-mix(in srgb, var(--dataset-bg) 86%, #888 14%); }
+.ocr-sheet::after {
+  content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  border: 1px solid color-mix(in srgb, var(--dataset-ink) 32%, transparent);
+}
+/* 直接指定细框尺寸，避免小数格轨逐格取整后在底边累积误差。 */
+.ocr-sheet .page-body, .ocr-sheet .m-lines { width: 100%; height: var(--ocr-frame-height); }
+.ocr-render .empty-page { width: 100%; }
+/* 测量和定位需在同一帧完成，避免全局过渡让光标读到旧宽度。 */
+.ocr-mirror, .ocr-caret { transition-property: none; }
+.ocr-mirror { position: absolute; inset: 0; box-sizing: content-box; height: auto; visibility: hidden; pointer-events: none; user-select: none; }
+/* 反转字与底色，亮暗主题下都能读到方块内的字。 */
+.ocr-caret { position: absolute; top: 0; left: 0; background: white; mix-blend-mode: difference; }
+.ocr-text:focus + .ocr-mirror .ocr-caret:not([hidden]) { visibility: visible; }
+@keyframes ocr-caret-blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .ocr-text:focus + .ocr-mirror .ocr-caret:not([hidden]) { animation: ocr-caret-blink 1.1s step-end infinite; }
+}
+@media (max-width: 720px) {
+  /* 紧凑样式。窄屏里这一行改成弹性布局：顶栏靠左、标注栏靠右各占一端，顶栏不被挤压，不再另设断点。 */
+  .dataset-shell { --pane-gap: 8px; --bar-inset: 12px; grid-auto-flow: row; padding: max(9px, env(safe-area-inset-top)) 6px 10px; }
+  .dataset-shell[data-sidebar="immersive"] { padding: 4px; }
+  /* 开着 OCR 时单栏：原图在上、渲染图在下各占一行，平分整个高度。 */
+  .dataset-shell:has(> .ocr-pane) { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); grid-template-areas: "scan" "ocr"; }
+  .dataset-toprow { display: flex; inset-block-start: max(12px, env(safe-area-inset-top)); }
+  /* 有居中栏时仍用宽屏的三列网格：居中栏要落在视口正中，两侧就得平分余宽。 */
+  .dataset-toprow:has(> [data-side="center"]) { display: grid; }
+  .dataset-topbar { padding: 4px 8px; font-size: 12px; --bar-arrow: 24px; }
+  /* 顶栏保持完整不换行；放不下时由标注栏先收窄换行。 */
+  .dataset-topbar[data-side="start"] { flex: none; }
+  .dataset-topbar[data-side="end"] { margin-left: auto; }
+  .page-float button { width: 44px; height: 44px; }
+  .page-float button:first-of-type { left: 4px; }
+  .page-float button:last-of-type { right: 4px; }
+  .page-float svg { width: 21px; height: 21px; }
+  .page-bottom { --dock-height: 30px; bottom: 10px; font-size: 12px; }
+  /* 右侧空间有限：图标按钮和比例按钮各收窄，整组仍放得下。 */
+  .zoom-group > button:not(.zoom-percent) { width: 24px; }
+  .zoom-percent { min-width: 3rem; }
+
+  .scan-pane:has(+ .ocr-pane) { padding: 4px; }
+  .ocr-pane { padding: 4px; }
+  .ocr-text { font-size: 16px; line-height: 1.6; padding: 10px; border-radius: 13px; }
+  .scan-pane { padding: 9px 10px; }
+}
+@media (max-width: 390px) {
+  /* 并排放不下：缩放按钮组改排在页码上方，整组仍一起居中；阅读态改为纵向收起。 */
+  .page-bottom { flex-direction: column-reverse; }
+  /* column-reverse 下缩放按钮组在上、页码在下，两者的间距是缩放坞的 margin-bottom。 */
+  .zoom-dock {
+    grid-template-columns: none; grid-template-rows: 1fr; margin-left: 0; margin-bottom: 8px;
+    transition: grid-template-rows 200ms ease, margin-bottom 200ms ease, opacity 200ms ease, visibility 200ms;
+  }
+  .dataset-shell[data-mode="reading"] .zoom-dock { grid-template-columns: none; grid-template-rows: 0fr; margin-bottom: 0; }
+}
+@media (max-width: 370px) {
+  .dataset-topbar { padding-inline: 6px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}

@@ -1,0 +1,172 @@
+.lines {
+  width: min-content;
+  border: 1px solid;
+}
+
+.m-lines {
+  display: grid;
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+/* 大列和书名框共用纵向轨道，避免小数格高造成累计偏移。 */
+.m-content {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-row: 1 / -1;
+  grid-template-rows: subgrid;
+  width: max-content;
+  justify-self: end;
+  min-width: 0;
+  min-height: 0;
+}
+
+.m-band {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-template-rows: subgrid;
+  z-index: 0;
+}
+
+.m-large {
+  font-family: "GujiLarge", "GujiPlane0", "GujiPlane2", "GujiPlaneF", "康熙傳承版 KangXiZiDian.com", "HanaMinA", serif;
+  font-size: calc(var(--guji-unit) * 2 * 0.9);
+  line-height: calc(var(--guji-unit-v) * 2);
+  text-align: center;
+}
+
+.m-frame-extension {
+  position: absolute;
+  bottom: calc(100% - 1px);
+  width: calc(var(--guji-unit) * 2);
+  height: calc(var(--guji-unit-v) * 2 + 1px);
+  z-index: 1;
+}
+.m-frame-extension-thick::before,
+.m-frame-extension > .m-raised-cell {
+  position: absolute;
+  background: var(--dataset-bg);
+  border: solid currentColor;
+  border-bottom: 0;
+}
+.m-frame-extension-thick::before {
+  content: "";
+  --frame-outset: calc(-1 * (var(--guji-frame-gap) + var(--guji-frame-line)));
+  inset: var(--frame-outset) var(--frame-outset) calc(1px + var(--guji-frame-gap));
+  border-width: var(--guji-frame-line) var(--guji-frame-line) 0;
+  pointer-events: none;
+}
+.m-frame-extension > .m-raised-cell {
+  inset: 0;
+  border-width: 1px 1px 0;
+}
+.m-raised-cell {
+  display: grid;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  place-items: center;
+  font-size: calc(var(--guji-unit) * 2 * 0.74);
+  line-height: 0.8;
+}
+.m-raised-cell > span {
+  transform: scaleY(0.68);
+}
+
+.m-large-radical {
+  font-family: "GujiLarge", "GujiPlane0", "GujiPlane2", "GujiPlaneF", "康熙傳承版 KangXiZiDian.com", "HanaMinA", serif;
+}
+
+.m-circle {
+  box-sizing: border-box;
+  display: flex;
+  height: calc(var(--guji-unit-v) * 2);
+}
+.m-ring {
+  box-sizing: border-box;
+  font-family: "GujiLarge", "GujiPlane0", "GujiPlane2", "GujiPlaneF", "康熙傳承版 KangXiZiDian.com", "HanaMinA", serif;
+  height: calc(var(--guji-unit) * 2 * 0.85);
+  width: calc(var(--guji-unit) * 2 * 0.85);
+  margin: auto;
+  font-size: calc(var(--guji-unit) * 2 * 0.75);
+  line-height: calc(var(--guji-unit) * 2 * 0.85);
+  text-align: center;
+  border: 1px solid;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.m-ring .stack, .m-large .stack {
+  display: block;
+  transform: scale(1, var(--guji-stack, 0.5));
+  transform-origin: 0 calc(var(--guji-unit) * 0.2);
+  line-height: calc(var(--guji-unit) * 1.3);
+}
+
+.m-run {
+  font-family: "GujiPlane0", "GujiPlane2", "GujiPlaneF", "中华书局宋体00平面",
+    "中华书局宋体02平面", "中华书局宋体15平面", "HanaMinA", serif;
+  font-size: calc(var(--guji-unit) * 0.8);
+}
+
+[data-render-small-font="wuyingdian"] :is(.m-run, .page-register-title, .page-register-line) {
+  font-family: "GujiWuyingdianPlane0", "GujiWuyingdianPlane2", "GujiWuyingdianPlaneF",
+    "GujiPlane0", "GujiPlane2", "GujiPlaneF", "中华书局宋体00平面", "中华书局宋体02平面",
+    "中华书局宋体15平面", "HanaMinA", serif;
+}
+.m-cell {
+  height: var(--guji-unit-v);
+  line-height: var(--guji-unit-v);
+  text-align: center;
+}
+
+.m-book {
+  box-sizing: border-box;
+  pointer-events: none;
+  border: 1px solid;
+  border-radius: calc(var(--guji-unit) * 0.3);
+  z-index: 1;
+}
+.m-book.open-bottom {
+  border-bottom: 0;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.m-book.open-top {
+  border-top: 0;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+.m-book.m-flush-r {
+  margin-right: -1px;
+}
+/* 相邻框的边线重合一个像素，跨列开口处不延伸底边。 */
+.m-content > .m-book {
+  margin-left: -1px;
+}
+.m-content > .m-book:not(.open-bottom) {
+  margin-bottom: -1px;
+}
+
+/* 字格本身承担命中和着色，缩放、半格平移和合字无需另外计算选框。 */
+.ocr-sheet [data-cell-id] {
+  cursor: vertical-text;
+  touch-action: none;
+}
+/* 空格不参与选取：悬停显示手型，按住拖动交给滚动容器平移，触控恢复原生滚动。 */
+.ocr-sheet [data-cell-id][data-empty] {
+  cursor: grab;
+  touch-action: auto;
+}
+.ocr-sheet [data-cell-id][data-empty]:active {
+  cursor: grabbing;
+}
+/* 选区压在线框底色之上：字格上的线框底色规则（layer-highlight.css）带 data-layers 与 :not()，特异性更高，
+   会盖掉同一元素上的 background-color；黄底因此另用背景图层铺——背景图层总画在底色上面，那些规则只写
+   background-color、不碰背景图层。线框的轮廓线是 outline，仍画在黄底上面。 */
+.ocr-sheet [data-selected] {
+  color: #261900;
+  background-color: #ffdf78;
+  background-image: linear-gradient(#ffdf78, #ffdf78);
+}
+
+/* 侧栏勾选或悬停的线框高亮渲染图的版面节点，不投影扫描图的像素坐标。
+   线色、线宽与底色与原图共用 layer-highlight.css 的统一定义。 */

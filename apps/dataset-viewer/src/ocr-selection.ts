@@ -1,0 +1,81 @@
+import type { Polygon } from './scan-annotations.ts'
+
+// 页面内用 cell_id 关联各视图。按正文读序插入，即使缺像素框也保留字格。
+export type CellSpan = { start: number; end: number; points: Polygon | null }
+export interface OcrText {
+  text: string
+  count: number
+  cells: ReadonlyMap<string, CellSpan>
+}
+
+// 和原生 textarea 一致的 UTF-16 半开区间。保留方向，合字中的局部选区也能无损切换。
+export type OcrRange = {
+  start: number
+  end: number
+  direction?: 'forward' | 'backward' | 'none'
+}
+
+const graphemes = new Intl.Segmenter('zh', { granularity: 'grapheme' })
+
+// The block and the scan follow the preceding character, or the first at a line start.
+// Measure the entire grapheme even when one glyph takes several UTF-16 code units.
+export function caretRange(text: string, head: number): [number, number] {
+  const offset = head === 0 || text[head - 1] === '\n' ? head : head - 1
+  const part = graphemes.segment(text).containing(offset)
+  if (!part || part.segment === '\n') return [head, head]
+  return [part.index, part.index + part.segment.length]
+}
+
+// 排版和原图都只需上报首尾格 ID。端点两格均包含在内，读序由文本决定。
+export function rangeFromCells(ocr: OcrText, anchorId: string, headId: string): OcrRange | null {
+  const anchor = ocr.cells.get(anchorId)
+  const head = ocr.cells.get(headId)
+  if (!anchor || !head) return null
+  return anchor.start <= head.start
+    ? { start: anchor.start, end: head.end, direction: 'forward' }
+    : { start: head.start, end: anchor.end, direction: 'backward' }
+}
+
+// 奇偶规则判断点是否在多边形内。上、左边缘算在本格，下、右边缘归邻格：相邻字格铺满版框时不重不漏。
+function contains(points: Polygon, x: number, y: number) {
+  let inside = false
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const [xi, yi] = points[i]
+    const [xj, yj] = points[j]
+    if (yi > y !== yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside
+  }
+  return inside
+}
+
+// 原图坐标下的命中测试：返回包含该点的有字字格。显式空格与排版里一样不是选区目标；
+// 纸面空白、缺扫描坐标的格子都返回 null。
+export function cellAt(ocr: OcrText, x: number, y: number): string | null {
+  for (const [id, cell] of ocr.cells) {
+    if (cell.points && contains(cell.points, x, y)) return ocr.text[cell.start] === ' ' ? null : id
+  }
+  return null
+}
+
+// 双击原图字格得到的选区，与在显示中的 OCR 视图里选中这个字一致：排版与关闭 OCR 时是整格选区（同点击排版字格）；
+// 纯文本时要的是光标——方块跟随插入点前一个字，插入点收在格尾正好盖住本格最后一个字。
+export function cellRange(ocr: OcrText, id: string | null, caret = false): OcrRange | null {
+  const range = id ? rangeFromCells(ocr, id, id) : null
+  return range && caret ? { start: range.end, end: range.end } : range
+}
+
+// 单次投影同时得到排版字格与原图多边形。换行无格，缺坐标只影响原图一侧。
+export function projectSelection(ocr: OcrText, range: OcrRange | null) {
+  const cellIds = new Set<string>()
+  const polygons: Polygon[] = []
+  if (range) {
+    let { start, end } = range
+    if (start === end) [start, end] = caretRange(ocr.text, start)
+    for (const [id, cell] of ocr.cells) {
+      if (cell.start >= end) break
+      if (cell.end <= start) continue
+      cellIds.add(id)
+      if (cell.points) polygons.push(cell.points)
+    }
+  }
+  return { cellIds, polygons }
+}

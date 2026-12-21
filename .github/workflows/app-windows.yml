@@ -1,0 +1,117 @@
+# Windows 桌面构建：开发机是 macOS，Tauri 的 Windows 产物（NSIS 安装包）只能在 Windows 上
+# 打。本工作流在 windows-latest 上跑桌面端的测试、构建安装包、启动一次做检查，再把安装
+# 包留作 artifact。手动触发：Actions → app-windows → Run workflow。
+#
+# 不做代码签名与自动更新：安装包没有签名，别人首次运行时 SmartScreen 会拦一下，
+# 点「更多信息 › 仍要运行」。
+name: app-windows
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      # 打包内置示例（scripts/pack-sample.ts）裁剪字体、生成预览用的 Python
+      FONT_PYTHON: python
+      DATASET_DIR: kxzd-dataset
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: 检出锁定的数据版本
+        uses: actions/checkout@v7
+        with:
+          repository: jiaowenjun/kxzd-dataset
+          ref: dedeb2e23aaff1f5c2a2cf45edbc8705f5c07dfc
+          path: kxzd-dataset
+          sparse-checkout: |
+            manifest.json
+            labels/annotations
+            labels/coverage.json
+            fonts
+            fonts.css
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+          # 查看器与桌面端各有一份锁文件，没有 workspace 根
+          cache-dependency-path: |
+            apps/dataset-viewer/pnpm-lock.yaml
+            apps/dataset-desktop/pnpm-lock.yaml
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/dataset-desktop
+
+      - name: 安装依赖（查看器 + Tauri CLI）
+        shell: bash
+        run: |
+          pnpm --dir apps/dataset-viewer install --frozen-lockfile
+          pnpm --dir apps/dataset-desktop install --frozen-lockfile
+
+      # 内置示例（第 312、313 页）在构建时打包：字体子集和预览图现场生成；示例的两张原图不进 Git，
+      # runner 上没有，pack-sample.ts 会从线上全量站取，并按清单核对 SHA-256。
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+
+      - name: 安装字体裁剪与预览生成的 Python 依赖
+        run: python -m pip install --disable-pip-version-check fonttools uharfbuzz pillow
+
+      # 服务层的用例在 Windows 上重跑一遍：路径解析、记住的目录、按平台分支的那两个用例
+      - name: 桌面端测试
+        run: |
+          make check-dataset
+          pnpm --dir apps/dataset-desktop test
+
+      - name: 构建 Windows 安装包
+        shell: bash
+        run: |
+          # NSIS 与 WebView2 引导程序是构建时现下的，下载偶尔 5xx，失败了自动重试
+          for attempt in 1 2 3; do
+            if pnpm --dir apps/dataset-desktop tauri build --bundles nsis; then break; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            echo "第 $attempt 次构建失败，15 秒后重试"
+            sleep 15
+          done
+
+      - name: 整理产物
+        shell: bash
+        run: |
+          version=$(node -p "require('./apps/dataset-desktop/tauri.conf.json').version")
+          mkdir -p dist-windows
+          # 产物名带产品名「康熙字典」；复制成 ASCII 文件名，日后挂到 Release 时直链才稳
+          cp var/dataset-desktop-target/release/bundle/nsis/*-setup.exe "dist-windows/kxzd-dataset_${version}_x64-setup.exe"
+          cd dist-windows
+          sha256sum *-setup.exe > SHA256SUMS
+          ls -la
+          cat SHA256SUMS
+          for file in *; do
+            size=$(du -m "$file" | cut -f1)
+            echo "- $file（${size} MB）" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      # 上传在启动检查之前：检查若因 runner 的图形环境失败，编译了二十来分钟的安装包也还留在 artifact 里
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kxzd-dataset-windows-x64
+          path: dist-windows/
+          if-no-files-found: error
+
+      - name: 启动检查
+        run: node apps/dataset-desktop/scripts/smoke.mjs var/dataset-desktop-target/release/kxzd-dataset-desktop.exe

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "dataset": {
+    "repository": "https://github.com/jiaowenjun/kxzd-dataset",
+    "sourceCommit": "dedeb2e23aaff1f5c2a2cf45edbc8705f5c07dfc",
+    "releaseVersion": null,
+    "annotationFormat": "kangxi-page-annotation/2.0",
+    "manifestSha256": "8503a4cbe61b1e1ceb3cc135eeedc038c7e07d9f7cf14a64f400a2bec87aa3bb",
+    "published": {
+      "release": "https://github.com/jiaowenjun/kxzd-dataset/releases/tag/v0.0.1",
+      "huggingFaceRepository": "https://huggingface.co/datasets/jiaowenjun/kxzd",
+      "huggingFaceRevision": "f83e183c8ee1360be79618ed5f54e80218adfb8c"
+    }
+  }
+}

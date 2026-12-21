@@ -1,0 +1,35 @@
+import { installViewer } from '../viewer/prepare.ts'
+import { build } from 'vite'
+import { createHash } from 'node:crypto'
+import { join, resolve } from 'node:path'
+import { readFileSync, writeFileSync, copyFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
+import { pageId, type PageEntry } from '../../src/catalog.ts'
+
+const app = resolve(import.meta.dirname, '../..')
+const dir = resolve(process.argv[2])
+const outDir = join(dir, 'site')
+const audit = JSON.parse(readFileSync(join(dir, 'audit.json'), 'utf8'))
+const lines = readFileSync(join(dir, 'previews.jsonl'), 'utf8').trim().split('\n')
+if (lines.length !== audit.pages.length || audit.missingLayout.length || audit.missingOCR.length)
+  throw new Error('页面数据不完整')
+const pages = lines.map((line, index) => {
+  const entry: PageEntry = JSON.parse(line)
+  const name = pageId(entry.page)
+  const annotation = 'annotations/' + name + '.json.gz'
+  const scan = readFileSync(join(outDir, entry.image!))
+  if (entry.page !== audit.pages[index] || createHash('sha256').update(scan).digest('hex') !== entry.preview?.sha256)
+    throw new Error('预览图或顺序不一致 ' + name)
+  const doc = JSON.parse(gunzipSync(readFileSync(join(outDir, annotation))).toString())
+  if (doc.page_id !== name || entry.sha256 !== doc.image.sha256 ||
+      entry.width !== doc.image.width || entry.height !== doc.image.height)
+    throw new Error('标注与扫描图不一致 ' + name)
+  return { ...entry, original: doc.image.path, annotation }
+})
+const { start, end, blank, pending, covers, glyphs, cells } = audit
+const manifest = { version: process.env.VIEWER_VERSION, datasetVersion: audit.datasetVersion,
+  fontFormat: 'woff2', start, end, blank, pending, covers, glyphs, cells, pages }
+writeFileSync(join(outDir, 'manifest.json'), JSON.stringify(manifest) + '\n')
+copyFileSync(join(app, 'node_modules/@fontsource-variable/geist/LICENSE'), join(outDir, 'LICENSE-Geist.txt'))
+await build({ root: app, build: { outDir, emptyOutDir: false, copyPublicDir: false } })
+installViewer(outDir, outDir, { originals: './' })

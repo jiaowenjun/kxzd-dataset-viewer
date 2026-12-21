@@ -1,0 +1,328 @@
+<style>
+  /* 桌面端下载数据集的界面（apps/dataset-desktop/src/download-ui.html），由回环服务注入首页：
+     一个面板，外加打开了数据集时停在顶部正中的进度条。查看器源码不为此改动。
+     颜色跟着查看器的令牌走（dataset.css 的 --dataset-ink、--dataset-muted、--dataset-glass）。
+     面板里的文字与按钮由下面的脚本照 /__app/download 的状态填写。 */
+  .kxzd-dl {
+    --kxzd-dl-paper: #fff;
+    --kxzd-dl-soft: rgb(25 25 25 / 6%);
+    --kxzd-dl-line: rgb(25 25 25 / 12%);
+    --kxzd-dl-accent: #18695c;
+    --kxzd-dl-on-accent: #fff;
+    --kxzd-dl-danger: #a23b2a;
+    width: min(540px, calc(100vw - 32px));
+    max-height: calc(100vh - 32px);
+    /* 查看器的样式重置把所有元素的 margin 清零，<dialog> 居中靠的正是 margin: auto */
+    margin: auto;
+    overflow: auto;
+    padding: 0;
+    border: 1px solid var(--kxzd-dl-line);
+    border-radius: 18px;
+    background: var(--kxzd-dl-paper);
+    color: var(--dataset-ink, #191919);
+    box-shadow: 0 24px 64px rgb(14 31 27 / 20%);
+    font: 14px/1.65 "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  :root.dark .kxzd-dl {
+    --kxzd-dl-paper: #1b1b1b;
+    --kxzd-dl-soft: rgb(255 255 255 / 9%);
+    --kxzd-dl-line: rgb(255 255 255 / 16%);
+    --kxzd-dl-accent: #86d9c4;
+    --kxzd-dl-on-accent: #10241d;
+    --kxzd-dl-danger: #e59a8c;
+  }
+  .kxzd-dl::backdrop { background: rgb(20 26 24 / 32%); }
+  .kxzd-dl-body { padding: 22px 24px 20px; }
+  .kxzd-dl h2 { margin: 0 0 4px; font: inherit; font-size: 17px; font-weight: 600; line-height: 1.4; }
+  .kxzd-dl p { margin: 0; }
+  .kxzd-dl [hidden] { display: none; }
+  .kxzd-dl-lead { color: var(--dataset-muted, #858585); }
+  .kxzd-dl-row { display: flex; align-items: center; gap: 10px; margin-top: 16px; }
+  .kxzd-dl-row > span:first-child { flex: none; }
+  /* 路径可能很长：省略中间放不下，完整的放在悬停提示里 */
+  .kxzd-dl-dir {
+    flex: 1; min-width: 0; padding: 5px 10px; border-radius: 9px; background: var(--kxzd-dl-soft);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font: 12px/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  .kxzd-dl-bar { height: 6px; margin-top: 16px; border-radius: 3px; background: var(--kxzd-dl-soft); overflow: hidden; }
+  .kxzd-dl-fill { width: 0; height: 100%; border-radius: inherit; background: var(--kxzd-dl-accent); transition: width 300ms ease; }
+  .kxzd-dl-progress { margin-top: 8px; font-variant-numeric: tabular-nums; }
+  /* 速度与剩余时间另起一行：并在一起在慢速网络下会折行、断在词中间 */
+  .kxzd-dl-progress > span { display: block; }
+  .kxzd-dl-rate { color: var(--dataset-muted, #858585); }
+  .kxzd-dl-note { min-height: 1.65em; margin-top: 4px; color: var(--dataset-muted, #858585); }
+  .kxzd-dl-note[data-problem] { color: var(--kxzd-dl-danger); }
+  .kxzd-dl-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .kxzd-dl button, .kxzd-dl-chip {
+    height: 34px; padding: 0 14px; border: 0; border-radius: 10px;
+    background: var(--kxzd-dl-soft); color: inherit; font: inherit; font-weight: 550; cursor: pointer;
+    transition: background-color 140ms ease, opacity 140ms ease;
+  }
+  .kxzd-dl button:hover { background: color-mix(in srgb, var(--dataset-ink, #191919) 14%, transparent); }
+  .kxzd-dl button:disabled { opacity: .5; cursor: default; }
+  .kxzd-dl button:focus-visible, .kxzd-dl-chip:focus-visible { outline: 2px solid var(--kxzd-dl-accent); outline-offset: 2px; }
+  .kxzd-dl button[data-primary] { background: var(--kxzd-dl-accent); color: var(--kxzd-dl-on-accent); }
+  .kxzd-dl button[data-primary]:hover { background: color-mix(in srgb, var(--kxzd-dl-accent) 86%, var(--dataset-ink, #191919)); }
+  .kxzd-dl button[data-danger] { color: var(--kxzd-dl-danger); }
+
+  /* 进度条停在顶部、查看器两条工具栏的正中（示例提示条 .kxzd-demo 在同一处，两者不同时出现）；
+     阅读态和沉浸模式跟着工具栏一起收起。 */
+  .kxzd-dl-chip {
+    position: fixed; top: 12px; left: calc(50% - var(--kxzd-bar-shift, 0px)); translate: -50% 0; z-index: 5;
+    display: flex; align-items: center; max-width: calc(100% - 48px); height: 36px; padding: 0 14px;
+    border: 1px solid var(--dataset-glass-border, rgb(25 25 25 / 14%));
+    background: var(--dataset-glass, rgb(255 255 255 / 76%));
+    /* 与查看器的磨砂控件同一顺序：带前缀的在前（并进构建时 Lightning CSS 只留排在后面的那条） */
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    box-shadow: 0 2px 5px rgb(14 31 27 / 4%);
+    color: var(--dataset-ink, #191919);
+    font: 13px/1 "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+    transition: translate 180ms ease, opacity 180ms ease, visibility 180ms;
+  }
+  .kxzd-dl-chip[hidden] { display: none; }
+  .kxzd-dl-chip:hover { background: color-mix(in srgb, var(--dataset-glass, rgb(255 255 255 / 76%)) 70%, var(--dataset-ink, #191919) 6%); }
+  body:has(.dataset-shell[data-mode="reading"]) .kxzd-dl-chip,
+  body:has(.dataset-shell[data-sidebar="immersive"]) .kxzd-dl-chip { translate: -50% -8px; opacity: 0; visibility: hidden; }
+</style>
+<dialog class="kxzd-dl" aria-labelledby="kxzd-dl-title">
+  <div class="kxzd-dl-body">
+    <h2 id="kxzd-dl-title">下载数据集</h2>
+    <p class="kxzd-dl-lead"></p>
+    <div class="kxzd-dl-row">
+      <span>保存到</span>
+      <span class="kxzd-dl-dir"></span>
+      <button type="button" class="kxzd-dl-place">更改…</button>
+    </div>
+    <div class="kxzd-dl-bar"><div class="kxzd-dl-fill"></div></div>
+    <p class="kxzd-dl-progress"><span class="kxzd-dl-amount"></span><span class="kxzd-dl-rate" hidden></span></p>
+    <p class="kxzd-dl-note"></p>
+    <div class="kxzd-dl-actions">
+      <button type="button" class="kxzd-dl-cancel">取消下载</button>
+      <button type="button" class="kxzd-dl-browse">先浏览预览</button>
+      <button type="button" class="kxzd-dl-pause">暂停</button>
+      <button type="button" class="kxzd-dl-start" data-primary>开始下载</button>
+      <button type="button" class="kxzd-dl-open" data-primary>打开数据集</button>
+      <button type="button" class="kxzd-dl-close">关闭</button>
+    </div>
+  </div>
+</dialog>
+<button type="button" class="kxzd-dl-chip" aria-label="下载数据集的进度" hidden></button>
+<script>
+  (() => {
+    const dialog = document.querySelector('.kxzd-dl')
+    if (!dialog) return
+    const find = (name) => dialog.querySelector(`.kxzd-dl-${name}`)
+    const lead = find('lead'), dir = find('dir'), fill = find('fill'), progress = find('progress'), note = find('note')
+    const amount = find('amount'), rate = find('rate')
+    const bar = dialog.querySelector('.kxzd-dl-bar')
+    const start = find('start'), pause = find('pause'), cancel = find('cancel'), browse = find('browse')
+    const open = find('open'), close = find('close'), place = find('place')
+    const chip = document.querySelector('.kxzd-dl-chip')
+    // 示例提示条（demo-notice.html）上的按钮
+    const entry = document.querySelector('.kxzd-download-entry')
+
+    // 进度条和示例提示条（demo-notice.html，总是跟这段一起注入）都停在顶部，夹在查看器的两条工具栏之间。
+    // 右边那条（线框、文本）比左边的（目录、搜索）宽，按视口正中摆会贴到标注栏上：量出两条栏的宽度差的一半，
+    // 两条都往左挪这么多，落在两条栏的正中。工具栏是查看器异步挂上的，等它出现再盯着尺寸。
+    const balance = () => {
+      const width = (side) => document.querySelector(`.dataset-topbar[data-side="${side}"]`)?.getBoundingClientRect().width ?? 0
+      const shift = width('start') && width('end') ? (width('end') - width('start')) / 2 : 0
+      document.documentElement.style.setProperty('--kxzd-bar-shift', `${shift}px`)
+    }
+    const size = new ResizeObserver(balance)
+    const mounted = new MutationObserver(() => {
+      if (!document.querySelector('.dataset-topbar[data-side="end"]')) return
+      for (const bar of document.querySelectorAll('.dataset-topbar')) size.observe(bar)
+      mounted.disconnect()
+      balance()
+    })
+    mounted.observe(document.body, { childList: true, subtree: true })
+
+    let status = null // 最近一次读到的状态
+    let previous = null // 上一次读到的状态，用来发现「刚下完」
+    let chosen = null // 还没开始时用户挑的保存位置
+    let dataset = null // 当前打开着的数据集目录；打开的是示例时为空
+    let last = null // 上一次读数的时间和字节数，用来算速度
+    let smooth = 0 // 平滑过的速度（字节每秒）
+    let busy = false // 有一个请求在途
+    let complaint = null // 最近一次操作失败的原因，留到下一次成功的操作
+    let confirming = false // 取消要点两下
+
+    const gigabytes = (bytes) => `${(bytes / 1e9).toFixed(bytes >= 1e10 ? 0 : 1)} GB`
+    // 已经下到的量：不满 100 MB 用 MB 说，免得开头一直是 0.0 GB
+    const landed = (bytes) => bytes < 1e8 ? `${Math.round(bytes / 1e6)} MB` : gigabytes(bytes)
+    const request = async (url, body) => {
+      const response = await fetch(url, body === undefined
+        ? { headers: { 'x-kxzd-app': '1' } }
+        : { method: 'POST', headers: { 'x-kxzd-app': '1', 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      const data = await response.json()
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`)
+      return data
+    }
+    // 面板里的一句说明；出了问题才用警示色
+    const explain = (text, trouble = false) => {
+      note.textContent = text ?? ''
+      if (trouble) note.setAttribute('data-problem', '')
+      else note.removeAttribute('data-problem')
+    }
+    // 打开一个已知的数据集目录（下好的，或者预览已经齐了的）：可用就换过去，不可用把原因写出来
+    const openDataset = async (path) => {
+      const state = await request('/__app/open', { dir: path })
+      if (state.datasetDir && !state.problem) location.replace('/')
+      else throw new Error(state.problem || '没有切换数据集目录')
+    }
+
+    const render = () => {
+      if (!status) return
+      const { state } = status
+      const running = state === 'running'
+      const done = state === 'done'
+      const incomplete = state !== 'none' && !done
+      const percent = status.total ? Math.floor(100 * status.bytes / status.total) : 0
+      const stage = status.previewsDone < status.previewsTotal
+        ? ['预览与标注', status.previewsDone, status.previewsTotal]
+        : ['高清原图', status.originalsDone, status.originalsTotal]
+      const speed = running && smooth > 0 ? (smooth >= 1e6 ? `${(smooth / 1e6).toFixed(1)} MB/s` : `${Math.round(smooth / 1e3)} KB/s`) : ''
+      const remaining = running && smooth > 1e4 ? (status.total - status.bytes) / smooth : 0
+      const eta = remaining >= 5400
+        ? `剩余约 ${Math.floor(remaining / 3600)} 小时 ${Math.round(remaining % 3600 / 60)} 分钟`
+        : remaining >= 90 ? `剩余约 ${Math.round(remaining / 60)} 分钟` : remaining > 0 ? '剩余不到两分钟' : ''
+      const short = status.free !== null && status.free < status.needed
+      // 提示里盘名后面留不留空格：盘符、卷名后面留，「本机磁盘」后面不留
+      const gap = status.volume === '本机磁盘' ? '' : ' '
+
+      lead.textContent = `第 ${status.start}–${status.end} 页，共 ${status.pages.toLocaleString('zh-Hans-CN')} 页的预览、标注、字体和高清原图。下载约 ${gigabytes(status.total)}，解压后约 ${gigabytes(status.unpacked)}。`
+      dir.textContent = chosen ?? status.dir ?? status.defaultDir
+      dir.title = dir.textContent
+      fill.style.width = `${percent}%`
+      // 还没开始下载时不摆一条空进度条
+      bar.hidden = state === 'none'
+      progress.hidden = state === 'none'
+      amount.textContent = running
+        ? `正在下载${stage[0]}（${stage[1]} / ${stage[2]} 包）：${landed(status.bytes)} / ${gigabytes(status.total)}`
+        : incomplete ? `已下载 ${landed(status.bytes)} / ${gigabytes(status.total)}（${percent}%）`
+        : done ? `已下载 ${gigabytes(status.total)}` : ''
+      rate.hidden = !(running && speed)
+      rate.textContent = speed ? `${speed}${eta ? ` · ${eta}` : ''}` : ''
+
+      if (complaint) explain(complaint, true)
+      else if (state === 'failed') explain(status.error, true)
+      else if (state === 'missing') explain(`上次下载的目录不在了：${status.dir}。接回磁盘，或者换个目录重新下载。`, true)
+      else if (running && status.ready) explain('预览与标注已经齐了，可以先浏览；高清原图继续下载，下到哪一页，哪一页就变清晰。')
+      else if (state === 'paused') explain('已暂停。已经下载的部分不会丢，关掉窗口之后下次启动可以接着下。')
+      // 空间按「保存到」那个目录所在的盘说（Windows 上是盘符）；换了目录就算那个目录的。
+      // 还没开始、但已经挑了目录时也说一句，让人知道新目录的空间够不够
+      else if (short) explain(`磁盘空间不够：${status.volume}${gap}只剩 ${gigabytes(status.free)}，还需要约 ${gigabytes(status.needed)}。换一个目录，或者先腾出空间。`, true)
+      else if (incomplete || chosen) explain(`${status.volume}${gap}还剩 ${gigabytes(status.free)}，下载过程需要约 ${gigabytes(status.needed)}。`)
+      else explain(null)
+
+      start.hidden = running || done
+      start.textContent = { none: '开始下载', paused: '继续下载', failed: '重试', missing: '重新下载' }[state]
+      start.disabled = busy || short
+      pause.hidden = !running
+      cancel.hidden = !incomplete
+      cancel.textContent = confirming ? '确定删除已经下载的文件？' : '取消下载'
+      cancel.toggleAttribute('data-danger', confirming)
+      // 正在浏览的就是这个目录时不必再「先浏览」
+      browse.hidden = !(status.ready && incomplete && dataset !== status.dir)
+      open.hidden = !done
+      place.hidden = running || done
+      for (const button of [pause, cancel, browse, open, place]) button.disabled = busy
+
+      if (entry) {
+        entry.textContent = { none: '下载数据集…', running: `正在下载数据集 ${percent}%`, paused: '继续下载…', failed: '下载出了问题…', missing: '下载目录不可用…', done: '打开数据集' }[state]
+      }
+      // 打开着的是别的数据集时，刚下完也留一个入口；重新启动后首页不再带这段，不会一直挂着
+      const elsewhere = done && dataset && dataset !== status.dir
+      if (chip) {
+        chip.hidden = !dataset || !(incomplete || elsewhere)
+        chip.textContent = running
+          ? `正在下载${stage[0]} ${stage[1]} / ${stage[2]}${speed ? ` · ${speed}` : ''}`
+          : state === 'paused' ? `下载已暂停 ${percent}%`
+          : elsewhere ? '数据集已下好 · 点击打开'
+          : '下载中断'
+        chip.title = running ? '点击查看下载进度' : elsewhere ? '打开下好的数据集' : '点击查看下载的情况'
+      }
+    }
+
+    const refresh = async () => {
+      try {
+        const at = performance.now()
+        // 挑了别的保存目录时，剩余空间和要留的余地按那个目录算
+        status = await request(`/__app/download${chosen ? `?dir=${encodeURIComponent(chosen)}` : ''}`)
+        // 速度取两次读数之间的平均值再平滑一下；没在下载就不算
+        if (last && status.state === 'running') {
+          const seconds = (at - last.at) / 1000
+          if (seconds > 0.2) smooth = smooth * 0.5 + Math.max(0, status.bytes - last.bytes) / seconds * 0.5
+        } else smooth = 0
+        last = { at, bytes: status.bytes }
+        if (previous && previous.state !== status.state) confirming = false
+        render()
+        // 刚下完：打开着的正是这个目录，重新载入换上高清图；打开的是示例，服务端已经选中它，回首页即是；
+        // 打开着别的数据集，留着进度条当入口
+        if (previous && previous.state !== 'done' && status.state === 'done' && !(dataset && dataset !== status.dir)) {
+          location.replace(location.href)
+        }
+        previous = status
+      } catch (error) {
+        explain(`读不到下载的状态：${error.message}`, true)
+      }
+    }
+    const tick = async () => {
+      await refresh()
+      setTimeout(tick, status && (status.state === 'running' || dialog.open) ? 1000 : 5000)
+    }
+    // 做一件事：在途时按钮灰掉，失败了把原因留下来
+    const act = async (work) => {
+      busy = true
+      render()
+      try {
+        await work()
+        complaint = null
+      } catch (error) {
+        complaint = error.message
+      }
+      busy = false
+      await refresh()
+    }
+    const show = () => {
+      if (!dialog.open) dialog.showModal()
+    }
+
+    if (entry) entry.addEventListener('click', () => {
+      if (status?.state === 'done') act(() => openDataset(status.dir))
+      else show()
+    })
+    chip?.addEventListener('click', show)
+    close.addEventListener('click', () => dialog.close())
+    dialog.addEventListener('close', () => { confirming = false })
+    dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close() })
+    start.addEventListener('click', () => act(() => request('/__app/download/start', chosen ? { dir: chosen } : {})))
+    pause.addEventListener('click', () => act(() => request('/__app/download/pause', {})))
+    cancel.addEventListener('click', () => {
+      if (!confirming) {
+        confirming = true
+        render()
+        return
+      }
+      act(async () => {
+        await request('/__app/download/cancel', {})
+        chosen = null
+      })
+    })
+    browse.addEventListener('click', () => act(() => openDataset(status.dir)))
+    open.addEventListener('click', () => act(() => openDataset(status.dir)))
+    place.addEventListener('click', () => act(async () => {
+      chosen = (await request('/__app/download/place', {})).dir ?? chosen
+    }))
+
+    fetch('/__app/state').then((response) => response.json()).then((state) => {
+      dataset = state.datasetDir && !state.problem ? state.datasetDir : null
+      render()
+    }).catch(() => {})
+    tick()
+  })()
+</script>

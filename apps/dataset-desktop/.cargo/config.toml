@@ -1,0 +1,4 @@
+# 构建产物按 docs/repository-boundary.md 写到外置工作卷：
+# 仓库根的 var/ 是指向该卷的目录链接，相对路径从本目录出发。
+[build]
+target-dir = "../../var/dataset-desktop-target"
