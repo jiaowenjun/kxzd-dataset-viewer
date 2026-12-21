@@ -1,5 +1,7 @@
 # 康熙字典 · 数据集（桌面 App）
 
+启动、目录选择、资源时序和缓存策略见[页面加载流程与时序规范](../../docs/page-load-sequence.md#桌面-app)。
+
 用 Rust + Tauri 2 把 [Web 查看器](../dataset-viewer/README.md)做成 macOS 与 Windows 应用，离线查看本地数据集。查看器随 App 内嵌，清单、标注、扫描图和字体从所选的目录读取；数据集本身不随 App 打包，也不分发。本地还没有数据集时，App 先显示内置的第 312、313 页示例；也可以用内置的下载器把整个数据集（预览、标注、字体和高清原图，约 13 GB）从 GitHub Release 和 Hugging Face 下下来。
 
 ## 架构
@@ -74,7 +76,7 @@ make app       # 构建查看器、打包示例，再产出 .app 与 .dmg
 ```
 
 - 产物在 `var/dataset-desktop-target/release/bundle/`：`macos/康熙字典.app` 与 `dmg/康熙字典_0.1.0_aarch64.dmg`。`.cargo/config.toml` 把 `target/` 指到仓库的 `var/`，按[磁盘使用规范](../../docs/repository-boundary.md#磁盘和生成文件)落在外置工作卷。
-- 新数据仓库目前还没有根级 `fonts.css` 或字体文件。桌面内置示例会回退到系统字体，完整 Web 字体构建和逐页字体子集仍需等字体资源迁入并完成许可核验。
+- 内置示例打包要求数据根目录有 `fonts.css` 且七份 TTF 齐全。锁定快照 `cda87d18` 有 TTF 但缺少根样式表，因此示例跳过字体裁剪。完整 Web 站点可从 TTF 生成自己的样式表。
 - 改了查看器源码要重新 `make app` 或 `make app-dev`；日常前端开发仍走 `make dev`，在浏览器里看。
 - `make app` 构建的是当时工作副本里的查看器，包括尚未提交的改动；示例同样取当时工作副本里的标注、原图和字体。
 - 测试：`pnpm --dir apps/dataset-desktop test` 先构建查看器再运行 `cargo test`。测试用的是替身资源和替身示例，本身不依赖构建产物。下载器的用例连的是测试里现起的假来源（本机的原始 TCP 服务，能掐断线、拖住不应答、回错状态码、发错内容），不联网；对着真实来源完整下一遍（13.3 GB）的用例平时跳过，给出一个剩余空间够的目录才跑：`KXZD_REAL_DOWNLOAD_DIR=/Volumes/外置盘/kxzd cargo test real_sources -- --ignored --nocapture`。

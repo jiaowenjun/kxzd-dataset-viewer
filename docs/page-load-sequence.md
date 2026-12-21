@@ -1,154 +1,198 @@
 # 页面加载流程与时序规范
 
-本文记录 Web 本地开发、Web 线上站点和桌面 App 的页面加载路径。三端共用 `apps/dataset-viewer/` 中的 React 查看器，数据资源的来源、目录入口和 HTTP 缓存策略不同。
+适用于 Web 本地开发站、[线上全量站](https://weimo.ink/kxzd-dataset/) 和桌面 App。三端共用 React 查看器。排版图由浏览器根据标注、字格和字体生成。**只要标注可用，就能开始排版，无须等待高清原图。** 扫描预览、正文、字形和高清图分别记录就绪时间。
 
-## 资源名称
+| 运行方式 | 页目来源 | 当前页第一张图 | 标注 | 字体入口 |
+| --- | --- | --- | --- | --- |
+| [Web 本地开发](#web-本地开发站点) | Vite 注入摘要，内存分桶 | 源 JPEG，匹配发布预览时为 WebP | 分集 JSON | 逐页 CSS 可选，否则根样式表和 TTF |
+| [Web 线上](#web-线上部署站点) | 构建注入摘要，静态分桶 | WebP | 单页 JSON.gz | 逐页 CSS → WOFF2，根样式表提供全书分块 |
+| [App 打开分集目录](#桌面-app) | WebView 读取总目录、各集清单和覆盖表 | 源 JPEG | 分集 JSON | 数据目录内的根样式表和 TTF |
+| App 打开组装站点或内置示例 | 回环服务注入摘要，读取本地分桶 | 按目录项决定 | 依数据包而定 | 按目录项和实际文件决定 |
 
-| 资源 | 内容 | 加载方式 |
-| --- | --- | --- |
-| 查看器资源 | HTML、带哈希的 JS 和 CSS | 页面启动时加载 |
-| 目录摘要 | 全部有效页码、空页、数据版本 | 发布页直接写入 HTML。源数据布局由 App 或 Vite 读取分集清单 |
-| 百页目录 | 每页的预览图、原图、标注和逐页字体路径 | 首次访问某个百页分桶时按需加载，运行期间缓存 |
-| 预览图 | 页面 WebP 预览 | 当前页高优先级，下一页低优先级 |
-| 标注 | 页面 JSON 或 gzip JSON | 当前页正常优先级，下一页低优先级 |
-| 逐页字体 | 页面 CSS 和 CSS 引用的 WOFF2 子集 | 当前页随页面样式加载，下一页低优先级预热 |
-| 高清原图 | 标注坐标对应的 JPEG | 当前页低优先级，预览失败时立即请求 |
+## 共用流程
 
-## 共享的页面时序
+### 定位页码与清理旧页
+
+1. 启动后读取 HTML 中的 `#dataset-directory`。有摘要时直接使用页号列表，缺少摘要时走分集读取流程。空页目或入口读取失败时显示错误，停止当前导航。
+2. 依次尝试地址栏 `?page=`、本地存储 `kangxi-dataset-page`、第 312 页、页目首项。只有存在于 `pages` 的页号才有效。翻页按列表下标取前后项，目录、搜索和页码输入也进入同一查询流程。页号输入允许前缀 `@`。
+3. 以 `floor(page / 100)` 为桶号。每个目录实例按桶缓存 Promise，预热和前台查询共用请求。失败时移除该桶以便再次查询。桶中没有目标页则报错。跨桶时可能先由预热取下一桶。
+4. 翻页使上一页的异步查询结果失效，取消旧标注和普通预热，移除旧字体样式表，撤销 Blob URL 并清空选区及图像尺寸。高清队列只有一个槽位，目标 URL 相同就复用下载，换目标则中止旧下载。回翻和跳转不另做多页预取。
+
+实现见 [DatasetApp](../apps/dataset-viewer/src/dataset-app.tsx)、[目录初始化与页样式](../apps/dataset-viewer/src/use-page-directory.ts)、[分桶与解压](../apps/dataset-viewer/src/catalog.ts)。
+
+### 当前页与下一页
+
+下图以目录项同时含预览、高清原图、标注和逐页字体的页面为例。并行分支间没有固定完成顺序。
 
 ```mermaid
 sequenceDiagram
     participant V as 查看器
-    participant C as 页面目录
-    participant S as 静态资源服务
-    participant F as 页面字体
-
-    V->>C: 解析页码和当前百页分桶
-    C->>S: catalog/<分桶>.json（首次访问时）
-    S-->>C: 当前页和相邻页资源路径
-    par 当前页资源并行请求
-        V->>S: 预览 WebP（高优先级）
-        V->>S: 标注 JSON 或 gzip JSON（正常优先级）
-        V->>F: 当前页 CSS 和所需 WOFF2（正常优先级）
+    participant D as 页目
+    participant S as 资源服务
+    participant B as 浏览器
+    V->>D: 查询当前页，必要时读取桶
+    D-->>V: 当前页目录项
+    par 标注
+        V->>S: 读取当页标注
+        S-->>V: JSON 或 gzip 数据
+        V->>B: 检查页码、尺寸和摘要，挂载正文与字格
+    and 字体
+        V->>B: 挂载当页样式表
+        B->>S: 获取 CSS
+        S-->>B: 字族与文件映射
+        B->>S: 按实际排版需要请求字体
+        B->>B: 字体可用后重绘
+    and 扫描
+        V->>S: 高优先级加载预览
+        S-->>V: 预览 onLoad
+        par 预览就绪后约 100 ms
+            V->>D: 查询下一项
+            V->>S: 低优先级预热下一页的预览、标注与 CSS
+            V->>S: 解析 CSS 后预取它引用的字体
+        and 预览就绪后约 180 ms
+            V->>S: 低优先级取得当前 JPEG 或复用队列
+            S-->>V: 原图 Blob
+            V->>B: 校验、解码、显示原图
+            V->>S: 高清就绪后约 400 ms 预取下一页原图
+        end
     end
-    S-->>V: 预览完成，版面位置稳定
-    Note over V,F: 字体使用 font-display: swap，载入中先显示系统回退字体
-    V->>S: 高清 JPEG（预览完成后约 180ms，低优先级）
-    V->>C: 查找下一有效页
-    par 下一页预热，低优先级
-        V->>S: 下一页预览 WebP
-        V->>S: 下一页标注
-        V->>F: 下一页字体 CSS 和 WOFF2
-    end
-    S-->>V: 高清 JPEG 下载、摘要和尺寸核对、解码
-    V->>V: 用高清图替换预览，保留原坐标标注
 ```
 
-进入当前页后，目录项就绪会同时启动预览、标注和字体 CSS。页面布局会先留出 OCR 面板位置，避免标注载入后改变扫描图尺寸。标注完成后，查看器校验页码、扫描摘要和图像尺寸，再绘制框线、排版图和文本。
+| 触发时点 | 执行动作 | 条件与限制 |
+| --- | --- | --- |
+| 目录项就绪 | 首图 `fetchPriority="high"`，标注用默认优先级，动态挂载字体 CSS | OCR 开启时预留面板。字体请求由浏览器按样式和实际字形触发 |
+| 首图可用后约 100 ms | 查下一项，低优先级预热 WebP、可用的标注、CSS 及其中全部 `url()` | 下一项必须有图和 `preview`。首图失败时可由当前高清就绪触发。预热不把下一页样式应用到当前页 |
+| 首图可用后约 180 ms | 低优先级获取当前 `original` | 需要有原图路径。首图失败时改为 0 ms 调度，仍为低优先级 |
+| 高清就绪 | 将 `.scan-original` 的 `data-ready` 设为 `true`，约 360 ms 淡入 | 预览保留在下层，SVG 始终使用原图坐标 |
+| 高清就绪后约 400 ms | 低优先级预取下一项的 `original` | 有下一项和原图路径即可，独立于普通预热 |
 
-字体就绪指页面实际使用的字体文件加载完成并用于字形绘制。CSS 文件返回本身不代表字体就绪。当前页高清 JPEG 设为低优先级，不能阻塞当前页字体请求。预览载入后约 180ms 才开始高清 JPEG 请求，预览失败时不等待。高清图校验摘要和尺寸并完成解码后才替换预览。
+定时器从对应状态就绪后开始计时。实际发起和完成时间受事件循环、网络与浏览器调度影响。低优先级是调度提示，不能保证字体一定先到。开启 `saveData` 或页面在预热检查时不可见会跳过相应预热。预热失败不影响前台读取，是否复用还取决于缓存策略。
 
-查看器只预热下一有效页。当前预览就绪约 100ms 后开始低优先级预热下一页的预览、标注、字体 CSS 和 CSS 引用的字体文件。当前高清图就绪约 400ms 后才预取下一页高清图。浏览器处于后台或开启省流量模式时跳过预热。用户跳到未预热页时按冷页流程加载。
+### 渲染与异常处理
 
-### 时序目标与观测
+- **标注**　没有图像路径时提示暂无原图。有路径但图像文件暂不可读时，已通过清单校验的 OCR 仍可显示。没有标注路径、返回 404 或 HTML 时提示暂无标注。其他读取或解析失败提示标注读取失败。对 `.gz` 检查 gzip 魔数，浏览器已解压的响应直接解析，避免二次解压。
+- **一致性**　当前解析器要求 `kangxi-page-annotation/2.0`、对应的 `page_id`、`original-scan` 和源页码。核对标注与目录的原图宽高和 SHA-256 字段，再核对实际加载的首图尺寸。尺寸不符时不显示错位标注。布局不可用时保留可用的纯文本和图层。框线需要图像和标注都可用。
+- **字体**　有 `fontCss` 时挂载该页样式表。缺少该字段或样式表加载失败时使用 `fonts.css`。单个字体文件失败不会触发整张样式表回退。大字优先 `GujiLarge`，再按字族回退。排版小字优先武英殿体，纯文本优先宋体。允许先显示回退字形再重绘。只有在未使用逐页样式、目录也未声明 `fontFormat: woff2` 且处于排版模式时，才用 FontFace 并行载入三份武英殿 TTF，成功后统一注册。
+- **高清**　存在期望摘要且 Web Crypto 可用时先校验下载字节。随后核对自然宽高，等待 `decode()`，已通过加载和尺寸检查时允许解码接口报错。下载、摘要、尺寸或图像加载失败时保留可用预览并显示「重试高清原图」。重试会清空原图队列。
 
-| 时点 | 触发与目标 |
-| --- | --- |
-| `T0` | 页面开始导航 |
-| `T目录` | 当前页百页目录返回并解析，当前页资源请求随即启动 |
-| `T预览` | 当前预览图可显示，OCR 面板占位已稳定 |
-| `T字体` | 当前页实际字形开始使用逐页字体。正常连接下，以页面目录就绪为起点，目标不超过 500ms |
-| `T高清` | 当前高清原图完成 SHA-256、尺寸和解码检查后替换预览 |
-| `T预热` | `T预览 + 100ms` 左右开始下一页预览、标注和字体预热 |
-
-此前同路径 A/B 记录中，高清图请求使用自动优先级时字体约 4 秒就绪，改为低优先级后约 0.4 秒。本轮继续补充 WOFF2 和逐页字体预热，重新发布后应在相同页码、相同网络条件下复测。测量时分别记录目录 JSON、预览 WebP、标注、逐页 CSS、WOFF2 和高清 JPEG 的 Resource Timing。不要用 CSS 返回时间代替 `T字体`。
+实现见 [标注和扫描图层](../apps/dataset-viewer/src/scan-layers.tsx)、[解析器](../apps/dataset-viewer/src/page-document.ts)、[字体选择](../apps/dataset-viewer/src/use-render-small-font.ts)、[渐进图像与预热](../apps/dataset-viewer/src/progressive-scan.tsx)、[原图队列](../apps/dataset-viewer/src/originals.ts)。
 
 ## Web 本地开发站点
 
+`make dev` 先生成检索和目录索引，随后启动 [Vite](../apps/dataset-viewer/vite.config.ts)，默认监听 [127.0.0.1:5176](http://127.0.0.1:5176/)。浏览器的资源请求均发给 Vite，磁盘路径由中间件映射。
+
 ```mermaid
 sequenceDiagram
     participant B as 浏览器
-    participant V as Vite（127.0.0.1:5176）
-    participant D as DATASET_DIR
-    participant R as DATASET_RELEASE_DIR（可选）
-
-    V->>D: 启动时读取 data/catalog.json 和分集清单
-    V->>V: 生成当前内存中的百页目录并向 index 注入页码摘要
-    B->>V: 请求 catalog 分桶
-    V-->>B: 内存中的百页目录
-    par 页面资源
-        B->>R: 预览和逐页字体（设置 DATASET_RELEASE_DIR 时）
-        B->>D: 原图和标注
-        B->>D: fonts.css 与 TTF 回退资源
+    participant V as Vite
+    participant D as 分集数据目录
+    participant R as 可选发布目录
+    V->>D: 读取总目录、分集清单、覆盖表并检查标注路径
+    opt 有发布资源
+        V->>R: 读取 site/manifest.json，枚举逐页字体
+        V->>V: 按页码、原图 SHA-256 和宽高匹配预览
     end
+    B->>V: GET /?page=312
+    V-->>B: 开发页与页目摘要
+    B->>V: GET /catalog/3.json
+    V-->>B: 内存中的页目
+    B->>V: 请求首图、标注和字体
+    V->>D: 读取源 JSON、原图及所需的全量字体
+    opt 当前页匹配预览
+        V->>R: 读取 WebP 和可用的逐页资源
+    end
+    V-->>B: 按各自请求返回文件
 ```
 
-Vite 启动时读取 `DATASET_DIR`，生成目录映射，并把页码摘要写入开发页。目录分桶由 Vite 中间件按需返回。清单中的原图和标注从数据仓库目录按请求读取，不复制到查看器仓库。
-
-设置 `DATASET_RELEASE_DIR` 后，Vite 也会从该目录读取预览和逐页字体。逐页字体映射支持旧 WOFF 发布目录和当前 WOFF2。没有发布目录时，扫描图直接使用数据仓库里的原图，字体从数据仓库 `fonts.css` 和 TTF 载入。开发服务对 JSON、CSS 和 TTF 使用 `no-cache`，其余图片与字体资源使用五分钟本地缓存。
-
-本地开发变量和生成目录须放到移动工作卷。`DATASET_DIR` 可指向日常数据 checkout。构建发布前则必须切换到 `dataset.lock.json` 中固定且干净的数据提交。
+- `DATASET_DIR` 指向分集数据仓库。开发页目保留有标注、待处理、无标注及缺图页。发布预览只替换匹配页的首图，不替换正在编辑的分集标注。变更清单或文件映射后重启开发服务，已映射的文件在每次请求时打开。
+- [本地资源映射](../apps/dataset-viewer/scripts/viewer/local.ts) 读取 `DATASET_RELEASE_DIR`，默认查找查看器仓库的 `var/dataset/0.0.1`。使用发布目录时指向包含 `site/` 和 `page-fonts/` 的父目录。支持 WOFF 与 WOFF2。没有匹配预览时直接展示 JPEG。目录中的 `image` 和 `original` 可能指向同一文件，后续高清流程仍可发起 fetch。
+- 根样式表优先使用数据仓库的 `fonts.css`，缺少时用[查看器内置样式表](../apps/dataset-viewer/scripts/viewer/fonts.css)。`DATASET_FONT_DIR` 可覆盖 TTF 目录。映射文件中 JSON、CSS 和 TTF 使用 `no-cache`，图片、WOFF 与 WOFF2 使用 `private, max-age=300`。内存分桶单独返回，未显式设置该缓存头。
+- 开发环境启用 React StrictMode，首次挂载可能看到被取消的请求。分析生产时序时要另测正式构建。
 
 ## Web 线上部署站点
 
-线上站点是静态文件。构建时从锁定的数据提交生成 `site/`，将目录摘要注入首页，并生成百页目录。发布根目录还要并列包含 `page-fonts/`。线上页面不会调用桌面服务接口。
+[完整构建](../apps/dataset-viewer/scripts/full/build.sh) 从锁定的数据快照排除无标注页和待处理页，生成预览、压缩标注、全书分块字体和逐页子集。[安装步骤](../apps/dataset-viewer/scripts/viewer/prepare.ts) 将页码摘要注入 HTML 并写出分桶。浏览器无需先下载整本 `manifest.json`。0.1.2 使用数据提交 `cda87d18a3ae`，有 6,824 个可访问页和 76 个桶。首末可访问页为 8 和 7731，默认打开 312。
 
 ```mermaid
 sequenceDiagram
     participant B as 浏览器
-    participant N as weimo.ink Nginx
-    participant L as 当前版本目录
-
-    B->>N: GET /kxzd-dataset/
-    N->>L: 读取 index.html
-    L-->>B: HTML、页码摘要和应用资源引用
-    B->>N: 请求 JS/CSS 资源
-    B->>N: 请求 catalog 分桶
-    N->>L: 读取当前页资源路径
-    B->>N: 并行取预览、标注和逐页字体
-    B->>N: 低优先级取高清 JPEG
-    B->>N: 低优先级预热下一页资源
+    participant N as weimo.ink
+    participant R as 当前发布目录
+    B->>N: GET /kxzd-dataset/?page=312
+    N->>R: 读取 index.html
+    N-->>B: 页目摘要与应用资源引用
+    B->>N: 获取带哈希的 JS 和 CSS
+    B->>N: GET catalog/3.json
+    N-->>B: 返回第 312 页资源地址
+    par 扫描
+        B->>N: images/003/kwyd-00312.webp
+    and 排版
+        B->>N: annotations/kwyd-00312.json.gz
+    and 字体
+        B->>N: page-fonts/003/kwyd-00312.css
+        B->>N: 按需取得同目录中的 WOFF2
+    end
+    Note over B,N: 按共用时序预热 313 页并加载当前页高清图
+    B->>N: images/original/003/kwyd-00312.jpg
 ```
 
-Nginx 配置位于 [`apps/dataset-viewer/deploy/kxzd.conf`](../apps/dataset-viewer/deploy/kxzd.conf)。部署根目录是 `/var/www/guji-ocr`，`/kxzd-dataset` 是指向某个版本目录的符号链接。HTML 使用 `no-cache`，带哈希的应用资源缓存一年，扫描原图和逐页字体缓存一天。
+[Nginx 配置](../apps/dataset-viewer/deploy/kxzd.conf) 下，HTML、目录桶和根样式表使用 `no-cache`，可缓存但需重新验证。带哈希的 `assets/` 缓存一年且标为 immutable。图片、标注、逐页字体及其 CSS、全书字体文件缓存一天。逐页 CSS 路径不随格式变化，升级时要让缓存中的旧 CSS 仍能解析其引用的 WOFF。全书正文检索索引首次打开搜索时才动态加载。
 
-线上发布顺序如下。
+### 发布与回滚
 
-1. 在移动工作卷上创建新的输出目录和临时目录。为发布选用新的查看器版本号，设置 `DATASET_DIR` 为锁定提交的干净 checkout。
-2. 运行 `make check-dataset`，再运行 `make release-web VIEWER_VERSION=<版本> OUT=<外置新目录>`。构建会生成站点、逐页 WOFF2、附件和 `SHA256SUMS`。
-3. 将 `site/` 内容和 `page-fonts/` 同步到远端新的暂存目录，核对清单版本、目录数量、字体数量和附件摘要。暂存目录通过检查后移动为正式版本目录。
-4. 在远端同一文件系统创建指向新版本的临时符号链接，再用原子改名替换 `/var/www/guji-ocr/kxzd-dataset`。保留旧版本目录和旧目标，便于回滚。
-5. 用 HTTPS 请求核对首页、当前页目录、预览、标注、字体 CSS、至少一个 WOFF2 和高清原图的状态码、MIME 类型与缓存头。浏览器中再核对首屏、顺序翻页、跳页、OCR 和字体显示。
-
-回滚时，把 `/kxzd-dataset` 原子切回发布前记录的符号链接目标。不要在完成线上核对前删除旧版本。
+1. 按 [Web 构建说明](../apps/dataset-viewer/README.md#完整站点构建)核对外置工作卷，设置外置临时目录、生成目录和 `FONT_PYTHON`。用锁定提交的干净数据工作副本运行 `make check-dataset` 和 `make release-web`，输出到新目录。
+2. 核对发布包 SHA-256、ZIP CRC、清单与各桶的页码和资源路径、每张逐页 CSS 与字体文件的引用关系。将 `site/` 的内容及同级 `page-fonts/` 放入服务器独立版本目录。使用 ZIP 时需同时提供 Web、标注、各卷预览和逐页字体包。
+3. 高清 JPEG 独立存放，须将发布根下的 `images/original` 指向与清单匹配的扫描目录。复用旧文件前核对摘要。保留缓存仍可能引用的旧资源，避免改写与旧版本共用的文件。
+4. 检查新目录可读、当前入口仍指向预期旧版。记录旧目标，同一文件系统内用临时符号链接原子替换 `/var/www/guji-ocr/kxzd-dataset`。用 HTTPS 和浏览器完成下文验收。若新版本存在访问或渲染故障，将入口原子切回记录的旧目标并复验，保留两版资源供排查。
 
 ## 桌面 App
 
-Tauri 启动后会开一个回环 HTTP 服务，窗口加载 `http://127.0.0.1:<端口>/`。首选端口为 39312，其次为 39313 和 39314，端口冲突时再由系统分配。查看器 JS 和 CSS 编译进 App，清单、标注、原图和字体从用户选定的数据集目录读取。
+[Tauri 启动逻辑](../apps/dataset-desktop/src/main.rs) 按启动参数、`KXZD_DATASET_DIR`、`settings.json` 依次选择数据路径。[回环服务](../apps/dataset-desktop/src/server.rs) 只绑定 127.0.0.1，优先使用 `KXZD_PORT`，再尝试 39312、39313、39314，最后申请系统分配端口。端口改变会影响按源隔离的阅读进度和设置。
 
 ```mermaid
 sequenceDiagram
-    participant W as Tauri WebView
-    participant S as 回环静态服务
-    participant D as 本地数据目录或内置示例
-
+    participant W as WebView
+    participant S as App 回环服务
+    participant D as 本地数据或内置示例
     W->>S: GET /
-    S->>D: 判断上次选择的数据目录是否可用
-    alt 已组装站点，根目录含 manifest.json 和 catalog/
-        S->>D: 读取 manifest.json 并注入页码摘要
-        W->>S: 请求当前 catalog 分桶
-    else 数据仓库源目录
-        W->>S: 请求 data/catalog.json
-        W->>S: 并行请求分集 manifest 和 coverage
-    else 没有可用数据目录
-        S->>D: 读取内置第 312、313 页示例
-        S-->>W: 注入示例页码摘要和示例提示
+    S->>D: 检查当前目录
+    alt 组装站点，有 manifest.json 和 catalog/
+        S->>D: 从清单生成页目摘要
+        S-->>W: 内嵌 HTML 加摘要
+        W->>S: 请求对应 catalog 分桶
+    else 分集源目录
+        S-->>W: 内嵌 HTML，无摘要
+        W->>S: GET data/catalog.json
+        W->>S: 并行读取各集 manifest.json 与 labels/coverage.json
+        W->>W: 按页码排序，在内存中按桶查询
+    else 无可用目录
+        S-->>W: 内置两页示例摘要、提示和下载界面
+        W->>S: GET catalog/3.json
     end
-    W->>S: 并行请求当前页预览、标注和字体
-    S->>D: 从本地文件或 App 内嵌示例读取
-    W->>S: 低优先级读取高清原图并预热下一页
+    W->>S: 按所得目录项请求资源
+    S->>D: 读取数据文件或示例
+    S-->>W: 同源响应，执行共用渲染流程
 ```
 
-加载用户数据后，查看器调用与 Web 相同的目录、标注、字体和渐进扫描流程。回环服务的文件响应使用 `no-store`，避免切换数据目录后读到旧目录同路径文件的缓存。完整站点可使用其 `catalog/`、预览和逐页 WOFF2。源数据目录从 `data/catalog.json` 组成目录，并从数据目录读取原图、标注和 `fonts.css`。没有可用目录时使用内嵌两页样例。下载中的目录在完整校验完成后才切换到窗口中。
+- HTML 和 `assets/` 来自 App 内嵌查看器。读取外部站点时也使用内嵌代码。线上部署不会升级已安装 App 的 JS 和 CSS。
+- 用户目录缺失或不可用时回退到第 312、313 页示例。交互选择无效目录时保持原目录并说明原因。当前目录可用时，单个资源缺失返回 404，不混入示例的同名文件。
+- 源目录模式直接读取数据目录的 `fonts.css`，不经过 Vite 的内置样式表回退。若仅有 TTF，不能假设大字字体已注册。内置示例是否有逐页字体由打包时的样式表与字体文件决定。
+- [下载器](../apps/dataset-desktop/src/download.rs) 根据已落盘的高清图补写分桶中的 `original`。下载完成且窗口仍使用示例时自动选用下载目录。已有可用数据集时保留当前选择。
+- 回环服务对查看器和数据文件使用 `no-store`，切换目录后不复用上一目录的 HTTP 缓存。分桶 Promise 和高清队列仍在当前页面内复用。普通预热可能重复读盘。打开本地数据无须依赖线上站点。
 
-App 的应用构建资源和数据资源分开更新。更新 Web 查看器源码需要重新构建 App，才能把新版 JS/CSS 嵌入桌面程序。App 打开用户现有数据目录时不会联网更新字体或扫描图。
+## 计时与验收
+
+把首次访问、已预热的顺序翻页和未预热的跳页分开统计。固定页码、浏览器、缓存状态、网络条件和排版模式。首屏从导航开始计时，翻页从翻页事件计时。使用浏览器 Network、Performance 和 Resource Timing 区分排队、等待首字节、传输、解压、布局与重绘。App 可用 `RUST_LOG=kxzd_dataset_desktop=debug` 记录回环请求路径及状态，字体呈现仍需在 WebView 内观察。
+
+| 观测点 | 判断依据 |
+| --- | --- |
+| 目录可用 | 当前页 lookup 完成。缓存命中时可能没有新的目录网络请求 |
+| 首图可用 | 当前 `.scan-image` 加载完成且自然尺寸符合预期 |
+| 排版可用 | 当前页标注解析成功，出现对应的 `.ocr-sheet` 和字格 |
+| 字体就绪 | 确认当前页样式表与正文已生效，等待对应 Guji 字体加载成功及下一帧，抽查实际渲染字体。样式表返回、上一页的 `document.fonts.ready` 或系统字体显示均不能单独作为依据 |
+| 高清就绪 | `.scan-original[data-ready="true"]` 出现且自然尺寸与原图一致。淡入结束另计 |
+
+- **本地**　分别在有、无发布目录时打开第 312 页。确认原始标注路径、根样式表回退、TTF 和逐页字体的 MIME 类型，核对大字与武英殿小字。
+- **线上**　检查首页和资源响应状态、类型与缓存头。抽查 8、312、7731 页。顺翻 1803 → 1804，跨集 776 → 792，跳页后快速回翻。确认预热未污染本页样式，旧请求不覆盖新页，标注与高清图对齐。
+- **App**　分别使用分集目录、组装站点和内置示例。切换目录后核对同页不同资源是否更新，断开外置盘后重开首页检查示例回退。
+- **故障演练**　在隔离测试环境模拟逐页 CSS 404、缺少单个字体、预览失败、JPEG 摘要不匹配和缺少标注，核对各自的回退及重试行为。测试缓存复用时保持浏览器缓存开启。

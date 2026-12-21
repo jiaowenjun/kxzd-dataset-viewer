@@ -46,6 +46,7 @@ mkdir -p "$KXZD_WORK/var/generated" "$KXZD_WORK/tmp/viewer-build" "$KXZD_WORK/va
 export TMPDIR="$KXZD_WORK/tmp/viewer-build"
 export TMP="$TMPDIR" TEMP="$TMPDIR"
 export DATASET_GENERATED_DIR="$KXZD_WORK/var/generated"
+export FONT_PYTHON="$KXZD_WORK/var/venvs/dataset-web/bin/python"
 export VIEWER_VERSION=0.1.2
 make check-dataset
 make release-web OUT="$KXZD_WORK/var/releases/$VIEWER_VERSION"
@@ -67,11 +68,11 @@ make release-web OUT="$KXZD_WORK/var/releases/$VIEWER_VERSION"
 
 #### txy 发布与回滚
 
-部署配置在 [deploy/kxzd.conf](deploy/kxzd.conf)。将 Web ZIP 和逐页字体 ZIP 解压到同一个版本化发布根目录，再核对文件摘要和首页、末页、跨册跳转、原图、OCR、字体后，原子切换入口。保留上一版供回滚。GitHub Releases 和未来 Gitee Releases 应从同一套已核验产物上传。
+部署配置在 [deploy/kxzd.conf](deploy/kxzd.conf)。在独立版本目录组装 Web、预览、标注和逐页字体，接上与清单一致的高清原图目录，核对摘要后原子切换入口。上线后检查首页、末页、跨册跳转、原图、OCR 和字体。保留上一版供回滚。GitHub Releases 和未来 Gitee Releases 应从同一套已核验产物上传。
 
 ## 排版数据
 
-- [页面解析器](src/page-document.ts) 按页码、视图和文档版本读取 1.0 和 2.0 标注，拒绝未知版本。网页将 JSON 中的图像尺寸和 SHA-256 与本地清单核对，并检查已加载图片的实际尺寸。
+- [页面解析器](src/page-document.ts) 读取 `kangxi-page-annotation/2.0` 标注，校验页码和视图，拒绝其他版本。网页将 JSON 中的图像尺寸和 SHA-256 与本地清单核对，并检查已加载图片的实际尺寸。
 - [排版逻辑](src/renderer/page-layout.ts) 使用 `kangxi-wuyingdian-v1` 的 16 × 24 小格网格。大列、字格和书名框按 `grid_bbox` 排放。按字格引用放入字形，保留空位、半格居中、圈注、合字与书名框开口。鱼尾栏文字读取 `layout_detection.fish_tail_column.source_register`。缺少必要的逻辑坐标时，排版提示不可用，独立有效的文字和标注仍可查看。
 - [纸张尺寸、版框尺寸和上沿位置](src/ocr-paper.ts) 固定采用第 312 页的测量值。鱼尾栏在奇数页靠右、偶数页靠左。扫描图上的像素几何只用于原图标注和 OCR 选区高亮。
 
