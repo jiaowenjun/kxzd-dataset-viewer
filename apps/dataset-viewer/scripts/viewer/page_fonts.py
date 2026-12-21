@@ -44,10 +44,10 @@ def process(entry):
         raw = hb.subset(face, request).blob.data
         font = TTFont(BytesIO(raw), recalcTimestamp=False)
         found.update(font.getBestCmap())
-        dest = path / f"{doc['page_id']}-{family}.woff"
-        font.flavor = 'woff'
+        dest = path / f"{doc['page_id']}-{family}.woff2"
+        font.flavor = 'woff2'
         font.save(dest)
-        rules.append(f'@font-face{{font-family:{family};src:url("{dest.name}") format("woff");font-display:swap}}')
+        rules.append(f'@font-face{{font-family:{family};src:url("{dest.name}") format("woff2");font-display:swap}}')
     if chars - found:
         raise ValueError(f"{doc['page_id']}: missing {chars-found}")
     (path / (doc['page_id'] + '.css')).write_text('\n'.join(rules) + '\n')

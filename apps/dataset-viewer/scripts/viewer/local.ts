@@ -29,7 +29,8 @@ export function localResources(index: DatasetIndex, mode: string) {
       if (!fontNames.has(dir)) fontNames.set(dir, readdirSync(join(base, dir)))
       for (const file of fontNames.get(dir)!) {
         if (file === css.slice(dir.length + 1) ||
-            (file.endsWith('.woff') && (dir + '/' + file).startsWith(css.slice(0, -4) + '-'))) {
+            ((file.endsWith('.woff') || file.endsWith('.woff2')) &&
+              (dir + '/' + file).startsWith(css.slice(0, -4) + '-'))) {
           files.set(dir + '/' + file, join(base, dir, file))
         }
       }

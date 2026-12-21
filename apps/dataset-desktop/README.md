@@ -63,7 +63,7 @@
 
 ## 构建与运行
 
-macOS 上需要 Rust 工具链、Xcode 命令行工具，以及查看器要求的 Node.js 24.2+ 和 pnpm。打包内置示例需要 Python 和 Pillow（默认使用查看器仓库 `var/venvs/dataset-web`，也可用 `FONT_PYTHON` 指定）。若数据快照提供完整字体，还需 fontTools 和 uharfbuzz 来裁剪字体；当前快照缺少字体时样例使用系统字体。示例使用第 312、313 页的标注和原图，构建脚本直接读取对应分集清单。样例原图在本机缺失时仍可从历史线上站点取，并按清单核对 SHA-256。先按仓库首页设置 `DATASET_DIR` 和指向移动工作卷的 `DATASET_GENERATED_DIR`，然后运行：
+macOS 上需要 Rust 工具链、Xcode 命令行工具，以及查看器要求的 Node.js 24.2+ 和 pnpm。打包内置示例需要 Python 和 Pillow（默认使用查看器仓库 `var/venvs/dataset-web`，也可用 `FONT_PYTHON` 指定）。若数据快照提供完整字体，还需 fontTools、uharfbuzz 和 brotli 来裁剪并压缩字体；当前快照缺少字体时样例使用系统字体。示例使用第 312、313 页的标注和原图，构建脚本直接读取对应分集清单。样例原图在本机缺失时仍可从历史线上站点取，并按清单核对 SHA-256。先按仓库首页设置 `DATASET_DIR` 和指向移动工作卷的 `DATASET_GENERATED_DIR`，然后运行：
 
 ```sh
 export DATASET_DIR=/path/to/kxzd-ocr-dataset

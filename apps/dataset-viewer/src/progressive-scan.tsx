@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react'
 import { scanPath, type PageEntry, type PageDirectory } from './catalog'
 import { checkedJpeg, originalQueue } from './originals'
 
-const originals = originalQueue(async (url, signal, speculative) => {
-  const response = await fetch(url, { signal, priority: speculative ? 'low' : 'auto' })
+const originals = originalQueue(async (url, signal) => {
+  const response = await fetch(url, { signal, priority: 'low' })
   if (!response.ok) throw new Error('高清原图读取失败')
   return response.blob()
 })
@@ -67,6 +67,18 @@ export function ProgressiveScan({ entry, directory, next, previewReady, previewF
     const warm = (path: string) => {
       void fetch(path, { signal, priority: 'low' }).then(r => r.arrayBuffer()).catch(() => {})
     }
+    const warmFonts = (path: string) => {
+      void fetch(path, { signal, priority: 'low' }).then(async response => {
+        if (!response.ok) return
+        const css = await response.text()
+        const base = new URL(path, document.baseURI)
+        const urls = [...css.matchAll(/url\((['"]?)(.*?)\1\)/g)].map(match => match[2])
+        await Promise.all(urls.map(url =>
+          fetch(new URL(url, base), { signal, priority: 'low' })
+            .then(font => font.ok ? font.arrayBuffer() : undefined)
+            .catch(() => undefined)))
+      }).catch(() => {})
+    }
     const timer = setTimeout(async () => {
       if (document.hidden) return
       const following = await directory.lookup(next).catch(() => null)
@@ -74,7 +86,7 @@ export function ProgressiveScan({ entry, directory, next, previewReady, previewF
       if (!following.preview) return
       preview.src = previewUrl(following)
       if (following.annotation) warm(import.meta.env.BASE_URL + following.annotation)
-      if (following.fontCss) warm(following.fontCss)
+      if (following.fontCss) warmFonts(following.fontCss)
     }, 100)
     return () => {
       clearTimeout(timer)

@@ -34,7 +34,7 @@ pnpm build:demo
 
 ## 完整站点构建
 
-发布版 Web 站点包含预览、压缩标注和可用的字体子集。完整重建还需要清单对应的全部原始扫描图，以及 Node.js、Python 3.13、uv 和 Pillow。若数据仓库提供完整字体文件，则额外需要 fonttools、uharfbuzz。开发机将依赖、预览和构建产物放在移动工作卷，见本仓库的[磁盘使用规范](../../docs/repository-boundary.md#磁盘和生成文件)。
+发布版 Web 站点包含预览、压缩标注和可用的字体子集。完整重建还需要清单对应的全部原始扫描图，以及 Node.js、Python 3.13、uv 和 Pillow。若数据仓库提供完整字体文件，则额外需要 fonttools、uharfbuzz 和 brotli，用于生成 WOFF2 字体。开发机将依赖、预览和构建产物放在移动工作卷，见本仓库的[磁盘使用规范](../../docs/repository-boundary.md#磁盘和生成文件)。
 
 ```sh
 export DATASET_DIR=/path/to/kxzd-ocr-dataset
@@ -51,7 +51,7 @@ make release-web OUT="$KXZD_WORK/var/releases/$VIEWER_VERSION"
 
 发布输出目录必须是新目录。构建过程先核对锁定提交和清单摘要，再执行数据检查、站点构建和附件打包。txy 部署与回滚说明见下文。
 
-完整 Web 发布默认生成逐页字体子集到输出目录的 `page-fonts/`，然后再生成页面目录，因此每个页面会引用自己的字体 CSS。打包时字体文件单独放入 `kxzd-<版本>-page-fonts.zip`，解压后与 Web 文件处于同一发布根目录。这样单页翻阅只需加载当前页所用的字体。若要生成不含逐页字体的实验构建，显式设置 `WITH_PAGE_FONTS=0`。
+完整 Web 发布默认将逐页字体子集以 WOFF2 写入输出目录的 `page-fonts/`，再生成页面目录，因此每个页面会引用自己的字体 CSS。当前页显示预览后，查看器会以低优先级预热下一页的预览、标注和字体资源，避免翻页时才开始取字体。高清原图请求也使用低优先级，让文本字体请求先完成。打包时字体文件单独放入 `kxzd-<版本>-page-fonts.zip`，解压后与 Web 文件处于同一发布根目录。若要生成不含逐页字体的实验构建，显式设置 `WITH_PAGE_FONTS=0`。
 
 ## 已发布数据快照
 
