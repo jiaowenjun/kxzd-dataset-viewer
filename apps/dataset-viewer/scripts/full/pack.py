@@ -22,6 +22,23 @@ if sorted(f for group in parts.values() for f in group) != files:
 size = sum((root / name).stat().st_size for name in files)
 if size >= 1_000_000_000:
     raise ValueError(f'Pages size limit exceeded: {size}')
+page_fonts = base / 'page-fonts'
+font_files = sorted(
+    p.relative_to(base).as_posix()
+    for p in page_fonts.rglob('*')
+    if p.is_file()
+) if page_fonts.exists() else []
+catalog_font_css = {
+    entry['fontCss'].removeprefix('./')
+    for catalog in (root / 'catalog').glob('*.json')
+    for entry in json.loads(catalog.read_text())
+    if entry.get('fontCss')
+}
+available_font_css = {name for name in font_files if name.endswith('.css')}
+if catalog_font_css != available_font_css:
+    raise ValueError('Catalog font CSS does not match page-fonts files')
+if font_files:
+    parts['page-fonts'] = font_files
 output.mkdir(exist_ok=False)
 lines = []
 for key, group in sorted(parts.items()):
@@ -29,7 +46,8 @@ for key, group in sorted(parts.items()):
     with ZipFile(dest, 'w') as archive:
         for name in sorted(group, key=Path):
             compress = name.endswith(('.js', '.css', '.json'))
-            archive.write(root / name, name, compress_type=ZIP_DEFLATED if compress else ZIP_STORED)
+            source = base / name if name.startswith('page-fonts/') else root / name
+            archive.write(source, name, compress_type=ZIP_DEFLATED if compress else ZIP_STORED)
     with ZipFile(dest) as archive:
         if archive.testzip() is not None:
             raise ValueError(f'Invalid ZIP: {dest}')

@@ -49,7 +49,7 @@ make release-web OUT="$KXZD_WORK/var/releases/$VIEWER_VERSION"
 
 发布输出目录必须是新目录。构建过程先核对锁定提交和清单摘要，再执行数据检查、站点构建和附件打包。txy 部署与回滚说明见下文。
 
-完整 Web 发布默认生成逐页字体子集到输出目录的 `page-fonts/`，然后再生成页面目录，因此每个页面会引用自己的字体 CSS。这样单页翻阅只需加载当前页所用的字体。若要生成不含逐页字体的实验构建，显式设置 `WITH_PAGE_FONTS=0`。
+完整 Web 发布默认生成逐页字体子集到输出目录的 `page-fonts/`，然后再生成页面目录，因此每个页面会引用自己的字体 CSS。打包时字体文件单独放入 `kxzd-<版本>-page-fonts.zip`，解压后与 Web 文件处于同一发布根目录。这样单页翻阅只需加载当前页所用的字体。若要生成不含逐页字体的实验构建，显式设置 `WITH_PAGE_FONTS=0`。
 
 ## 已发布数据快照
 
@@ -63,7 +63,7 @@ make release-web OUT="$KXZD_WORK/var/releases/$VIEWER_VERSION"
 
 #### txy 发布与回滚
 
-部署配置在 [deploy/kxzd.conf](deploy/kxzd.conf)。将版本化站点先传到新目录，核对文件摘要和首页、末页、跨册跳转、原图、OCR、字体后，再原子切换入口。保留上一版供回滚。GitHub Releases 和未来 Gitee Releases 应从同一套已核验产物上传。
+部署配置在 [deploy/kxzd.conf](deploy/kxzd.conf)。将 Web ZIP 和逐页字体 ZIP 解压到同一个版本化发布根目录，再核对文件摘要和首页、末页、跨册跳转、原图、OCR、字体后，原子切换入口。保留上一版供回滚。GitHub Releases 和未来 Gitee Releases 应从同一套已核验产物上传。
 
 ## 排版数据
 
