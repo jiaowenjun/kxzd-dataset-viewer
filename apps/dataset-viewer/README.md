@@ -12,7 +12,9 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-默认地址为 <http://127.0.0.1:5176>。数据仓库使用 `data/catalog.json` 登记分集，再由 `data/<集名>/manifest.json`、`images/`、`labels/coverage.json` 和 `labels/annotations/` 描述分集内容。查看器直接读取这些分集清单与资源路径。字体从数据仓库根目录的 `fonts/` 与 `fonts.css` 读取。
+默认地址为 <http://127.0.0.1:5176>。数据仓库使用 `data/catalog.json` 登记分集，再由 `data/<集名>/manifest.json`、`images/`、`labels/coverage.json` 和 `labels/annotations/` 描述分集内容。查看器直接读取这些分集清单与资源路径。
+
+开发和本地预览默认从数据仓库的 `fonts/` 读取 TTF。没有逐页字体时，查看器用[内置样式表](scripts/viewer/fonts.css)加载大字和宋体，武英殿小字按需加载。如果数据仓库根目录已有 `fonts.css`，则优先使用该文件。
 
 - `DATASET_FONT_DIR` 可覆盖字体目录。
 - `DATASET_RELEASE_DIR` 可指定已有站点数据，供本地预览和逐页字体复用。

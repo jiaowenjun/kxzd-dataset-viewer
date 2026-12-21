@@ -1,16 +1,31 @@
-import { deepEqual, equal } from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { deepEqual, equal, match } from 'node:assert/strict'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { datasetRoot } from '../scripts/paths.ts'
+import { createServer } from 'vite'
+import { appRoot, generatedDataDir } from '../scripts/paths.ts'
 import { fontFiles, traceFonts } from '../src/font-files.ts'
 
-test('a dataset stylesheet uses the same seven files as the local server and deployment', () => {
-  const stylesheet = join(datasetRoot, 'fonts.css')
-  if (!existsSync(stylesheet)) return
-  const css = readFileSync(stylesheet, 'utf8')
-  const faces = Array.from(css.matchAll(/url\("\.\/fonts\/([^"]+)"\)/g), match => match[1])
-  const requested = [...faces, ...traceFonts.map(([, file]) => file)]
+test('the dev server supplies large and Songti faces even without a dataset stylesheet', async t => {
+  const server = await createServer({
+    root: appRoot, configLoader: 'native', cacheDir: join(generatedDataDir(), '.vite-test'),
+    server: { watch: null, ws: false }, optimizeDeps: { noDiscovery: true },
+  })
+  t.after(() => server.close())
+  await server.listen(0)
+  const response = await fetch(new URL('fonts.css', server.resolvedUrls!.local[0]))
+  equal(response.status, 200)
+  match(response.headers.get('content-type') ?? '', /^text\/css/)
+  const css = await response.text()
+  const faces = Array.from(css.matchAll(/font-family:\s*"(\w+)"[^}]*?url\("\.\/fonts\/([^"]+)"\)/g),
+    ([, family, file]) => [family, file])
+  deepEqual(Object.fromEntries(faces), {
+    GujiLarge: 'guji-large.ttf', GujiPlane0: 'guji-plane0.ttf',
+    GujiPlane2: 'guji-plane2.ttf', GujiPlaneF: 'guji-planef.ttf',
+  })
+  const requested = [...faces.map(([, file]) => file), ...traceFonts.map(([, file]) => file)]
   equal(new Set(requested).size, 7)
   deepEqual(requested.sort(), [...fontFiles].sort())
+  const large = await fetch(new URL('./fonts/guji-large.ttf', response.url), { method: 'HEAD' })
+  equal(large.status, 200)
+  match(large.headers.get('content-type') ?? '', /^font\/ttf/)
 })

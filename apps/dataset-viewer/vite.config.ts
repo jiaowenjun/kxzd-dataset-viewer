@@ -18,7 +18,6 @@ function localAssets(mode: string): Plugin {
     const files = new Map<string, string>()
     for (const file of fontFiles) files.set('/fonts/' + file, path.resolve(fontDir, file))
     const dataset = readDataset(dataRoot)
-    files.set('/fonts.css', path.join(dataRoot, 'fonts.css'))
     const index: DatasetIndex = datasetIndex(dataset)
     resources = localResources(index, mode)
     for (const [name, path] of resources.files) files.set('/' + name, path)

@@ -1,9 +1,9 @@
-import { constants, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { constants, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { dirname, join, resolve, sep } from 'node:path'
 import { loadEnv } from 'vite'
 import type { DatasetIndex } from '../../src/catalog.ts'
 import { datasetIndex, readDataset } from '../dataset.ts'
-import { datasetRoot } from '../paths.ts'
+import { dataDir, datasetRoot } from '../paths.ts'
 import { installViewer, readIndex, viewerCatalog } from './prepare.ts'
 
 const root = resolve(import.meta.dirname, '../..')
@@ -16,6 +16,8 @@ export function localResources(index: DatasetIndex, mode: string) {
   const sources = { originals: './', fonts, previews }
   const catalog = viewerCatalog(index, sources)
   const files = new Map<string, string>()
+  const stylesheet = join(dataDir(mode), 'fonts.css')
+  files.set('fonts.css', existsSync(stylesheet) ? stylesheet : join(import.meta.dirname, 'fonts.css'))
   const fontNames = new Map<string, string[]>()
   for (const entries of catalog.buckets.values()) {
     for (const entry of entries) {
@@ -46,9 +48,6 @@ if (import.meta.main) {
     mode: constants.COPYFILE_FICLONE,
     filter: file => !file.split(sep).includes('images'),
   })
-  const fontCss = join(datasetRoot, 'fonts.css')
-  if (existsSync(fontCss)) copyFileSync(fontCss, join(site, 'fonts.css'))
-  else writeFileSync(join(site, 'fonts.css'), '')
   const siteIndex: DatasetIndex = {
     ...index,
     pages: index.pages.map(entry => {
