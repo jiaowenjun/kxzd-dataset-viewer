@@ -76,7 +76,7 @@
 
 新公开仓库 [`jiaowenjun/kxzd-dataset-viewer`](https://github.com/jiaowenjun/kxzd-dataset-viewer) 已建立。Web、桌面源码、Windows 工作流和应用构建脚本已从数据仓库导入。数据仓库已移除活跃应用源码和 Windows 构建工作流，保留数据校验、数据打包以及 v0.0.1 历史 Pages 部署文件。
 
-源码以一次基线导入复制，来源为数据仓库提交 `dedeb2e23aaff1f5c2a2cf45edbc8705f5c07dfc`。文件此前的逐次提交历史没有重写到新仓库。查看器仓库 README 和 `dataset.lock.json` 都记录了导入来源。
+源码以一次基线导入复制，来源为数据仓库提交 `dedeb2e23aaff1f5c2a2cf45edbc8705f5c07dfc`。文件此前的逐次提交历史没有重写到新仓库。README 记录源码导入点，`dataset.lock.json` 固定当前正式构建所用的数据提交。
 
 Web、桌面端和完整站点构建已通过 `DATASET_DIR` 使用独立数据 checkout。完整发布构建要求 checkout commit 和 `manifest.json` SHA-256 与 `dataset.lock.json` 一致。应用版本、数据版本分别记录。
 

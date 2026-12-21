@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "dataset": {
     "repository": "https://github.com/jiaowenjun/kxzd-dataset",
-    "sourceCommit": "dedeb2e23aaff1f5c2a2cf45edbc8705f5c07dfc",
+    "sourceCommit": "54a10f615c8d398fe885da0f878212bd803fa5c7",
     "releaseVersion": null,
     "annotationFormat": "kangxi-page-annotation/2.0",
     "manifestSha256": "8503a4cbe61b1e1ceb3cc135eeedc038c7e07d9f7cf14a64f400a2bec87aa3bb",
