@@ -1,0 +1,15 @@
+{
+  "name": "kxzd-dataset-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "tauri": "tauri",
+    "viewer": "pnpm -C ../dataset-viewer generate:data && pnpm -C ../dataset-viewer exec vite build --outDir ../dataset-desktop/dist-viewer --emptyOutDir",
+    "sample": "node scripts/pack-sample.ts",
+    "test": "pnpm viewer && cargo test"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.11.4"
+  }
+}

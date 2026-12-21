@@ -40,18 +40,20 @@
 
 ### 输入必须可追溯
 
-查看器正式构建记录以下字段。
+当前 `dataset.lock.json` 记录数据仓库地址、固定提交、标注格式、清单摘要、GitHub Release 地址和 Hugging Face revision。正式完整站点构建读取该提交的 checkout，并要求其中没有未提交或未跟踪文件。Windows 工作流也按锁定提交检出数据。
+
+锁文件的当前字段如下。
 
 | 字段 | 用途 |
 | --- | --- |
-| `datasetVersion` | `kxzd-dataset` 的不可变版本标签，例如 `v0.0.1` |
+| `sourceCommit` | 数据仓库中不可变的 Git 提交 |
+| `releaseVersion` | 对应的数据 Release 版本，尚未指定时为 `null` |
 | `annotationFormat` | 单页标注格式版本，用于判断解析兼容性 |
-| `huggingFaceRevision` | 高清数据集的不可变 commit SHA |
 | `manifestSha256` | 确认目录、页码和扫描图摘要来自预期清单 |
-| `releaseBase` | 可下载预览、标注、字体或分卷资源的固定发布地址 |
-| `assetChecksums` | 对构建使用的每个数据附件进行摘要校验 |
+| `published.release` | 数据仓库 GitHub Release 地址 |
+| `published.huggingFaceRevision` | Hugging Face 数据集不可变 commit SHA |
 
-锁文件应提交到查看器仓库。正式构建不得读取 `kxzd-dataset/main`、HF `main` 或 `latest` 等可变引用。开发者可以通过 `DATASET_DIR` 指向本地数据 checkout 做联调，但发布依照锁文件下载并校验数据。
+正式构建不得读取 `kxzd-dataset/main`、HF `main` 或 `latest` 等可变引用。当前完整站点构建从锁定 Git 提交读取清单、标注、原图和字体，并检查清单摘要。锁文件尚未逐个记录 GitHub Release 附件摘要，后续若改为直接读取发布附件，应先补上附件级 SHA-256 校验。开发者可以通过 `DATASET_DIR` 指向当前数据 checkout 做联调，但正式构建需提供锁定提交的干净 checkout。
 
 ### 兼容性规则
 
@@ -63,38 +65,22 @@
 
 ### 测试数据和生成内容
 
-- 查看器单元测试使用 `fixtures/` 中的极小合成数据，覆盖清单、标注、缺失资源、异常路径和格式兼容。
+- 当前 Web 单元测试读取 `DATASET_DIR` 中的全量标注、清单和字体，因此本地执行需要完整的数据仓库 checkout。轻量合成 fixture 尚未迁移。不要把正式数据复制进查看器仓库来填补这一依赖。
+- Windows 构建工作流以 sparse checkout 取得锁定版本中的清单、标注和字体。完整源数据检查仍在数据仓库进行。
 - 需要视觉验收时只放经许可、可再分发的样例。未核实来源和许可的真实扫描图、字体不进入新仓库。
-- 当前 `kxzd-dataset/apps/dataset-viewer/src/search-data.ts` 和 `toc-data.ts` 等从全量标注生成的内容应改为构建产物。构建从锁定的数据包生成它们，放在 `var/` 或 `tmp/`，不把全书转写复制成另一份手工维护的源码。
-- PR CI 只跑合成数据上的类型检查、单元测试和桌面服务测试。需要完整数据的集成构建按需或在发布时运行。
+- 全书检索文本和目录从指定数据 checkout 生成到 `DATASET_GENERATED_DIR`，作为本机或 CI 的构建输入，不提交在应用源码中。
+- Windows 手动构建工作流运行查看器和桌面端测试，并构建安装包。独立 PR CI 尚未配置。未来如增加轻量 PR CI，应先将全量数据测试分层，再使用合成 fixture 运行快速用例。
 - `apps/dataset-desktop/src/downloads.json` 这类下载清单由查看器发布流程生成并提交或附在发布包中，同时记录来源 URL、长度和 SHA-256。
 
-## 迁移方案
+## 迁移记录
 
-### 阶段一，建立新仓库
+新公开仓库 [`jiaowenjun/kxzd-dataset-viewer`](https://github.com/jiaowenjun/kxzd-dataset-viewer) 已建立。Web、桌面源码、Windows 工作流和应用构建脚本已从数据仓库导入。数据仓库已移除活跃应用源码和 Windows 构建工作流，保留数据校验、数据打包以及 v0.0.1 历史 Pages 部署文件。
 
-已创建公开仓库 [`jiaowenjun/kxzd-dataset-viewer`](https://github.com/jiaowenjun/kxzd-dataset-viewer)，并提交本说明作为迁移边界。当前应用代码仍在 `kxzd-dataset/apps/`，该目录在迁移完成前仍是唯一开发来源。
+源码以一次基线导入复制，来源为数据仓库提交 `dedeb2e23aaff1f5c2a2cf45edbc8705f5c07dfc`。文件此前的逐次提交历史没有重写到新仓库。查看器仓库 README 和 `dataset.lock.json` 都记录了导入来源。
 
-### 阶段二，抽取应用源码
+Web、桌面端和完整站点构建已通过 `DATASET_DIR` 使用独立数据 checkout。完整发布构建要求 checkout commit 和 `manifest.json` SHA-256 与 `dataset.lock.json` 一致。应用版本、数据版本分别记录。
 
-从数据仓库迁入 Web 和桌面源码、应用所需工作流、部署配置、开发脚本和必要的历史。只导入与应用有关的历史，不导入 `images/`、正式 `labels/`、数据字体、研究附件和数据构建缓存。若保留应用目录历史的成本过高，可用一次基线导入并记录来源提交。
-
-抽取时一并处理当前硬编码的仓库根路径。查看器开发默认使用合成 fixture。全量构建通过 `DATASET_DIR` 或锁文件取得数据。移除应用测试对数据仓库根目录和 `tools/test_pack_release.py` 的隐式访问。
-
-### 阶段三，拆分构建与发布
-
-- 将当前 `.github/workflows/app-windows.yml` 移到查看器仓库，补充 macOS 和 Web 构建。
-- 将 `apps/dataset-viewer/scripts/full/` 的应用构建职责迁到查看器仓库。`kxzd-dataset/tools/pack_release.py` 继续只负责数据检查和数据包。
-- 查看器仓库负责 Web 站点包、桌面安装包、SHA256SUMS 和应用发布说明。
-- 数据仓库未来的数据 release 不再生成新的查看器站点包。v0.0.1 的既有附件和网页作为历史发布保留，不重写或覆盖。
-- txy 按查看器版本写入新目录，核对摘要和首页、跨册、原图、标注与字体后再切换线上入口。保留上一个稳定版本以便回滚。
-- Gitee 支持上线后，从同一份查看器 release 复制附件和校验文件，不针对平台重新构建。
-
-### 阶段四，清理数据仓库
-
-源码迁入且新仓库构建通过后，从 `kxzd-dataset` 移除活跃的 Web/Tauri 源码、桌面工作流、查看器依赖和查看器日常命令。保留数据校验和数据发布命令。更新数据仓库首页和文档导航，指向新查看器仓库及独立发布页。
-
-旧 GitHub Pages v0.0.1 是否继续作为固定历史入口，应在迁移时验证 GitHub Pages 设置和现有站点。不要因删除旧源码文件而假定历史部署仍会自动保留。
+当前平台工作流包含 Windows 桌面构建。Web GitHub Release、macOS 自动构建、txy 自动部署和 Gitee 镜像还未配置。它们应从查看器仓库生成的同一份核验产物发布。v0.0.1 Pages 保持作为历史入口，清理数据仓库源码后仍应确认其部署状态。
 
 ## 版本和发布规范
 
@@ -127,11 +113,10 @@ PR 应聚焦一个仓库职责。跨仓库变更在两边互相链接 PR，并�
 
 ### 持续集成
 
-- PR 运行查看器类型检查、Web 单元测试、合成数据构建、桌面 Rust 测试及锁文件格式校验。
-- 普通 PR 不下载全量扫描和全部标注。完整数据集集成构建以手动触发或正式 release tag 为入口。
-- tag 发布前校验锁定附件的 SHA-256、Web 构建、桌面构建和平台启动检查。
-- Release 生成后检查每个附件的摘要，记录源 commit 和对应数据集版本。
-- 部署凭据只给发布任务使用，PR 构建不接触服务器凭据。
+- 当前只配置手动触发的 Windows 桌面构建工作流，独立 PR CI、Web Release、macOS 自动构建和部署工作流尚未配置。
+- 后续 PR CI 应运行查看器类型检查、合成数据单元测试、桌面 Rust 测试及锁文件格式校验。普通 PR 不下载全量扫描和全部标注。
+- 完整数据集集成构建以手动触发或正式 release tag 为入口。tag 发布前校验锁定数据、Web 构建、桌面构建和平台启动检查。
+- Release 生成后检查每个附件的摘要，记录应用源 commit 和对应数据集版本。部署凭据只给发布任务使用，PR 构建不接触服务器凭据。
 
 ### 磁盘和生成文件
 

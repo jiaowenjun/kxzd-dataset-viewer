@@ -1,0 +1,48 @@
+import { datasetRoot, labelsDir } from '../paths.ts'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
+import { gzipSync } from 'node:zlib'
+import { pageId, type DatasetIndex } from '../../src/catalog.ts'
+import { parseAnnotations } from '../../src/page-document.ts'
+import { matchesScan } from '../../src/scan-annotations.ts'
+
+const out = resolve(process.argv[2])
+const { pages }: DatasetIndex = JSON.parse(readFileSync(join(datasetRoot, 'manifest.json'), 'utf8'))
+const { blank, pending, covers }: Record<string, number[]> =
+  JSON.parse(readFileSync(join(datasetRoot, 'labels/coverage.json'), 'utf8'))
+const skip = new Set([...blank, ...pending])
+const stats = { start: pages[0].page, end: pages.at(-1)!.page, pages: [] as number[], blank, pending,
+  covers, glyphs: 0, cells: 0, missingFrame: [] as number[], missingLayout: [] as number[],
+  missingOCR: [] as number[], missingGeometry: [] as number[] }
+const large = new Set<string>([' '])
+const small = new Set<string>('康熙字典 　')
+const dest = join(out, 'site/annotations')
+const lock = JSON.parse(readFileSync(new URL('../../../../dataset.lock.json', import.meta.url), 'utf8'))
+const version = lock.dataset.releaseVersion ?? lock.dataset.sourceCommit.slice(0, 12)
+mkdirSync(dest, { recursive: true })
+for (const entry of pages) {
+  const page = entry.page
+  if (skip.has(page)) continue
+  const name = pageId(page) + '.json'
+  const bytes = readFileSync(join(labelsDir, name))
+  const doc = JSON.parse(bytes.toString())
+  const data = parseAnnotations(doc, page)
+  if (!entry.image || !matchesScan(data, entry) || doc.image.path !== entry.image
+    || !/^[0-9a-f]{64}$/.test(doc.provenance.source_text_sha256))
+    throw new Error('标注与原图或转写不一致 ' + page)
+  if (!data.layout) stats.missingLayout.push(page)
+  if (!data.ocr) stats.missingOCR.push(page)
+  if (!data.shapes.frame.length) stats.missingFrame.push(page)
+  if (!data.shapes.smallGlyph.length && !data.shapes.largeGlyph.length) stats.missingGeometry.push(page)
+  stats.pages.push(page)
+  stats.glyphs += doc.glyphs.length
+  stats.cells += doc.cells.length
+  for (const ch of doc.transcription.replace(/\s/gu, '') + Object.values(data.layout?.register ?? {}).join('')) small.add(ch)
+  for (const g of doc.glyphs) if (g.size_class === 'large') for (const ch of g.text) large.add(ch)
+  writeFileSync(join(dest, name + '.gz'), gzipSync(bytes, { level: 7 }))
+}
+writeFileSync(join(out, 'audit.json'), JSON.stringify({ ...stats, datasetVersion: version }))
+for (const [name, chars] of Object.entries({large, small}))
+  writeFileSync(join(out, name + '.txt'), [...chars].join(''))
+console.log({ ...stats, pages: stats.pages.length, blank: stats.blank.length, covers: stats.covers.length,
+  large: large.size, small: small.size })

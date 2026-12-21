@@ -1,0 +1,85 @@
+import { deepEqual, equal, rejects, throws } from 'node:assert/strict'
+import { test } from 'node:test'
+import { pageDirectory, scanPath, type PageEntry } from '../src/catalog.ts'
+import { originalQueue, checkedJpeg } from '../src/originals.ts'
+import { viewerCatalog } from '../scripts/viewer/prepare.ts'
+
+const scan = { page: 312, width: 1891, height: 3284, sha256: 'abc', image: '01.子集/01_0006_L.jpg' }
+const preview = { ...scan, image: 'images/003/kwyd-00312.webp',
+  annotation: 'annotations/kwyd-00312.json.gz', preview: { width: 830, height: 1441, sha256: 'xyz' } }
+
+test('local, offline and hosted viewers use the same catalog and preserve local annotations', () => {
+  const sources = { originals: './', fonts: './', previews: { pages: [preview] } }
+  const local = viewerCatalog({ pages: [scan] }, sources).buckets.get(3)![0]
+  equal(local.image, preview.image)
+  equal(local.original, './images/original/003/kwyd-00312.jpg')
+  equal(local.fontCss, './page-fonts/003/kwyd-00312.css')
+  equal(local.annotation, undefined)
+  const url = 'https://example.org/kxzd-dataset/'
+  const hosted = viewerCatalog({ pages: [preview], version: '0.0.1', blank: [329] }, { originals: url, fonts: url })
+  equal(hosted.buckets.get(3)![0].original, url + 'images/original/003/kwyd-00312.jpg')
+  equal(hosted.buckets.get(3)![0].annotation, preview.annotation)
+  const html = hosted.inject('<head></head>')
+  deepEqual(JSON.parse(html.split('>')[2].split('<')[0]), { version: '0.0.1', pages: [312], blank: [329] })
+  deepEqual(viewerCatalog({ pages: [preview] }, {}).buckets.get(3), [preview])
+  const different = { ...scan, sha256: 'other' }
+  deepEqual(viewerCatalog({ pages: [different] }, sources).buckets.get(3), [different])
+  throws(() => viewerCatalog({ pages: [{ ...preview, image: 'images/../wrong.webp' }] }, {}))
+})
+
+test('2.0 images use the same root-relative path with or without an independent preview', () => {
+  const image = 'images/01.子集/01_0006_L.jpg'
+  const original = { ...scan, image }
+  equal(scanPath(original), image)
+  equal(scanPath(scan), 'images/original/003/kwyd-00312.jpg')
+  const local = viewerCatalog({ pages: [original] }, { originals: './', previews: { pages: [preview] } })
+  const page = local.buckets.get(3)![0]
+  equal(scanPath(page), preview.image)
+  equal(page.original, './' + image)
+  const demo = viewerCatalog({ pages: [original] }, { previews: { pages: [preview] } })
+  equal(demo.buckets.get(3)![0].original, './' + image)
+  const base = 'https://example.org/subpath/'
+  const site = { pages: [{ ...preview, original: image }] }
+  equal(viewerCatalog(site, { originals: base }).buckets.get(3)![0].original, base + image)
+  equal(site.pages[0].original, image)
+  equal(viewerCatalog(site, {}).buckets.get(3)![0].original, './' + image)
+  throws(() => viewerCatalog({ pages: [{ ...preview, original: '../scan.jpg' }] }, { originals: base }))
+})
+
+test('catalog requests are deduplicated by hundred and a failed request can be retried', async () => {
+  const calls: number[] = []
+  const dir = pageDirectory({ pages: [312, 313, 400] }, async bucket => {
+    calls.push(bucket)
+    if (calls.length === 1) throw Error('offline')
+    return [scan, { ...scan, page: 313 }, { ...scan, page: 400 }] satisfies PageEntry[]
+  })
+  await rejects(dir.lookup(312), /offline/)
+  const result = await Promise.all([dir.lookup(312), dir.lookup(313), dir.lookup(400)])
+  deepEqual(result.map(p => p.page), dir.pages)
+  deepEqual(calls, [3, 3, 4])
+})
+
+test('one speculative transfer is reused when turning and cancelled when skipping', async () => {
+  const calls: [string, AbortSignal, boolean][] = []
+  const queue = originalQueue(async (url, signal, speculative) => {
+    calls.push([url, signal, speculative])
+    if (url === 'bad') throw Error('no image')
+    return new Blob([url])
+  })
+  const pending = queue.get('313', true)
+  equal(queue.get('313'), pending)
+  equal(calls.length, 1)
+  equal(calls[0][2], true)
+  queue.retain('318')
+  equal(calls[0][1].aborted, true)
+  await rejects(queue.get('bad'))
+  await rejects(queue.get('bad'))
+  equal(calls.length, 3)
+  equal(await (await queue.get('318')).text(), '318')
+})
+
+test('an invalid JPEG digest never replaces the valid preview', async () => {
+  const blob = new Blob(['abc'])
+  equal(await checkedJpeg(blob, 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'), blob)
+  await rejects(checkedJpeg(blob, 'invalid'), /摘要不符/)
+})

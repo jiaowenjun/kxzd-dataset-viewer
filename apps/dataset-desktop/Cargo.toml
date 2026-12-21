@@ -1,0 +1,38 @@
+[package]
+name = "kxzd-dataset-desktop"
+version = "0.1.0"
+edition = "2021"
+description = "康熙字典 OCR 数据集离线查看器（Tauri 壳 + 内嵌回环静态服务）"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+anyhow = "1"
+axum = "0.8"
+fs4 = "1"
+mime_guess = "2"
+# 不用 reqwest 默认的 rustls：它要编 aws-lc 的 C 代码，本机交叉检查 Windows 分支时没有那套编译器。
+# native-tls 在 Windows 上走 SChannel、macOS 上走系统框架；system-proxy 让系统里设的代理照常生效。
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "http2", "system-proxy"] }
+rust-embed = { version = "8", features = ["debug-embed"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt", "sync", "time"] }
+tokio-util = { version = "0.7", features = ["io"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+# 只开 deflate：高清包里的明文 JSON 用 deflate，其余条目都是存储式。zip 不替 flate2 选解压后端
+# （macOS 上是别的依赖碰巧选上了，Windows 上没有），这里定成纯 Rust 的 miniz_oxide，依赖树里已经有。
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt"] }
+tower = { version = "0.5", features = ["util"] }

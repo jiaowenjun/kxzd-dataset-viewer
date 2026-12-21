@@ -1,0 +1,319 @@
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
+import { ChevronDown, Frame } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { ButtonGroup, ButtonGroupSeparator } from '@/components/ui/button-group'
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { pageId, readAnnotation, scanMatchesSize, type PageDirectory, type PageEntry } from './catalog'
+import { ProgressiveScan, previewUrl } from './progressive-scan'
+import { parseAnnotations } from './page-document'
+import { MatrixPage } from './renderer/MatrixPage'
+import { cellAt, cellRange, projectSelection, type OcrRange } from './ocr-selection'
+import { LayoutSelection, PlainText } from './ocr-selection-views'
+import { bookTitlePath, matchesScan, type Polygon, type ScanAnnotations } from './scan-annotations'
+import { findText } from './search'
+import { useScanView, type useScanZoom } from './use-scan-view'
+import { type OutlineLayer, type OutlineVisibility } from './use-outline-layers'
+import { useToolbarMenu } from './use-toolbar-menu'
+
+const labels: Record<OutlineLayer, string> = {
+  frame: '内框线', body: '大字行', small: '小字行',
+  largeGlyph: '大字', circledGlyph: '带圈大字', smallGlyph: '小字', bookTitle: '书名',
+}
+// 工具栏用一个「线框」分裂按钮收拢「版框 / 字格 / 行内格式」三组：左段只管线框的显隐，箭头展开的菜单按组陈列勾选
+// （显示线框时画哪几层），组名一行是整组勾选，下面缩进的是该组的分项勾选；绘制顺序另见 drawOrder。
+const groups: { key: string; name: string; layers: OutlineLayer[] }[] = [
+  { key: 'frame', name: '版框', layers: ['frame', 'body', 'small'] },
+  { key: 'glyph', name: '字格', layers: ['largeGlyph', 'smallGlyph'] },
+  { key: 'inline', name: '行内格式', layers: ['bookTitle', 'circledGlyph'] },
+]
+const layers = groups.flatMap(group => group.layers)
+const drawOrder: OutlineLayer[] = ['smallGlyph', 'body', 'small', 'largeGlyph', 'circledGlyph', 'bookTitle', 'frame']
+
+type ImageSize = { width: number; height: number; original?: boolean }
+type Result = { page: number; data: ScanAnnotations | null; status: string }
+
+export function useScanAnnotations(entry?: PageEntry) {
+  const [result, setResult] = useState<Result>()
+  const [image, onImage] = useState<ImageSize | null>()
+  // WebKit 可能在普通 effect 前就返回图片缓存或 404，换页时先清掉上一张的状态。
+  useLayoutEffect(() => { onImage(undefined) }, [entry])
+  useEffect(() => {
+    setResult(undefined)
+    if (!entry?.image) return
+    const controller = new AbortController()
+    const { signal } = controller
+    const finish = (status: string, data: ScanAnnotations | null = null) => {
+      if (!signal.aborted) setResult({ page: entry.page, status, data })
+    }
+    const load = async () => {
+      try {
+        const path = entry.annotation ?? `annotations/${pageId(entry.page)}.json`
+        const response = await fetch(import.meta.env.BASE_URL + path, { signal })
+        if (response.status === 404 || response.headers.get('content-type')?.includes('text/html'))
+          return finish('此页暂无标注')
+        if (!response.ok) return finish('标注读取失败')
+        const data = parseAnnotations(await readAnnotation(response, path), entry.page)
+        if (!matchesScan(data, entry)) return finish('标注与原图不符')
+        if (!data.ocr && !layers.some(key => data.shapes[key].length)) return finish('此页暂无标注')
+        finish('', data)
+      } catch {
+        finish('标注读取失败')
+      }
+    }
+    void load()
+    return () => controller.abort()
+  }, [entry])
+
+  const current = entry && result?.page === entry.page ? result : undefined
+  const mismatch = image && (!entry || !scanMatchesSize(image.original ? { ...entry, preview: undefined } : entry, image))
+  const status = mismatch ? '标注与原图不符'
+    : !entry?.image ? '暂无原图' : current?.status ?? '正在载入标注…'
+  const loading = !!entry?.image && !current && !mismatch
+  // 外置卷暂不可用时，已通过清单校验的正文和排版仍能浏览。
+  return { data: status ? null : current?.data, status, loading, image, onImage }
+}
+
+type LayerProps = { annotations: ReturnType<typeof useScanAnnotations>; visible: OutlineVisibility }
+
+// 分裂按钮（shadcn 的 ButtonGroup + DropdownMenu）：左段执行主要操作，右段箭头展开菜单，中间一条竖线分隔。
+// 两段都是纯图标：左段的名称 label 只给读屏（aria-label）和箭头段的提示，不在按钮上显示。
+export function SplitButton({ label, icon, pressed, disabled, menuDisabled, title, onToggle, open, onOpenChange, children }: {
+  label: string
+  icon: ReactNode
+  pressed: boolean
+  disabled?: boolean
+  menuDisabled?: boolean
+  title: string
+  onToggle: () => void
+  // 开合归 dataset-app.tsx 的 openMenu：五个菜单互斥，开一个时其余的关掉。
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  children: ReactNode
+}) {
+  // 箭头段没有可用菜单时禁用，提示直接说明原因（与左段一致）。
+  const menuLabel = menuDisabled ? title : `${label}选项`
+  const menu = useToolbarMenu(open, onOpenChange)
+  return (
+    <ButtonGroup className="layer-split">
+      <Button variant="ghost" size="icon-sm" type="button" aria-pressed={pressed} aria-label={label} disabled={disabled}
+        title={title} onClick={onToggle}>
+        {icon}
+      </Button>
+      <ButtonGroupSeparator />
+      <DropdownMenu open={menu.open} onOpenChange={menu.onOpenChange}>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon-sm" type="button" aria-label={menuLabel} title={menuLabel} disabled={menuDisabled}>
+            <ChevronDown className="size-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        {/* 菜单贴箭头左缘向下展开；窄窗口里自动避让，与视口边缘保持 12px（同窄屏的 --bar-inset）。 */}
+        <DropdownMenuContent key={menu.key} className="toolbar-menu" align="start" sideOffset={12} collisionPadding={12}
+          onCloseAutoFocus={menu.onCloseAutoFocus}>
+          {children}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </ButtonGroup>
+  )
+}
+
+// 「线框」分裂按钮，放在标注栏里（dataset-app.tsx 的 TopBar）与「文本」并排：左段只管线框的显隐，箭头展开的菜单按组陈列勾选。
+export function OutlineControls({ annotations, enabled, onChange, shown, onToggle, onPreview, open, onMenuOpenChange }: {
+  annotations: ReturnType<typeof useScanAnnotations>
+  // 勾选是配置（显示线框时画哪几层），显隐归「线框」按钮：菜单只改勾选，按钮只改显隐，互不牵动。
+  enabled: OutlineVisibility
+  onChange: (value: OutlineVisibility) => void
+  shown: boolean
+  onToggle: () => void
+  // 悬停预览：报来正悬停的那一行要画的层（分项一行是它自己，组名一行是整组），移开报 null。
+  onPreview: (layers: readonly OutlineLayer[] | null) => void
+  // 「线框」菜单的开合，原样转给 SplitButton。
+  open: boolean
+  onMenuOpenChange: (open: boolean) => void
+}) {
+  const { data, status, image } = annotations
+  const available = layers.filter(key => image && data?.shapes[key].length)
+  // 整组开关：on 为真时把这些层全部勾选，否则全部取消，其余层保持原状。
+  const setLayers = (keys: OutlineLayer[], on: boolean) => {
+    const next = { ...enabled }
+    for (const key of keys) next[key] = on
+    onChange(next)
+  }
+  // 「线框」只管显隐：点亮即显示勾选的线框，再点全部隐藏，勾选原样保留。
+  return (
+    <SplitButton label="线框" icon={<Frame />} pressed={shown} disabled={!available.length} menuDisabled={!available.length}
+      title={available.length ? (shown ? '隐藏全部线框' : '显示勾选的线框') : status || '暂无线框标注'}
+      onToggle={onToggle}
+      open={open}
+      // 菜单收起时清掉悬停预览，线框回到 visible 的状态。
+      onOpenChange={open => { if (!open) onPreview(null); onMenuOpenChange(open) }}>
+      {groups.map((group, index) => {
+        const groupAvailable = group.layers.filter(key => available.includes(key))
+        const checked = groupAvailable.filter(key => enabled[key]).length
+        const all = checked > 0 && checked === groupAvailable.length
+        return (
+          <Fragment key={group.key}>
+            {index > 0 && <DropdownMenuSeparator />}
+            <DropdownMenuGroup aria-label={`${group.name}组线框`}>
+              {/* 组名是整组勾选：全勾选时打勾，部分勾选时画横线；点击补齐整组，已全勾选时整组取消。
+                  悬停预览整组：只画这一组的线框，其余暂时隐藏（菜单里每一行勾没勾都预览，见下）。 */}
+              <DropdownMenuCheckboxItem data-group={group.key} checked={all ? true : checked ? 'indeterminate' : false}
+                disabled={!groupAvailable.length}
+                title={groupAvailable.length ? (all ? `取消勾选${group.name}组线框` : `勾选${group.name}组线框`) : status || `暂无${group.name}标注`}
+                onCheckedChange={() => setLayers(groupAvailable, !all)}
+                onPointerEnter={event => { if (groupAvailable.length && event.pointerType === 'mouse') onPreview(groupAvailable) }}
+                onPointerLeave={() => onPreview(null)}>
+                {group.name}
+              </DropdownMenuCheckboxItem>
+              {group.layers.map(key => {
+                const disabled = !available.includes(key)
+                const active = !disabled && !!enabled[key]
+                // 内框线是人工标注时才注明来源；算法画的与其余各行一样只显示数量。
+                const source = key === 'frame' ? data?.frameSource : null
+                const detail = source === 'human' ? '人工标注' : data?.shapes[key].length
+                return (
+                  <DropdownMenuCheckboxItem key={key} data-layer={key} checked={active} disabled={disabled}
+                    title={disabled ? status || `暂无${labels[key]}标注` : `${active ? '取消勾选' : '勾选'}${labels[key]}标注`}
+                    onCheckedChange={() => { onChange({ ...enabled, [key]: !enabled[key] }) }}
+                    // 悬停预览不论勾没勾：只画这一层的线框，其余暂时隐藏。
+                    onPointerEnter={event => { if (!disabled && event.pointerType === 'mouse') onPreview([key]) }}
+                    onPointerLeave={() => onPreview(null)}>
+                    {labels[key]}
+                    <span className="layer-detail">{disabled ? '—' : detail}</span>
+                  </DropdownMenuCheckboxItem>
+                )
+              })}
+            </DropdownMenuGroup>
+          </Fragment>
+        )
+      })}
+    </SplitButton>
+  )
+}
+
+type ScanProps = LayerProps & {
+  entry: PageEntry
+  directory: PageDirectory
+  next?: number
+  sizing: ReturnType<typeof useScanZoom>
+  // 从搜索结果跳来：这一页的正文就绪后选中 needle 的命中，用掉后告知 onLocated。
+  // atEnd：跨叶的命中在这一叶只有词头、落在页尾，取最后一处而不是第一处。
+  locate?: { page: number; needle: string; atEnd?: boolean } | null
+  onLocated?: () => void
+}
+
+// 两个面板平级，按页共用缩放和选区。切换 OCR 模式或关闭 OCR 面板都保留选区——选区也可以来自原图双击，
+// 关闭面板后只画在原图上；翻页随 key 重新挂载，标注换了一份时清除。
+export function ScanView({ showOcr, ocrMode, reserveOcr, ...props }: ScanProps & {
+  showOcr: boolean
+  ocrMode: 'layout' | 'text'
+  reserveOcr: boolean
+}) {
+  const ocr = props.annotations.data?.ocr
+  const panel = showOcr ? ocr : null
+  const [range, setRange] = useState<OcrRange | null>(null)
+  const selection = useMemo(() => ocr && projectSelection(ocr, range), [ocr, range])
+  const layout = props.annotations.data?.layout
+  const { viewport, zoom, fit } = props.sizing
+  const view = useScanView(props.sizing, props.entry.page, !!panel && ocrMode === 'layout' && !!layout)
+
+  useEffect(() => { setRange(null) }, [ocr])
+
+  // 从搜索结果跳到这一页：正文就绪后选中命中的字词，走的是手动选取同一条路——原图、排版、纯文本一起高亮，
+  // 纯文本面板自己会把选区滚到可见处。放大后命中处可能在面板外，原图面板把它滚进来，排版面板随之同步。
+  useEffect(() => {
+    const here = props.locate?.page === props.entry.page ? props.locate : undefined
+    if (!here || !ocr) return
+    const found = findText(ocr.text, here.needle, here.atEnd)
+    if (found) {
+      setRange({ ...found, direction: 'forward' })
+      const first = projectSelection(ocr, found).polygons[0]
+      if (first) {
+        const { width, height } = props.annotations.data!
+        const xs = first.map(([x]) => x / width)
+        const ys = first.map(([, y]) => y / height)
+        view.reveal({ left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) })
+      }
+    }
+    props.onLocated?.()
+  }, [ocr, props.locate, props.entry.page])
+
+  // 双击原图选中字格：命中的格交给同一个换算，与当时显示的 OCR 视围观同一段选区——排版里如同点击该格，
+  // 纯文本里如同把方块光标移到这个字。纸面按标注尺寸等比显示，屏幕坐标按纸面比例换算回原图坐标。
+  function pick(event: MouseEvent<HTMLElement>) {
+    const data = props.annotations.data
+    const paper = event.currentTarget.querySelector('.scan-paper')
+    if (event.button !== 0 || !data?.ocr || !paper) return
+    const box = paper.getBoundingClientRect()
+    const hit = cellAt(data.ocr,
+      (event.clientX - box.left) * data.width / box.width, (event.clientY - box.top) * data.height / box.height)
+    // 纯文本正显示时选区是光标，双击空白无从清除，保持不动；其余情况双击空白清除选区，与点击排版纸面留白一致。
+    const caret = !!panel && ocrMode === 'text'
+    if (hit || !caret) setRange(cellRange(data.ocr, hit, caret))
+  }
+
+  return (
+    <>
+      <section className="scan-pane" aria-label="原始扫描图" {...view.scan} onDoubleClick={pick}>
+        <ScanPage {...props} highlight={selection?.polygons} />
+      </section>
+      {panel && selection && (ocrMode === 'text'
+        ? <PlainText ocr={panel} range={range} onChange={setRange} />
+        : <LayoutSelection ocr={panel} range={range} onChange={setRange}>
+          <div className="ocr-render" {...view.render}>
+            {layout
+              ? <MatrixPage page={props.entry.page} layout={layout} selected={selection.cellIds}
+                // 画哪几层与原图侧是同一份：勾选的层，或悬停预览的那一行。
+                layers={layers.filter(key => props.visible[key])}
+                viewport={viewport} zoom={zoom} fit={fit} />
+              : <div className="empty-page">此页暂无可用的排版数据</div>}
+          </div>
+        </LayoutSelection>
+      )}
+      {!panel && reserveOcr && <div className="ocr-pane ocr-pending" aria-hidden="true" />}
+    </>
+  )
+}
+
+// Cursor motion changes only the highlight, leaving the hundreds of static cell outlines intact.
+// visible 是此刻要画的层：勾选的层，或悬停预览的那一行（dataset-app.tsx 算好）。
+const Outlines = memo(function Outlines({ data, visible }: { data: ScanAnnotations; visible: OutlineVisibility }) {
+  return drawOrder.map(key => visible[key] && data.shapes[key].length > 0 && (
+    <g key={key} data-layer={key}>
+      {key === 'bookTitle'
+        ? data.shapes.bookTitle.map((box, i) => <path key={i} d={bookTitlePath(box)} />)
+        : data.shapes[key].map((points, i) => <polygon key={i} points={points.join(' ')} />)}
+    </g>
+  ))
+})
+
+function ScanPage({ entry, directory, next, annotations, visible, highlight, sizing }: ScanProps & {
+  highlight?: Polygon[]
+}) {
+  const { data, image, onImage } = annotations
+  const [previewFailed, setPreviewFailed] = useState(false)
+  if (!entry.image || (image === null && !entry.original)) {
+    return <div className="scan-missing">{entry.image ? '原始扫描图暂时无法载入' : '这一页没有原始扫描图'}</div>
+  }
+  return (
+    <div className="scan-paper" style={sizing.paper}>
+      <img className="scan-image" src={previewUrl(entry)} fetchPriority="high"
+        alt={`康熙字典第 ${entry.page} 页${entry.preview ? '扫描预览图' : '原始扫描图'}`}
+        onLoad={({ currentTarget }) => onImage({ width: currentTarget.naturalWidth, height: currentTarget.naturalHeight })}
+        onError={() => { setPreviewFailed(true); onImage(null) }}
+        style={previewFailed ? { visibility: 'hidden' } : undefined} draggable={false} />
+      <ProgressiveScan entry={entry} directory={directory} next={next}
+        previewReady={!!image && !previewFailed} previewFailed={previewFailed}
+        onFallback={(width, height) => onImage({ width, height, original: true })} />
+      {data && image && (
+        <svg className="scan-overlay" viewBox={`0 0 ${data.width} ${data.height}`} aria-hidden="true">
+          <Outlines data={data} visible={visible} />
+          {highlight && highlight.length > 0 && (
+            <g data-layer="ocr" className="ocr-highlight">
+              {highlight.map((points, i) => <polygon key={i} points={points.join(' ')} />)}
+            </g>
+          )}
+        </svg>
+      )}
+    </div>
+  )
+}
