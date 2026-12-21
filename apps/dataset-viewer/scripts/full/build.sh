@@ -27,7 +27,6 @@ node "$scripts/annotations.ts" "$out"
 "$python" "$scripts/previews.py" "$dataset" "$out"
 font_files=(guji-large.ttf guji-plane0.ttf guji-plane2.ttf guji-planef.ttf guji-wuyingdian-plane0.ttf guji-wuyingdian-plane2.ttf guji-wuyingdian-planef.ttf)
 has_fonts=1
-[[ -f "$dataset/fonts.css" ]] || has_fonts=0
 for file in "${font_files[@]}"; do [[ -f "$dataset/fonts/$file" ]] || has_fonts=0; done
 if [[ $has_fonts == 1 ]]; then
   "$python" -c 'import fontTools, brotli'

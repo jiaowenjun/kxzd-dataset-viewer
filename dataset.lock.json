@@ -2,10 +2,10 @@
   "schemaVersion": 2,
   "dataset": {
     "repository": "https://github.com/jiaowenjun/kxzd-ocr-dataset",
-    "sourceCommit": "1a94fd7c0de48cf97b35755ec4acca74745e84b5",
+    "sourceCommit": "cda87d18a3ae8a700805d4708cd5082fadaf40a8",
     "releaseVersion": null,
     "annotationFormat": "kangxi-page-annotation/2.0",
-    "catalogSha256": "f696685709376626ed3cae9653825856f35fc218cb17a5e0385a9c6742ec2553",
+    "catalogSha256": "7ad49f34870b13c0a059643a13bf549c521d7c0516252cb2b47e30aa642af4c5",
     "collections": [
       {
         "id": "zi",
@@ -72,6 +72,18 @@
         "name": "戌集",
         "manifest": "戌集/manifest.json",
         "manifestSha256": "dd16d42aeb6c56f334a909175088ce224cd16a86f3fe5c849af461303c287483"
+      },
+      {
+        "id": "hai",
+        "name": "亥集",
+        "manifest": "亥集/manifest.json",
+        "manifestSha256": "645026b25befbaa17fc417cb3f72287b3047e49c5c56b8dd9b16fdb605b224c8"
+      },
+      {
+        "id": "buyi",
+        "name": "補遺",
+        "manifest": "補遺/manifest.json",
+        "manifestSha256": "96984af730268b422802de39ec5be155686d66a3ba2895aa3786104583c065d7"
       }
     ],
     "published": {
