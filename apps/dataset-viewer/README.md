@@ -2,6 +2,8 @@
 
 `apps/dataset-viewer` 是 React + Vite 查看器。页面清单、单页标注、原图和字体由独立的 [`kxzd-ocr-dataset`](https://github.com/jiaowenjun/kxzd-ocr-dataset) 仓库提供。Web 与桌面端共用本目录的查看器源码。
 
+Web 本地、线上和桌面端的页面加载顺序、资源优先级及发布校验见[页面加载流程与时序规范](../../docs/page-load-sequence.md)。
+
 ## 启动
 
 使用 Node.js 24.2+ 和 pnpm。先准备与 `dataset.lock.json` 一致的数据仓库 checkout，默认位置是本仓库旁边的 `../kxzd-ocr-dataset`。其他位置通过 `DATASET_DIR` 指定。
@@ -44,12 +46,12 @@ mkdir -p "$KXZD_WORK/var/generated" "$KXZD_WORK/tmp/viewer-build" "$KXZD_WORK/va
 export TMPDIR="$KXZD_WORK/tmp/viewer-build"
 export TMP="$TMPDIR" TEMP="$TMPDIR"
 export DATASET_GENERATED_DIR="$KXZD_WORK/var/generated"
-export VIEWER_VERSION=0.1.0
+export VIEWER_VERSION=0.1.2
 make check-dataset
 make release-web OUT="$KXZD_WORK/var/releases/$VIEWER_VERSION"
 ```
 
-发布输出目录必须是新目录。构建过程先核对锁定提交和清单摘要，再执行数据检查、站点构建和附件打包。txy 部署与回滚说明见下文。
+发布输出目录必须是新目录。构建过程先核对锁定提交和清单摘要，再执行数据检查、站点构建和附件打包。页面时序、txy 部署和回滚步骤见[页面加载流程与时序规范](../../docs/page-load-sequence.md)。
 
 完整 Web 发布默认将逐页字体子集以 WOFF2 写入输出目录的 `page-fonts/`，再生成页面目录，因此每个页面会引用自己的字体 CSS。当前页显示预览后，查看器会以低优先级预热下一页的预览、标注和字体资源，避免翻页时才开始取字体。高清原图请求也使用低优先级，让文本字体请求先完成。打包时字体文件单独放入 `kxzd-<版本>-page-fonts.zip`，解压后与 Web 文件处于同一发布根目录。若要生成不含逐页字体的实验构建，显式设置 `WITH_PAGE_FONTS=0`。
 

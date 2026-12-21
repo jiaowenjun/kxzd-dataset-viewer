@@ -38,6 +38,7 @@ make dev
 ## 分工
 
 - [项目边界、迁移和维护规范](docs/repository-boundary.md)
+- [页面加载流程与时序规范](docs/page-load-sequence.md)
 - [分集清单与路径规范](https://github.com/jiaowenjun/kxzd-ocr-dataset/blob/main/docs/specs/collection-manifest.md)
 - [数据集目录与 Git 跟踪规范](https://github.com/jiaowenjun/kxzd-ocr-dataset/blob/main/docs/standards/dataset-layout-and-git.md)
 - [当前数据发布](https://github.com/jiaowenjun/kxzd-ocr-dataset/releases)

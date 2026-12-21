@@ -40,7 +40,8 @@ function localAssets(mode: string): Plugin {
       const stream = createReadStream(file)
       stream.on('open', () => {
         const types: Record<string, string> = { '.ttf': 'font/ttf', '.webp': 'image/webp',
-          '.css': 'text/css', '.json': 'application/json', '.woff': 'font/woff', '.jpg': 'image/jpeg' }
+          '.css': 'text/css', '.json': 'application/json', '.woff': 'font/woff',
+          '.woff2': 'font/woff2', '.jpg': 'image/jpeg' }
         res.setHeader('Content-Type', types[path.extname(file).toLowerCase()])
         res.setHeader('Cache-Control', /\.(ttf|json|css)$/.test(file) ? 'no-cache' : 'private, max-age=300')
         if (req.method === 'HEAD') res.end()
