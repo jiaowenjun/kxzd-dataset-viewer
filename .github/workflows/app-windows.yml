@@ -31,6 +31,7 @@ jobs:
           repository: jiaowenjun/kxzd-ocr-dataset
           ref: 1a94fd7c0de48cf97b35755ec4acca74745e84b5
           path: kxzd-ocr-dataset
+          sparse-checkout-cone-mode: false
           sparse-checkout: |
             data/catalog.json
             data/*/manifest.json
