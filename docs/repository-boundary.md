@@ -15,7 +15,7 @@
 | 正式内容 | 原始扫描、单页标注、页面清单、覆盖范围、字体及其来源和许可记录 | Web 与桌面应用源码、应用测试、图目录和检索功能 |
 | 规范 | 页面 ID、分集清单、标注格式、数据校验规则和数据版本变更记录 | 当前分集数据接口、查看器构建和发布记录 |
 | 工具 | 原图导入、标注校验、数据集打包和数据发布 | Web 构建、桌面打包、数据下载目录生成、站点组装和部署 |
-| 发布 | 数据 GitHub Releases、Hugging Face 快照及数据镜像 | Web 站点包、macOS 与 Windows 安装包，未来可将同一发布包镜像到 Gitee Releases |
+| 发布 | 数据 GitHub Releases、Hugging Face 快照及数据镜像 | Web 站点包、macOS 与 Windows 安装包，并将同一发布包同步到 Gitee Releases |
 | 不负责 | Web/Tauri 源码、桌面安装包和查看器站点发布 | 正式标注、原始扫描收藏、数据集版本命名和数据内容更正 |
 
 ### `kxzd-ocr-dataset` 保留内容
@@ -79,9 +79,9 @@
 
 源码以一次基线导入复制，来源为数据仓库提交 `dedeb2e23aaff1f5c2a2cf45edbc8705f5c07dfc`。文件此前的逐次提交历史没有重写到新仓库。README 记录源码导入点，`dataset.lock.json` 固定当前正式构建所用的数据提交。
 
-Web、桌面端和完整站点构建通过 `DATASET_DIR` 使用独立数据 checkout。Web 和桌面构建直接读取分集目录，运行时按清单路径访问原图与标注。完整发布构建要求 checkout commit、`data/catalog.json` 和各集 `manifest.json` 摘要与 `dataset.lock.json` 一致。应用版本、数据版本分别记录。
+Web、桌面端和完整站点构建通过 `DATASET_DIR` 使用独立数据 checkout。Web 和桌面构建直接读取分集目录，运行时按清单路径访问原图与标注。完整发布构建要求 checkout commit、`data/catalog.json` 和各集 `manifest.json` 摘要与 `dataset.lock.json` 一致。应用版本、数据版本分别记录。应用 Release 的构建、TXY 部署和 GitHub/Gitee 附件发布见[查看器版本发布流程](release-process.md)。
 
-当前平台工作流包含 Windows 桌面构建。Web GitHub Release、macOS 自动构建、txy 自动部署和 Gitee 镜像还未配置。它们应从查看器仓库生成的同一份核验产物发布。v0.0.1 Pages 保持作为历史入口，清理数据仓库源码后仍应确认其部署状态。
+当前平台工作流包含 Windows 桌面构建。macOS 在 macOS 主机上构建，TXY 由部署脚本切换，GitHub/Gitee Release 使用同一份核验产物。v0.0.1 Pages 保持作为历史入口，清理数据仓库源码后仍应确认其部署状态。
 
 ## 版本和发布规范
 

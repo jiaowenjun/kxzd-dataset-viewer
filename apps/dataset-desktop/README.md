@@ -114,7 +114,7 @@ make app-dev   # 构建查看器、打包示例，再编译并运行开发版
 make app       # 构建查看器、打包示例，再产出 .app 与 .dmg
 ```
 
-- 原始产物在 `var/dataset-desktop-target/release/bundle/`：`macos/康熙字典.app` 与 `dmg/康熙字典_0.1.0_aarch64.dmg`。对外发布时只保留 macOS Apple Silicon DMG，并统一命名为 `kxzd-dataset-viewer_<版本>_macos-aarch64.dmg`。不发布 App ZIP。`.cargo/config.toml` 把 `target/` 指到仓库的 `var/`，按[磁盘使用规范](../../docs/repository-boundary.md#磁盘和生成文件)落在外置工作卷。
+- 原始产物在 `var/dataset-desktop-target/release/bundle/`：`macos/康熙字典.app` 与 `dmg/康熙字典_<版本>_aarch64.dmg`。对外发布时只保留 macOS Apple Silicon DMG，并统一命名为 `kxzd-dataset-viewer_<版本>_macos-aarch64.dmg`。不发布 App ZIP。`.cargo/config.toml` 把 `target/` 指到仓库的 `var/`，按[磁盘使用规范](../../docs/repository-boundary.md#磁盘和生成文件)落在外置工作卷。
 - 内置示例打包要求数据根目录有 `fonts.css` 且七份 TTF 齐全。锁定快照 `cda87d18` 有 TTF 但缺少根样式表，因此示例跳过字体裁剪。完整 Web 站点可从 TTF 生成自己的样式表。
 - 改了查看器源码要重新 `make app` 或 `make app-dev`；日常前端开发仍走 `make dev`，在浏览器里看。
 - `make app` 构建的是当时工作副本里的查看器，包括尚未提交的改动；示例同样取当时工作副本里的标注、原图和字体。

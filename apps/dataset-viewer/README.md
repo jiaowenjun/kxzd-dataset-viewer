@@ -84,7 +84,7 @@ env -u DATASET_GENERATED_DIR -u VIEWER_VERSION scripts/deploy-txy.sh --fast --re
 scripts/deploy-txy.sh --full --version 0.1.4
 ```
 
-部署配置见 [deploy/kxzd.conf](deploy/kxzd.conf)。运行 `scripts/deploy-txy.sh --help` 查看路径、主机和环境变量选项。两种模式都会在切换前比对线上数据版本与锁定提交。若需升级数据版本，先安排数据迁移。发布后保留上一版供回滚。GitHub Releases 和未来 Gitee Releases 应从同一套已核验产物上传。
+部署配置见 [deploy/kxzd.conf](deploy/kxzd.conf)。运行 `scripts/deploy-txy.sh --help` 查看路径、主机和环境变量选项。两种模式都会在切换前比对线上数据版本与锁定提交。若需升级数据版本，先安排数据迁移。发布后保留上一版供回滚。GitHub Releases 和 Gitee Releases 应从同一套已核验产物上传，完整步骤见[查看器版本发布流程](../../docs/release-process.md)。
 
 ## 排版数据
 

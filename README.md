@@ -43,6 +43,7 @@ make dev
 - [项目边界、迁移和维护规范](docs/repository-boundary.md)
 - [txy Web 查看器快速部署流程规范](docs/deploy-txy.md)
 - [页面加载流程与时序规范](docs/page-load-sequence.md)
+- [查看器版本发布流程](docs/release-process.md)
 - [分集清单与路径规范](https://github.com/jiaowenjun/kxzd-ocr-dataset/blob/main/docs/specs/collection-manifest.md)
 - [数据集目录与 Git 跟踪规范](https://github.com/jiaowenjun/kxzd-ocr-dataset/blob/main/docs/standards/dataset-layout-and-git.md)
 - [当前数据发布](https://github.com/jiaowenjun/kxzd-ocr-dataset/releases)

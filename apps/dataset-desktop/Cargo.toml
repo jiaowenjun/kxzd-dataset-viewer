@@ -1,6 +1,6 @@
 [package]
 name = "kxzd-dataset-desktop"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 description = "康熙字典 OCR 数据集离线查看器（Tauri 壳 + 内嵌回环静态服务）"
 publish = false

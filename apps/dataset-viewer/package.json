@@ -1,7 +1,7 @@
 {
   "name": "kangxi-dataset",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "scripts": {
     "generate:data": "node scripts/import-search.ts && node scripts/import-toc.ts",
