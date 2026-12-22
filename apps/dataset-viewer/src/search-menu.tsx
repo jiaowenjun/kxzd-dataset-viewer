@@ -127,16 +127,16 @@ export function SearchMenu({ pages, open, onOpenChange, onSelect }: {
     <DropdownMenu open={menu.open} onOpenChange={menu.onOpenChange}>
       <DropdownMenuTrigger asChild>
         <Button type="button" variant="ghost" size="icon-sm" className="search-button" aria-label="搜索" aria-haspopup="dialog"
-          title="搜索：在全书正文里查找">
+          title="搜索本书内容">
           <Search />
         </Button>
       </DropdownMenuTrigger>
       {/* 与目录菜单一样贴按钮左缘向下展开，高度至多到视口的七成：搜索框留在上面，结果在下面滚动。 */}
-      <DropdownMenuContent key={menu.key} className="toolbar-menu search-menu" role="dialog" aria-label="搜索全书正文"
+      <DropdownMenuContent key={menu.key} className="toolbar-menu search-menu" role="dialog" aria-label="搜索本书内容"
         align="start" sideOffset={12} collisionPadding={12} onCloseAutoFocus={menu.onCloseAutoFocus}>
         <div className="search-field">
           <Search aria-hidden="true" />
-          <input ref={mountInput} type="text" role="combobox" aria-label="在全书正文中查找" placeholder="在此书中"
+          <input ref={mountInput} type="text" role="combobox" aria-label="搜索本书内容" placeholder="搜索本书内容"
             aria-autocomplete="list" aria-expanded={!!found?.hits.length} aria-controls={found?.hits.length ? `${id}-hits` : undefined}
             aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined}
             value={query} onChange={event => edit(event.target.value)} onKeyDown={keyDown} />
