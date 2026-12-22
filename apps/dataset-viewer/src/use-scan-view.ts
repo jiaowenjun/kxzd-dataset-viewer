@@ -20,7 +20,7 @@ export function steppedZoom(ratio: number, direction: -1 | 1) {
 }
 
 function isFitMode(value: string | null): value is Exclude<ScanZoom, number> {
-  return value === 'frame' || value === 'width' || value === 'actual'
+  return value === 'frame' || value === 'actual'
 }
 
 function initialZoom(): ScanZoom {
@@ -131,7 +131,7 @@ export function useScanView({ zoom, viewport, setViewport, paper }: ReturnType<t
   // 切换到排版后，把排版图移到原图的当前阅读位置。
   useLayoutEffect(() => {
     if (zoom === 'frame') position.current = framePosition(viewport, paper.width, page)
-    else if (zoom === 'width' || (typeof zoom === 'number' && zoom <= 1)) position.current = restingPosition(viewport, paper)
+    else if (typeof zoom === 'number' && zoom <= 1) position.current = restingPosition(viewport, paper)
     restore(scan.current)
     restore(render.current)
     settle()

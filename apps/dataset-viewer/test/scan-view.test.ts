@@ -101,16 +101,6 @@ test('a page taller than its pane opens from the top while one that fits stays c
   deepEqual(restingPosition(narrow, { width: paper.width, height: narrow.height }), { x: 0.5, y: 0.5 })
 })
 
-test('width fit can be chosen explicitly: the page spans the pane and opens from the top', () => {
-  const { scale, zoom } = pageScale(wide, leaf, 'width')
-  ok(Math.abs(leaf.width * scale - wide.width) < 1e-9)
-  ok(leaf.height * scale > wide.height)
-  ok(zoom > 2)
-  deepEqual(restingPosition(wide, { width: leaf.width * scale, height: leaf.height * scale }), { x: 0.5, y: 0 })
-  // 窄屏显示 OCR 时基准本来就是宽度：与 100% 同一个比例，不重复显示一个更大的百分数。
-  deepEqual(pageScale(narrow, leaf, 'width', 'width'), pageScale(narrow, leaf, 1, 'width'))
-})
-
 test('actual size shows one image pixel per CSS pixel on any pane, on the full-page basis', () => {
   for (const [viewport, fit] of [[wide, 'contain'], [narrow, 'width']] as const) {
     const { scale, zoom } = pageScale(viewport, leaf, 'actual', fit)
@@ -147,7 +137,6 @@ test('a paper is only as wide as the pane height allows, however wide the pane i
   close(heightLimitedWidth(880, page, 1.1), 1.1 * fitted)
   close(heightLimitedWidth(880, page, 'frame'), 1.4 * fitted)
   equal(heightLimitedWidth(880, page, 'actual'), 1923)
-  equal(heightLimitedWidth(880, page, 'width'), Infinity)
 })
 
 // 按定义正算：面板内容区宽 width 时各纸面两侧留白之和。按高度适配的纸面宽度固定（limit），按宽度适配的与面板等宽再乘缩放倍数；
@@ -169,8 +158,6 @@ test('panes stop widening where the papers between them leave exactly the allowe
     [[520, 500], 0.5, 108],
     // 原图已按宽度适配、渲染纸面仍按高度适配：(108 + 450) / (1 + (1 − 0.9))。
     [[468, 450], 0.9, 558 / 1.1],
-    // 按宽度缩放：纸面与面板等宽，永远不留白。
-    [[Infinity, Infinity], 'width', Infinity],
   ]
   for (const [papers, mode, want] of cases) {
     const width = paneMaxWidth(papers, mode, 54)
@@ -210,11 +197,10 @@ test('at 100% plain text matches the rendered sheet without moving the scan', ()
 })
 
 test('both OCR modes reserve the same pane width so switching leaves the scan in place', () => {
-  for (const zoom of [0.5, 0.9, 1, 1.1, 'frame', 'width', 'actual'] as const) {
+  for (const zoom of [0.5, 0.9, 1, 1.1, 'frame', 'actual'] as const) {
     const text = widePaneLimits(820, page, zoom, 54)
     const layout = widePaneLimits(820, page, zoom, 54)
     equal(text.paneMax, layout.paneMax)
   }
   equal(widePaneLimits(820, page, 0.9, 54).textMax, undefined)
-  equal(widePaneLimits(820, page, 'width', 54).textMax, undefined)
 })

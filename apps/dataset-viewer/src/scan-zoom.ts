@@ -1,5 +1,5 @@
 // 数值是相对适配基准的倍数，其余是互斥的适配方式，随面板尺寸动态计算（菜单见 zoom-controls.tsx）。
-export type ScanZoom = number | 'frame' | 'width' | 'actual'
+export type ScanZoom = number | 'frame' | 'actual'
 // 100% 的基准：contain 整页放进面板；width 只按面板宽度适配，放不下的高度靠滚动。
 export type ScanFit = 'contain' | 'width'
 export type Size = { width: number; height: number }
@@ -11,20 +11,18 @@ const FRAME_CENTER = 0.552
 
 export function pageScale(viewport: Size, page: Size, mode: ScanZoom, fit: ScanFit = 'contain') {
   const byWidth = viewport.width / page.width
-  // 按版框、实际尺寸的比例仍以整页适配为基准，不受窄屏按宽度适配的影响；数值倍数和按宽度适配跟着基准走。
+  // 按版框、实际尺寸的比例仍以整页适配为基准，不受窄屏按宽度适配的影响；数值倍数跟着基准走。
   const fitScale = fit === 'width' && mode !== 'frame' && mode !== 'actual' ? byWidth : Math.min(byWidth, viewport.height / page.height)
   // zoom 是相对基准的倍数，scale 才是原图像素到 CSS 像素的最终比例。
   const zoom = mode === 'frame'
     ? (fitScale > 0 ? viewport.height * FRAME_HEIGHT_ZOOM / (page.height * fitScale) : 1)
-    // 书页与面板等宽。
-    : mode === 'width' ? (fitScale > 0 ? byWidth / fitScale : 1)
     // 实际尺寸：原图一个像素占一个 CSS 像素。
     : mode === 'actual' ? (fitScale > 0 ? 1 / fitScale : 1)
     : mode
   return { fitScale, zoom, scale: fitScale * zoom }
 }
 
-// 纸面按高度适配时的宽度（已含缩放倍数）：面板再宽，纸面也只有这么宽。按宽度缩放时纸面与面板等宽，没有这个上限。
+// 纸面按高度适配时的宽度（已含缩放倍数）：面板再宽，纸面也只有这么宽。
 export function heightLimitedWidth(height: number, page: Size, mode: ScanZoom, fit: ScanFit = 'contain') {
   return page.width * pageScale({ width: Infinity, height }, page, mode, fit).scale
 }
@@ -35,7 +33,7 @@ export function heightLimitedWidth(height: number, page: Size, mode: ScanZoom, f
 // 缩小后按宽度适配的纸面宽度是面板的 zoom 倍，留白只来自缩掉的那部分。各纸面宽窄不一、两种适配的切换点不同，
 // 从「都按高度适配」的一段起往下找落在段内的解。
 export function paneMaxWidth(papers: readonly number[], mode: ScanZoom, room: number) {
-  // 按版框、实际尺寸、按宽度缩放时纸面不随面板收窄，相当于 1 倍。
+  // 按版框、实际尺寸时纸面不随面板收窄，相当于 1 倍。
   const zoom = typeof mode === 'number' ? mode : 1
   const widths = [...papers].sort((a, b) => a - b)
   const { length: count } = widths

@@ -10,7 +10,6 @@ import { useToolbarMenu } from './use-toolbar-menu'
 const fitModes = [
   { value: 'frame', label: '按版框缩放' },
   { value: 'page', label: '按纸张缩放' },
-  { value: 'width', label: '按宽度缩放' },
   { value: 'actual', label: '实际尺寸' },
 ]
 const toZoom = (value: string): ScanZoom => value === 'page' ? 1 : value as Exclude<ScanZoom, number>
