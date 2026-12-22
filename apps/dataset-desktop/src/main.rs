@@ -8,7 +8,7 @@
 //! 打开的目录记在应用配置目录（macOS 是 `~/Library/Application Support/
 //! ink.weimo.kxzd-dataset/`，Windows 是 `%APPDATA%\ink.weimo.kxzd-dataset\`）。
 //!
-//! 本地没有可用的数据集时显示内置的两页示例（第 312、313 页），顶部提示怎样
+//! 本地没有可用的数据集时显示内置示例（第 312 页），顶部提示怎样
 //! 打开自己的数据集，也可以从 ModelScope 按集下载字体和正文。常规的窗口应用：
 //! 关窗即退出。数据集本身不随 App 打包，示例是唯一随 App 带的数据。
 
@@ -52,8 +52,7 @@ impl Assets for Viewer {
   }
 }
 
-/// 内置的两页示例（第 312、313 页）：`pnpm sample` 照十页示例的流程打包到
-/// dist-sample/，编译期进二进制。没有可用的数据集目录时由它顶上。
+/// `pnpm sample` 将第 312 页打包到 dist-sample/，编译时嵌入应用。
 #[cfg_attr(not(test), derive(RustEmbed))]
 #[cfg_attr(not(test), folder = "dist-sample")]
 struct Sample;

@@ -10,7 +10,7 @@ import { join, resolve } from 'node:path'
 // 启动检查：把构建好的 App 启动三次——
 //   1. 带着一个路径含中文和空格的数据集目录：本地数据集优先，确认本地服务应答、中文路径的文件读得到、
 //      跑出根目录的请求被拒绝，这时内置示例的文件不出现；
-//   2. 指向一个不是数据集的目录：确认打开的是内置示例（第 312、313 页），示例的页目、预览、标注、
+//   2. 指向一个不是数据集的目录：确认打开的是内置示例（第 312 页），示例的页目、预览、标注、
 //      原图读得到，首页带示例提示条；
 //   3. 从本地的假来源下载数据集：示例首页带着下载界面，接口能开始下载；下到一半让 App 退出，再启动时
 //      自己接着下；下完之后窗口直接换成下好的数据集，目录也被记住。配置目录用 KXZD_CONFIG_DIR 指到
@@ -225,11 +225,14 @@ try {
     expect(index.status === 200 && index.text.includes('id="root"'), `查看器首页没送出：${index.status}`)
     expect(index.text.includes('kxzd-demo'), '示例提示条没有注入首页')
     expect(index.text.includes('class="kxzd-download-entry"') && index.text.includes('class="kxzd-dl"'), '示例首页没带下载界面')
-    expect(index.text.includes('"pages":[312,313]'), '页目不是示例的两页')
-    const catalog = await get(demo, '/catalog/3.json')
-    expect(catalog.status === 200 && catalog.text.startsWith('[{"page":312'), `示例的页目没读到：${catalog.status}`)
-    const annotation = await get(demo, '/annotations/kwyd-00312.json')
-    expect(annotation.status === 200 && annotation.text.startsWith('{'), `示例的标注没读到：${annotation.status}`)
+    expect(index.text.includes('"pages":[312]'), '示例首页应只列出第 312 页')
+    const catalog = await getJson(demo, '/catalog/3.json')
+    expect(catalog.length === 1 && catalog[0].page === 312, '示例目录应只包含第 312 页')
+    for (const path of ['/data/子集/labels/annotations/kwyd-00313.json', '/images/003/kwyd-00313.webp', '/data/子集/images/01_0007_R.jpg']) {
+      expect((await get(demo, path)).status === 404, `示例不应包含第 313 页的文件 ${path}`)
+    }
+    const annotation = await getJson(demo, '/' + catalog[0].annotation)
+    expect(annotation.page_id === 'kwyd-00312', '示例的标注应对应第 312 页')
     const preview = await get(demo, '/images/003/kwyd-00312.webp')
     expect(preview.status === 200 && startsWith(preview.bytes, 0x52, 0x49, 0x46, 0x46), `示例的预览图没读到：${preview.status}`)
     const scan = await get(demo, '/data/%E5%AD%90%E9%9B%86/images/01_0006_L.jpg')

@@ -3,8 +3,8 @@
 //! 与 weimo-douban/app 的做法一致——窗口直接开 `http://127.0.0.1:<端口>/`，
 //! 前后端同源：查看器源码零改动，不依赖 Tauri IPC。查看器的构建产物
 //! （dist-viewer）在编译期内嵌，数据集目录里不必装过查看器；清单、标注、
-//! 扫描图和字体从用户选定的目录读取。没有可用的数据集目录时由内置的两页
-//! 示例（dist-sample）顶上，首页里另注入一条示例提示条。
+//! 扫描图和字体从用户选定的目录读取。没有可用的数据集目录时显示内置示例
+//! （第 312 页），首页里另注入一条示例提示条。
 //!
 //! 数据集也可以由 App 自己下载（download.rs）：`/__app/download*` 是它的接口，
 //! 下载界面（download-ui.html）照示例提示条的做法由服务端注入首页。
@@ -62,7 +62,7 @@ type DatasetListener = Arc<dyn Fn(&Snapshot) + Send + Sync>;
 pub struct Server {
   port: u16,
   assets: Arc<dyn Assets>,
-  /// 内置的两页示例（站点形态），没有可用的数据集目录时顶上。
+  /// 没有可用的数据集目录时显示的内置示例。
   sample: Arc<dyn Assets>,
   /// 下载数据集（download.rs）。
   downloader: Arc<Downloader>,
@@ -567,19 +567,20 @@ mod tests {
     }
   }
 
-  /// 内置示例的替身：两页样例站点里的几个文件。
+  /// 内置示例的测试文件。
   struct TestSample;
+  const SAMPLE_ANNOTATION: &str = "/data/%E5%AD%90%E9%9B%86/labels/annotations/kwyd-00312.json";
 
   impl Assets for TestSample {
     fn get(&self, path: &str) -> Option<Cow<'_, [u8]>> {
       match path {
         "manifest.json" => Some(Cow::Borrowed(
-          r#"{"pages":[{"page":312,"image":"images/003/kwyd-00312.webp"},{"page":313}]}"#.as_bytes(),
+          r#"{"pages":[{"page":312,"image":"images/003/kwyd-00312.webp"}]}"#.as_bytes(),
         )),
         "catalog/3.json" => Some(Cow::Borrowed(
-          r#"[{"page":312,"image":"images/003/kwyd-00312.webp"},{"page":313}]"#.as_bytes(),
+          r#"[{"page":312,"image":"images/003/kwyd-00312.webp"}]"#.as_bytes(),
         )),
-        "annotations/kwyd-00312.json" => Some(Cow::Borrowed(&b"{\"page\":312}"[..])),
+        "data/子集/labels/annotations/kwyd-00312.json" => Some(Cow::Borrowed(&b"{\"page\":312}"[..])),
         "images/003/kwyd-00312.webp" => Some(Cow::Borrowed(&b"\0\0\0\x18ftypwebp"[..])),
         _ => None,
       }
@@ -681,7 +682,7 @@ mod tests {
     assert_eq!(response.status(), StatusCode::OK);
     let body = text(response).await;
     assert!(body.contains("<body>viewer"), "{body}");
-    let script = "<script type=\"application/json\" id=\"dataset-directory\">{\"pages\":[312,313]}</script>";
+    let script = "<script type=\"application/json\" id=\"dataset-directory\">{\"pages\":[312]}</script>";
     assert!(body.contains(&format!("{script}</head>")), "{body}");
     assert!(body.contains(&format!("{DEMO_NOTICE}{DOWNLOAD_UI}</body>")), "示例提示条和下载界面注入在 body 末尾：{body}");
   }
@@ -692,7 +693,7 @@ mod tests {
     let missing = absolute(Path::new("/nonexistent/kxzd-site").to_path_buf());
     let router = server(Some(&missing)).router();
     let body = text(send(&router, "GET", "/").await).await;
-    assert!(body.contains(DEMO_NOTICE) && body.contains("\"pages\":[312,313]"), "{body}");
+    assert!(body.contains(DEMO_NOTICE) && body.contains("\"pages\":[312]"), "{body}");
     // 原因走 /__app/state，由提示条显示；路径不进首页
     assert!(!body.contains(&shown(&missing)), "{body}");
     let state: Snapshot = serde_json::from_str(&text(send(&router, "GET", "/__app/state").await).await).unwrap();
@@ -706,7 +707,7 @@ mod tests {
     let server = server(Some(dir.path()));
     std::fs::remove_file(dir.path().join("data/catalog.json")).unwrap();
     let router = server.router();
-    assert!(text(send(&router, "GET", "/manifest.json").await).await.contains("\"page\":313"), "坏掉的目录不再供文件");
+    assert!(text(send(&router, "GET", "/manifest.json").await).await.contains("\"page\":312"), "坏掉的目录不再供文件");
     assert!(text(send(&router, "GET", "/").await).await.contains(DEMO_NOTICE));
   }
 
@@ -780,23 +781,23 @@ mod tests {
     assert_eq!(send(&router, "GET", "/images/003/missing.webp").await.status(), StatusCode::NOT_FOUND);
     assert_eq!(send(&router, "GET", "/images/003").await.status(), StatusCode::NOT_FOUND);
     // 有可用的数据集时，示例里的文件不顶上来
-    assert_eq!(send(&router, "GET", "/annotations/kwyd-00312.json").await.status(), StatusCode::NOT_FOUND);
+    assert_eq!(send(&router, "GET", SAMPLE_ANNOTATION).await.status(), StatusCode::NOT_FOUND);
     assert_eq!(send(&router, "GET", "/catalog/3.json").await.status(), StatusCode::NOT_FOUND);
   }
 
   #[tokio::test]
-  async fn sample_pages_are_served_when_no_dataset_is_usable() {
+  async fn sample_page_is_served_when_no_dataset_is_usable() {
     let router = server(None).router();
     let response = send(&router, "GET", "/images/003/kwyd-00312.webp").await;
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(response.headers().get(header::CONTENT_TYPE).unwrap(), "image/webp");
     assert_eq!(response.headers().get(header::CACHE_CONTROL).unwrap(), "no-store");
     assert_eq!(text(response).await, "\0\0\0\x18ftypwebp");
-    assert_eq!(text(send(&router, "GET", "/annotations/kwyd-00312.json").await).await, "{\"page\":312}");
-    assert_eq!(text(send(&router, "GET", "/catalog/3.json").await).await, "[{\"page\":312,\"image\":\"images/003/kwyd-00312.webp\"},{\"page\":313}]");
+    assert_eq!(text(send(&router, "GET", SAMPLE_ANNOTATION).await).await, "{\"page\":312}");
+    assert_eq!(text(send(&router, "GET", "/catalog/3.json").await).await, "[{\"page\":312,\"image\":\"images/003/kwyd-00312.webp\"}]");
 
     // HEAD 与磁盘文件一致：报长度、不带正文
-    let head = send(&router, "HEAD", "/annotations/kwyd-00312.json").await;
+    let head = send(&router, "HEAD", SAMPLE_ANNOTATION).await;
     assert_eq!(head.status(), StatusCode::OK);
     assert_eq!(head.headers().get(header::CONTENT_LENGTH).unwrap(), "12");
     assert_eq!(text(head).await, "");
@@ -835,7 +836,7 @@ mod tests {
     std::fs::create_dir_all(label.parent().unwrap()).unwrap();
     std::fs::write(&label, "{\"page\":312}").unwrap();
     let router = server(Some(dir.path())).router();
-    let response = send(&router, "GET", "/data/%E5%AD%90%E9%9B%86/labels/annotations/kwyd-00312.json").await;
+    let response = send(&router, "GET", SAMPLE_ANNOTATION).await;
     assert_eq!(response.headers().get(header::CONTENT_TYPE).unwrap(), "application/json");
     assert_eq!(text(response).await, "{\"page\":312}");
   }

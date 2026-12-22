@@ -37,7 +37,6 @@ jobs:
             data/*/manifest.json
             data/*/labels/
             data/子集/images/01_0006_L.jpg
-            data/子集/images/01_0007_R.jpg
             fonts
             fonts.css
           persist-credentials: false
@@ -67,8 +66,7 @@ jobs:
           pnpm --dir apps/dataset-viewer install --frozen-lockfile
           pnpm --dir apps/dataset-desktop install --frozen-lockfile
 
-      # 内置示例（第 312、313 页）在构建时打包：字体子集和预览图现场生成；示例的两张原图不进 Git，
-      # runner 上没有，pack-sample.ts 会从线上全量站取，并按清单核对 SHA-256。
+      # 构建时为第 312 页生成预览和字体子集，原图缺失时由 pack-sample.ts 下载并校验。
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'

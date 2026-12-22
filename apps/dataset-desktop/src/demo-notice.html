@@ -40,7 +40,7 @@
     overflow: hidden; text-overflow: ellipsis; color: var(--dataset-muted, #858585);
   }
   @media (max-width: 860px) {
-    .kxzd-demo-reason, .kxzd-demo-pages { display: none; }
+    .kxzd-demo-reason, .kxzd-demo-page { display: none; }
   }
   .kxzd-demo button {
     flex: none; height: 36px; padding: 0 14px; border: 0; border-radius: 11px;
@@ -57,7 +57,7 @@
   }
 </style>
 <aside class="kxzd-demo" aria-label="内置示例">
-  <span>内置示例<span class="kxzd-demo-pages">：第 312、313 页</span></span>
+  <span>内置示例<span class="kxzd-demo-page"> · 第 312 页</span></span>
   <span class="kxzd-demo-reason" hidden></span>
   <!-- 「下载分集…」的行为在 download-ui.html 里，回环服务紧跟着这段注入 -->
   <button type="button" class="kxzd-download-entry">下载分集…</button>
@@ -71,7 +71,7 @@
     // 快捷键的写法随平台：macOS 是 ⌘O、⌘R，Windows 是 Ctrl+O、Ctrl+R
     const modifier = /Mac/i.test(navigator.userAgentData?.platform ?? navigator.platform) ? '⌘' : 'Ctrl+'
     const hint = `也可以点「下载分集…」从 ModelScope 下载字体和完整分集，把数据集文件夹拖进窗口，或使用菜单「文件 › 打开数据集目录…」（${modifier}O）。`
-    const sample = '内置示例：第 312、313 页。'
+    const sample = notice.firstElementChild.textContent
 
     // 目录不可用的原因（记住的目录接不上、刚选的目录被拒绝）；窄窗口里原因文字和页码都不显示，
     // 悬停提示里仍然看得到

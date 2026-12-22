@@ -2,7 +2,7 @@
 
 启动、目录选择、资源时序和缓存策略见[页面加载流程与时序规范](../../docs/page-load-sequence.md#桌面-app)。
 
-用 Rust 和 Tauri 2 把 [Web 查看器](../dataset-viewer/README.md)做成 macOS 与 Windows 应用，离线查看本地数据集。首次打开显示第 312、313 页示例。可选本地数据目录，也可以从 ModelScope 下载字体和正文分集。
+用 Rust 和 Tauri 2 把 [Web 查看器](../dataset-viewer/README.md)做成 macOS 与 Windows 应用，离线查看本地数据集。首次打开显示第 312 页示例。可选本地数据目录，也可以从 ModelScope 下载字体和正文分集。
 
 ## 架构
 
@@ -22,7 +22,7 @@
 
 - **前后端同源，查看器源码零改动。** 查看器的资源都是相对路径，窗口直接开回环地址即可；高清原图的摘要校验（`crypto.subtle`）只在安全上下文可用，回环地址正好算。
 - **查看器是编译期依赖。** `pnpm viewer` 把 `apps/dataset-viewer` 构建到本目录的 `dist-viewer/`，由 rust-embed 编进二进制，不碰查看器自己的 `dist-viewer/`。App 自带查看器，数据集目录里不必装过查看器。
-- **没有可用的数据集时显示内置示例。** `pnpm sample`（`scripts/pack-sample.ts`）照十页示例的打包流程只取第 312、313 页，生成站点形态的 `dist-sample/`（预览、原图、标注、裁剪的字体、逐页字体，约 4.6MB），由 rust-embed 编进二进制。没选过目录，或记住的目录接不上时由它顶上，首页里注入示例提示条。查看器本来就按页目过滤搜索和目录，示例不需要另打一版查看器。
+- **内置示例只含第 312 页。** `pnpm sample` 将该页的预览、原图、标注和可用的字体子集写入 `dist-sample/`，由 rust-embed 嵌入应用。示例使用同一个查看器，搜索和目录按页目过滤。
 - **固定优先端口。** 线框勾选、缩放方式等设置存在 localStorage，按源隔离且端口属于源。端口 39312–39314 依次尝试，全被占才回退随机端口。39312 取全书的起始页第 312 页。
 - **符号链接原样跟随**，与 Nginx 的 `root`、`python3 -m http.server` 一致，`pnpm build:local` 生成的 `local/` 可以直接打开。请求路径拒绝绝对路径、`..`、空段和反斜杠，另外拒绝带盘符、备用数据流和设备名（`CON`、`NUL` 这类）的段——它们在 Windows 上会指向根目录之外，只能落在数据集根目录之内。
 - **一律 `no-store`。** 本机磁盘够快，换了数据集目录之后同一路径不会读到上一个目录的旧缓存。
@@ -31,7 +31,7 @@
 
 ## 使用
 
-第一次启动、本地还没有数据集时，App 打开内置示例（第 312、313 页），顶部、两条工具栏之间有一条提示「内置示例：第 312、313 页 ［下载分集…］［打开数据集目录…］」，和工具栏一起在阅读态收起。打开自己的数据集后提示条消失，之后启动直接进入本地数据集。
+首次启动或本地数据集不可用时，App 显示第 312 页。顶部的「内置示例 · 第 312 页」提示条提供「下载分集…」和「打开数据集目录…」两个入口，进入阅读态后随工具栏收起。打开自己的数据集后提示条消失。
 
 打开数据集目录有三条路，打开过的目录会被记住，下次启动直接进入：
 
@@ -103,7 +103,7 @@ export KXZD_DOWNLOAD_DIR="$WORK/var/modelscope/65d464d8"
 
 ## 构建与运行
 
-macOS 上需要 Rust 工具链、Xcode 命令行工具，以及查看器要求的 Node.js 24.2+ 和 pnpm。打包内置示例需要 Python 和 Pillow（默认使用查看器仓库 `var/venvs/dataset-web`，也可用 `FONT_PYTHON` 指定）。若数据快照提供完整字体，还需 fontTools、uharfbuzz 和 brotli 来裁剪并压缩字体；当前快照缺少字体时样例使用系统字体。示例使用第 312、313 页的标注和原图，构建脚本直接读取对应分集清单。样例原图在本机缺失时仍可从历史线上站点取，并按清单核对 SHA-256。先按仓库首页设置 `DATASET_DIR` 和指向移动工作卷的 `DATASET_GENERATED_DIR`，然后运行：
+macOS 上需要 Rust 工具链、Xcode 命令行工具，以及查看器要求的 Node.js 24.2+ 和 pnpm。打包内置示例需要 Python 和 Pillow（默认使用查看器仓库 `var/venvs/dataset-web`，也可用 `FONT_PYTHON` 指定）。若数据快照提供完整字体，还需 fontTools、uharfbuzz 和 brotli 来裁剪并压缩字体；当前快照缺少字体时样例使用系统字体。示例使用第 312 页的标注和原图，构建脚本直接读取对应分集清单。样例原图在本机缺失时仍可从历史线上站点取，并按清单核对 SHA-256。先按仓库首页设置 `DATASET_DIR` 和指向移动工作卷的 `DATASET_GENERATED_DIR`，然后运行：
 
 ```sh
 export DATASET_DIR=/path/to/kxzd-ocr-dataset
@@ -125,7 +125,7 @@ make app       # 构建查看器、打包示例，再产出 .app 与 .dmg
 
 ### Windows 版
 
-Windows 的安装包（NSIS）只能在 Windows 上构建。开发机是 macOS 时走 GitHub Actions：`.github/workflows/app-windows.yml`（手动触发的 `app-windows`）在 `windows-latest` 上装好字体裁剪的 Python 依赖、跑桌面端测试、构建安装包（示例的两张原图由打包脚本从线上全量站取）、做启动检查，把安装包和 `SHA256SUMS` 留作 artifact。手边有 Windows 机器时（Rust 工具链、Visual Studio Build Tools、Node.js、pnpm）也可以直接构建：
+Windows 的安装包（NSIS）只能在 Windows 上构建。开发机是 macOS 时走 GitHub Actions：`.github/workflows/app-windows.yml`（手动触发的 `app-windows`）在 `windows-latest` 上装好字体裁剪的 Python 依赖、跑桌面端测试、构建安装包、做启动检查，把安装包和 `SHA256SUMS` 留作 artifact。手边有 Windows 机器时（Rust 工具链、Visual Studio Build Tools、Node.js、pnpm）也可以直接构建：
 
 ```sh
 make app-windows   # 等于 pnpm --dir apps/dataset-desktop tauri build --bundles nsis
@@ -184,7 +184,7 @@ apps/dataset-desktop/
 ├── app-icon.svg          # 图标源文件
 ├── icons/                # 桌面与安装器图标
 ├── scripts/
-│   ├── pack-sample.ts    # 打包内置的两页示例（站点形态，不带查看器）
+│   ├── pack-sample.ts    # 打包第 312 页示例
 │   ├── index-modelscope.mjs  # 从固定提交生成文件索引
 │   ├── generate-icons.py     # 从 app-icon.svg 生成桌面和网页图标
 │   ├── pack-installer-ico.py  # NSIS 安装器图标：未压缩 BMP 条目的 ico
