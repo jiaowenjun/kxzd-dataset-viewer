@@ -12,6 +12,7 @@ import {
 import './home-page.css'
 
 const VIEWER_REPOSITORY = 'https://github.com/jiaowenjun/kxzd-dataset-viewer'
+const SOURCE_EDITION_URL = 'https://www.shuge.org/view/kang_xi_zi_dian/'
 const READER_URL = '?page=312'
 const OCR_MODES = [['layout', '排版'], ['text', '纯文本']] as const
 const OUTLINE_MODES = [['largeGlyph', '大字'], ['smallGlyph', '小字'], ['bookTitle', '书名']] as const
@@ -235,9 +236,9 @@ export function HomePage() {
   return (
     <main className="home-page">
       <header className="home-topbar" aria-label="首页导航">
-        <a className="home-brand" href="./" aria-label="康熙字典数据集首页">
+        <a className="home-brand" href={SOURCE_EDITION_URL} target="_blank" rel="noreferrer" aria-label="打开书格上的康熙字典·武英殿刻本" title="书格上的康熙字典·武英殿刻本">
           <img className="home-brand__mark" src={kangIcon} width="28" height="28" alt="" />
-          <span>康熙字典 · 数据集</span>
+          <span>康熙字典·武英殿刻本</span>
         </a>
         <a className="home-github" href={VIEWER_REPOSITORY} target="_blank" rel="noreferrer" aria-label="打开查看器 GitHub 仓库" title="查看器 GitHub 仓库">
           <GitHubMark />
