@@ -176,7 +176,9 @@ export function DatasetApp({ mode }: { mode: 'web' | 'desktop' | 'preview' }) {
   const reserveOcr = showOcr && (!!ocr || (!!index && !entry && !pageError) || annotations.loading)
   const size = entry?.preview ? null : annotations.image
   const pageSize = size ?? { width: entry?.width ?? 1, height: entry?.height ?? 1 }
-  const sizing = useScanZoom(pageSize, narrow && showOcr && ocr ? 'width' : 'contain', !preview)
+  // “按纸张缩放”始终把整张纸放进视口。窄屏打开 OCR 时原图面板虽隐藏，
+  // 渲染纸面仍共用这套尺寸，不能因为切换面板而改成按宽度适配。
+  const sizing = useScanZoom(pageSize, 'contain', !preview)
   const { zoom, percent } = sizing
   const previous = index && indexAt > 0 ? index.pages[indexAt - 1] : undefined
   const next = index && indexAt >= 0 ? index.pages[indexAt + 1] : undefined

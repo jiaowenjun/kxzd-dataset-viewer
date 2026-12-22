@@ -78,8 +78,13 @@ test('frame fit centers the two thick rules instead of the full scan, including 
   }
 })
 
+test('the paper fit keeps the whole page visible in a narrow OCR pane', () => {
+  const paperFit = pageScale(narrow, leaf, 1)
+  ok(leaf.width * paperFit.scale < narrow.width)
+  ok(leaf.height * paperFit.scale <= narrow.height)
+})
+
 test('width fit fills the narrow OCR pane instead of shrinking to its height', () => {
-  ok(pageScale(narrow, leaf, 1).scale < narrow.width / leaf.width)
   for (const zoom of [0.5, 1, 2]) {
     const { scale } = pageScale(narrow, leaf, zoom, 'width')
     ok(Math.abs(leaf.width * scale - narrow.width * zoom) < 1e-9)
