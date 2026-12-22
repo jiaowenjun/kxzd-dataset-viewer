@@ -98,8 +98,8 @@ jobs:
         run: |
           version=$(node -p "require('./apps/dataset-desktop/tauri.conf.json').version")
           mkdir -p dist-windows
-          # 产物名带产品名「康熙字典」；复制成 ASCII 文件名，日后挂到 Release 时直链才稳
-          cp var/dataset-desktop-target/release/bundle/nsis/*-setup.exe "dist-windows/kxzd-dataset_${version}_x64-setup.exe"
+          # 统一成 ASCII 发布名，日后挂到 Release 时直链才稳
+          cp var/dataset-desktop-target/release/bundle/nsis/*-setup.exe "dist-windows/kxzd-dataset-viewer_${version}_x64-setup.exe"
           cd dist-windows
           sha256sum *-setup.exe > SHA256SUMS
           ls -la

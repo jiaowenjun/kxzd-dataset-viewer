@@ -75,7 +75,7 @@ make app-dev   # 构建查看器、打包示例，再编译并运行开发版
 make app       # 构建查看器、打包示例，再产出 .app 与 .dmg
 ```
 
-- 产物在 `var/dataset-desktop-target/release/bundle/`：`macos/康熙字典.app` 与 `dmg/康熙字典_0.1.0_aarch64.dmg`。`.cargo/config.toml` 把 `target/` 指到仓库的 `var/`，按[磁盘使用规范](../../docs/repository-boundary.md#磁盘和生成文件)落在外置工作卷。
+- 原始产物在 `var/dataset-desktop-target/release/bundle/`：`macos/康熙字典.app` 与 `dmg/康熙字典_0.1.0_aarch64.dmg`。对外发布时只保留 macOS Apple Silicon DMG，并统一命名为 `kxzd-dataset-viewer_<版本>_macos-aarch64.dmg`。不发布 App ZIP。`.cargo/config.toml` 把 `target/` 指到仓库的 `var/`，按[磁盘使用规范](../../docs/repository-boundary.md#磁盘和生成文件)落在外置工作卷。
 - 内置示例打包要求数据根目录有 `fonts.css` 且七份 TTF 齐全。锁定快照 `cda87d18` 有 TTF 但缺少根样式表，因此示例跳过字体裁剪。完整 Web 站点可从 TTF 生成自己的样式表。
 - 改了查看器源码要重新 `make app` 或 `make app-dev`；日常前端开发仍走 `make dev`，在浏览器里看。
 - `make app` 构建的是当时工作副本里的查看器，包括尚未提交的改动；示例同样取当时工作副本里的标注、原图和字体。
@@ -92,10 +92,18 @@ Windows 的安装包（NSIS）只能在 Windows 上构建。开发机是 macOS �
 make app-windows   # 等于 pnpm --dir apps/dataset-desktop tauri build --bundles nsis
 ```
 
-- 产物是 `var/dataset-desktop-target/release/bundle/nsis/康熙字典_<版本>_x64-setup.exe`：64 位，装给当前用户，不需要管理员；安装界面随系统语言显示简体中文或英文。
+- 原始产物是 `var/dataset-desktop-target/release/bundle/nsis/康熙字典_<版本>_x64-setup.exe`。发布包统一命名为 `kxzd-dataset-viewer_<版本>_x64-setup.exe`：64 位，装给当前用户，不需要管理员；安装界面随系统语言显示简体中文或英文。
 - 运行依赖 WebView2：Windows 11 和保持更新的 Windows 10 自带；缺少时安装包联网下载安装。
 - 没有代码签名，别人首次运行时 SmartScreen 会提示「Windows 已保护你的电脑」，点「更多信息 › 仍要运行」。
 - 只做 x64，没有 ARM64 和 MSI，也没有自动更新。
+
+### 发布附件
+
+每个平台的 Release 只上传以下文件：
+
+- `kxzd-dataset-viewer_<版本>_macos-aarch64.dmg`
+- `kxzd-dataset-viewer_<版本>_x64-setup.exe`
+- `SHA256SUMS`
 
 推送之前想在 macOS 上先查一遍 Windows 分支的代码能否编译：`rustup target add x86_64-pc-windows-msvc` 之后运行 `cargo check --target x86_64-pc-windows-msvc --tests`（在 `apps/dataset-desktop/` 里）。它只做类型检查、不链接，但构建脚本要编资源文件，所以还要 `llvm-rc` 在 PATH 里（Homebrew 的 `llvm` 自带）。
 
