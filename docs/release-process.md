@@ -22,10 +22,11 @@ export TMP="$TMPDIR" TEMP="$TMPDIR"
 mkdir -p "$DATASET_GENERATED_DIR" "$TMPDIR" "$KXZD_WORK/var/releases"
 df -h /Volumes/GujiOCR-Work /Volumes/WD-2T
 git status --short --branch
-如果本次修改了数据仓库、`dataset.lock.json` 或数据读取格式，运行 `make check-dataset`。仅修改查看器代码、样式、文案或应用版本时，不重复执行全量数据校验。
 ```
 
 工作区必须没有不属于本次发布的修改。数据 checkout 的提交必须等于 `dataset.lock.json` 的 `sourceCommit`。
+
+如果本次修改了数据仓库、`dataset.lock.json` 或数据读取格式，运行 `make check-dataset`。仅修改查看器代码、样式、文案或应用版本时，不重复执行全量数据校验。
 
 ## 2. 更新应用版本
 
