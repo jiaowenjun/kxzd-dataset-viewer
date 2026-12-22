@@ -35,11 +35,9 @@ jobs:
           sparse-checkout: |
             data/catalog.json
             data/*/manifest.json
-            data/*/labels/coverage.json
+            data/*/labels/
             data/子集/images/01_0006_L.jpg
             data/子集/images/01_0007_R.jpg
-            data/子集/labels/annotations/kwyd-00312.json
-            data/子集/labels/annotations/kwyd-00313.json
             fonts
             fonts.css
           persist-credentials: false
