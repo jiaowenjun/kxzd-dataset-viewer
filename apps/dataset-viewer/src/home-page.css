@@ -176,28 +176,38 @@
   box-shadow: 0 22px 58px rgb(14 31 27 / 14%), 0 2px 7px rgb(14 31 27 / 5%);
 }
 
+/* 三栏网格：红绿灯靠左，两组按钮居中，右栏留空配平，中线与下面的预览区对齐。 */
 .home-preview__bar {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 9px;
-  padding: 0 2px 9px 7px;
-  font-size: 13px;
-  font-weight: 620;
+  padding: 0 0 9px;
 }
 
-.home-preview__bar::before {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--home-accent);
-  content: "";
+/* 仿 macOS 窗口的红绿灯，只作装饰，尺寸与间距沿用系统。 */
+.home-preview__lights {
+  display: flex;
+  gap: 8px;
+  justify-self: start;
 }
+
+.home-preview__light {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--light) 80%, #fff), var(--light) 55%);
+  box-shadow: inset 0 0 0 .5px color-mix(in srgb, var(--light) 72%, #000);
+}
+
+.home-preview__light--close { --light: #ff5f57; }
+.home-preview__light--minimize { --light: #febc2e; }
+.home-preview__light--zoom { --light: #28c840; }
 
 .home-preview__controls {
-  margin-left: auto;
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: center;
   gap: 8px 18px;
 }
 
@@ -252,48 +262,6 @@
   transform-origin: top left;
 }
 
-.home-features {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  width: min(100%, 930px);
-  gap: 10px;
-  margin: 18px auto 0;
-}
-
-.home-feature {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 12px;
-  min-height: 112px;
-  padding: 17px;
-  border: 1px solid var(--home-line);
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--home-paper) 82%, transparent);
-}
-
-.home-feature__icon {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  place-items: center;
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--home-accent) 11%, transparent);
-  color: var(--home-accent);
-}
-
-.home-feature h2 {
-  margin: 1px 0 5px;
-  font-size: 14px;
-  font-weight: 680;
-}
-
-.home-feature p {
-  margin: 0;
-  color: var(--home-muted);
-  font-size: 12px;
-  line-height: 1.65;
-}
-
 .home-footer {
   display: flex;
   justify-content: center;
@@ -312,11 +280,10 @@
   .home-hero { margin-top: 68px; }
   .home-hero h1 { letter-spacing: -.045em; }
   .home-preview { --preview-scale: 1; border-radius: 15px; padding: 7px; }
-  .home-preview__bar { flex-wrap: wrap; }
-  .home-preview__controls { flex-basis: 100%; margin-left: 0; gap: 6px 14px; }
+  /* 窄屏放不下并排：红绿灯一行，按钮组另起一行居中。 */
+  .home-preview__bar { grid-template-columns: 1fr; justify-items: center; }
+  .home-preview__controls { gap: 6px 14px; }
   .home-preview__control-group button { min-width: 52px; }
-  .home-features { grid-template-columns: 1fr; gap: 8px; }
-  .home-feature { min-height: 0; padding: 14px; }
 }
 
 @media (max-width: 420px) {

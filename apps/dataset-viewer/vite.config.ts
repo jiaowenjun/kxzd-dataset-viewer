@@ -64,6 +64,10 @@ function localAssets(mode: string): Plugin {
 
 export default defineConfig(({ mode }) => {
   const generated = generatedDataDir()
+  // 查看器版本与桌面安装包同号，推广页页脚在构建时读取，免得再多一处要手动递增的版本号。
+  const appVersion = (JSON.parse(
+    readFileSync(path.resolve(import.meta.dirname, '../dataset-desktop/tauri.conf.json'), 'utf8'),
+  ) as { version: string }).version
   const generatedData: Plugin = {
     name: 'generated-dataset-data',
     resolveId(id) {
@@ -85,6 +89,7 @@ export default defineConfig(({ mode }) => {
     publicDir: false,
     plugins: [generatedData, react(), tailwindcss(), localAssets(mode)],
     resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
+    define: { 'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion) },
     server: { host: '127.0.0.1', port: 5176, strictPort: true },
   }
 })

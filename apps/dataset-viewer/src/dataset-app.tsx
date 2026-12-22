@@ -15,8 +15,8 @@ import { nextOpenMenu, type ToolbarMenu } from './use-toolbar-menu'
 import { useScanZoom } from './use-scan-view'
 import { turnButton } from './page-turn'
 import {
-  createOcrStateMessage, createOutlineStateMessage, PREVIEW_OUTLINE_MODES, readOcrRequest, readOutlineRequest,
-  selectOcrMode, type OcrPanel, type PreviewOutlineMode,
+  createOcrStateMessage, createOutlineStateMessage, initialOcrPanel, PREVIEW_OUTLINE_MODES, readOcrRequest,
+  readOutlineRequest, selectOcrMode, type PreviewOutlineMode,
 } from './preview-bridge'
 import { ZoomControls } from './zoom-controls'
 
@@ -97,7 +97,8 @@ export function DatasetApp({ mode }: { mode: 'web' | 'desktop' | 'preview' }) {
   const [previewLayers, setPreviewLayers] = useState<readonly OutlineLayer[] | null>(null)
   // 线框：菜单里的勾选是配置（浏览器记住），「线框」按钮只管显隐；预览期间只画预览的那几层。
   const outline = useOutlineLayers(previewLayers, !preview, preview ? PREVIEW_OUTLINE : undefined)
-  const [ocrPanel, setOcrPanel] = useState<OcrPanel>({ mode: 'layout', visible: true })
+  // 试读起初收起 OCR 面板，推广页上的「纯文本 / 排版」起初都不选中；完整阅读器照旧默认打开排版。
+  const [ocrPanel, setOcrPanel] = useState(() => initialOcrPanel(preview))
   const { mode: ocrMode, visible: showOcr } = ocrPanel
   const [immersive, setImmersive] = useState(false)
   // 五个下拉菜单（目录、搜索、线框、文本、缩放）互斥：记着当前开着的那一个，开一个时其余的关掉。

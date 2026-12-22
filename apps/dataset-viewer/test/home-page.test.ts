@@ -9,6 +9,8 @@ import { appRoot, generatedDataDir } from '../scripts/paths.ts'
 const server = await createServer({
   root: appRoot, configFile: false, cacheDir: join(generatedDataDir(), '.vite-home-test'),
   resolve: { alias: { '@': join(appRoot, 'src') } },
+  // 查看器版本号由 vite.config.ts 在构建时注入，这里给哨兵值，确认页脚读的是注入值而非写死的字符串。
+  define: { 'import.meta.env.VITE_APP_VERSION': '"9.9.9"' },
   server: { middlewareMode: true, watch: null, ws: false }, optimizeDeps: { noDiscovery: true },
 })
 after(() => server.close())
@@ -17,9 +19,12 @@ const { HomePage, detectDownloadPlatform, latestDownloadUrl, releaseAssetUrl, re
 test('the home preview embeds the reader on the same page and deployment path as the browse link', () => {
   const html = renderToStaticMarkup(createElement(HomePage))
   const bar = html.match(/<figcaption\b[^>]*>(.*?)<\/figcaption>/s)?.[1]
-  ok(bar && bar.includes('数据集预览'))
+  ok(bar)
+  // 窗口红绿灯只作装饰：按 macOS 的关闭、最小化、缩放排序，且对读屏隐藏。
+  match(bar, /^<span class="home-preview__lights" aria-hidden="true">/)
+  deepEqual([...bar.matchAll(/<span class="home-preview__light home-preview__light--([\w-]+)"><\/span>/g)].map(([, name]) => name), ['close', 'minimize', 'zoom'])
   const buttons = [...bar.matchAll(/<button\b([^>]*)>(.*?)<\/button>/gs)]
-  deepEqual(buttons.map(([, , label]) => label), ['大字', '小字', '书名', '纯文本', '排版'])
+  deepEqual(buttons.map(([, , label]) => label), ['大字', '小字', '书名', '排版', '纯文本'])
   match(bar, /role="group"[^>]*aria-label="线框显示类别"/)
   match(bar, /role="group"[^>]*aria-label="OCR 显示模式"/)
   for (const [caption, name] of [['线框标注', '线框显示类别'], ['文本标注', 'OCR 显示模式']]) {
@@ -45,6 +50,12 @@ test('the home preview embeds the reader on the same page and deployment path as
   const browse = html.match(/<a [^>]*home-button--primary[^>]*href="([^"]+)"/)?.[1]
   equal(browse, '?page=312')
   equal(preview.href, new URL(browse, base).href)
+})
+
+test('the home footer shows the viewer version injected at build time', () => {
+  const html = renderToStaticMarkup(createElement(HomePage))
+  equal(html.match(/<footer\b[^>]*>(.*?)<\/footer>/s)?.[1],
+    '<span>v9.9.9</span><span aria-hidden="true">·</span><span>康熙字典 OCR 数据集</span>')
 })
 
 const repository = 'https://github.com/jiaowenjun/kxzd-ocr-dataset'

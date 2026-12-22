@@ -1,9 +1,15 @@
 import { deepEqual, equal } from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  createOcrStateMessage, createOutlineStateMessage, readOcrStateMessage, readOcrRequest, readOutlineRequest,
-  readOutlineStateMessage, SELECT_PREVIEW_OUTLINE, selectOcrMode,
+  createOcrStateMessage, createOutlineStateMessage, initialOcrPanel, readOcrStateMessage, readOcrRequest,
+  readOutlineRequest, readOutlineStateMessage, SELECT_PREVIEW_OUTLINE, selectOcrMode,
 } from '../src/preview-bridge.ts'
+
+test('the preview starts with the OCR panel hidden so no text segment is selected, the full reader opens the layout panel', () => {
+  deepEqual(initialOcrPanel(true), { mode: 'layout', visible: false })
+  deepEqual(readOcrStateMessage(createOcrStateMessage(initialOcrPanel(true), true)), { selected: null, available: true })
+  deepEqual(initialOcrPanel(false), { mode: 'layout', visible: true })
+})
 
 test('selecting a segment switches modes, selecting it again hides the panel without forgetting the mode', () => {
   const text = { mode: 'text', visible: true } as const

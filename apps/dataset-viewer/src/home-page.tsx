@@ -1,5 +1,5 @@
-import { ArrowRight, BookMarked, Layers3, Search, Type } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowRight, BookMarked } from 'lucide-react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ButtonGroup } from '@/components/ui/button-group'
 import {
@@ -10,7 +10,7 @@ import './home-page.css'
 
 const DATASET_REPOSITORY = 'https://github.com/jiaowenjun/kxzd-ocr-dataset'
 const READER_URL = '?page=312'
-const OCR_MODES = [['text', '纯文本'], ['layout', '排版']] as const
+const OCR_MODES = [['layout', '排版'], ['text', '纯文本']] as const
 const OUTLINE_MODES = [['largeGlyph', '大字'], ['smallGlyph', '小字'], ['bookTitle', '书名']] as const
 
 type DownloadPlatform = 'mac' | 'windows' | 'other'
@@ -151,18 +151,6 @@ function useHomeTheme() {
   }, [])
 }
 
-function Feature({ icon, title, children }: { icon: ReactNode; title: string; children: ReactNode }) {
-  return (
-    <article className="home-feature">
-      <div className="home-feature__icon">{icon}</div>
-      <div>
-        <h2>{title}</h2>
-        <p>{children}</p>
-      </div>
-    </article>
-  )
-}
-
 function ReaderPreview() {
   const frame = useRef<HTMLIFrameElement>(null)
   const [ocr, setOcr] = useState<PreviewOcrState>({ selected: null, available: false })
@@ -183,7 +171,11 @@ function ReaderPreview() {
   return (
     <figure className="home-preview">
       <figcaption className="home-preview__bar">
-        数据集预览
+        <span className="home-preview__lights" aria-hidden>
+          <span className="home-preview__light home-preview__light--close" />
+          <span className="home-preview__light home-preview__light--minimize" />
+          <span className="home-preview__light home-preview__light--zoom" />
+        </span>
         <div className="home-preview__controls">
           <div className="home-preview__field">
             <span className="home-preview__label">线框标注</span>
@@ -256,14 +248,8 @@ export function HomePage() {
 
       <ReaderPreview />
 
-      <section className="home-features" aria-label="数据集能力">
-        <Feature icon={<Layers3 aria-hidden size={19} />} title="原图与标注">版框、列线、字格和书名框，随页切换、按需显示。</Feature>
-        <Feature icon={<Type aria-hidden size={19} />} title="OCR 排版">纯文本与古籍排版并列，选字时和扫描图同步高亮。</Feature>
-        <Feature icon={<Search aria-hidden size={19} />} title="全书检索">从目录进入卷部，也可以按字词直达命中页。</Feature>
-      </section>
-
       <footer className="home-footer">
-        <span>开放数据 · 逐页核验</span>
+        <span>v{import.meta.env.VITE_APP_VERSION}</span>
         <span aria-hidden>·</span>
         <span>康熙字典 OCR 数据集</span>
       </footer>

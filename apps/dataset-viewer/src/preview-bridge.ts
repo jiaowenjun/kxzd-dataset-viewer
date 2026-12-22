@@ -17,6 +17,10 @@ export function selectOcrMode(current: OcrPanel, mode: OcrMode): OcrPanel {
   return { mode, visible: !current.visible || current.mode !== mode }
 }
 
+export function initialOcrPanel(preview: boolean): OcrPanel {
+  return { mode: 'layout', visible: !preview }
+}
+
 export function readOcrRequest(value: unknown): OcrMode | undefined {
   if (!value || typeof value !== 'object') return
   const { type, mode } = value as { type?: unknown; mode?: unknown }
