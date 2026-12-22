@@ -245,7 +245,7 @@ export function HomePage() {
 
       <section className="home-hero" aria-labelledby="home-title">
         <h1 id="home-title">古籍识别，不止于文本</h1>
-        <p className="home-subtitle">古书之美，在于它的宽大、雅静、尊严。</p>
+        <p className="home-subtitle">行款、字格、书名框全方位标注，字体复刻还原古籍之美。</p>
         <div className="home-actions">
           <a className="home-button home-button--primary" href={READER_URL}>
             在线预览
