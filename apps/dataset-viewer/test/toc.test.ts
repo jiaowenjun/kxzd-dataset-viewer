@@ -4,7 +4,11 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { readDataset } from '../scripts/dataset.ts'
 import { datasetRoot, generatedDataDir } from '../scripts/paths.ts'
-import { stageTocRows, tocFromRegisters, tocPath, tocRows, tocSideStep, tocStarts, tocTrail, type TocNode, type TocRow } from '../src/toc.ts'
+import { visiblePageDirectory } from '../src/catalog.ts'
+import {
+  stageTocRows, tocForDirectory, tocFromRegisters, tocPath, tocRows, tocSideStep, tocStarts, tocTrail,
+  type TocNode, type TocRow,
+} from '../src/toc.ts'
 
 const { toc } = JSON.parse(readFileSync(join(generatedDataDir(), 'toc-data.json'), 'utf8')) as { toc: TocNode[] }
 
@@ -34,6 +38,39 @@ test('fish tail registers become a three-level tree that opens each volume at it
     ] },
     { title: '備考', page: 7536, children: [{ title: '備考總目', page: 7536 }, { title: '子集備考', page: 7564 }] },
   ])
+})
+
+test('skipped pages disappear from the menu and its active trail, while undownloaded volumes stay disabled', () => {
+  const info = { pages: [310, 312, 313, 330, 331], blank: [312] }
+  const { toc, available } = tocForDirectory(tree, visiblePageDirectory(info))
+  const rows = tocRows(toc, new Set(['0', '0.0']))
+  deepEqual(rows.map(row => row.node.page), [310, 310, 330, 398, 7390, 7536])
+  equal(available.has(398), false)
+  deepEqual(tocTrail(toc, 331).map(item => item.id), ['0', '0.0', '0.0.0'])
+  deepEqual(tocPath(toc, 313).map(node => node.title), ['子集', '子集上'])
+  const restored = tocForDirectory(tree, visiblePageDirectory(info, { skipBlankPages: false }))
+  deepEqual(tocPath(restored.toc, 313).map(node => node.title), ['子集', '子集上', '一部'])
+  ok(restored.available.has(312))
+})
+
+test('the first menu entry is 子集 even with an old table of contents or a partial download', () => {
+  for (const pages of [[54, 309, 310, 311], [792]]) {
+    const { toc, available } = tocForDirectory(tree, visiblePageDirectory({ pages }, { skipBlankPages: false }))
+    deepEqual(toc.map(node => [node.title, node.page]), [['子集', 310], ['補遺', 7390], ['備考', 7536]])
+    equal(available.has(54), false)
+    deepEqual(tocPath(toc, 309), [])
+    deepEqual(tocPath(toc, 310).map(node => node.title), ['子集', '子集上'])
+  }
+})
+
+test('skipped headings keep reachable descendants without leaving empty branches or blank targets', () => {
+  const info = { pages: [54, 310, 312, 330, 398, 400], blank: [54, 310, 312, 400] }
+  const { toc } = tocForDirectory(tree, visiblePageDirectory(info))
+  deepEqual(toc[0], { title: '子集', page: 330, children: [
+    { title: '子集上', page: 330, children: [{ title: '尢部', page: 330 }] },
+    { title: '子集中', page: 398 },
+  ] })
+  deepEqual(tocPath(toc, 330).map(node => node.title), ['子集', '子集上', '尢部'])
 })
 
 test('registers out of page order or with an unknown volume name are rejected', () => {
@@ -107,9 +144,10 @@ test('left and right arrows expand, collapse and climb to the parent row', () =>
 })
 
 test('the generated contents are three levels of pages from the manifest, in book order', () => {
-  const listed = new Set(readDataset(datasetRoot).pages.map(entry => entry.page))
+  const listed = new Set(readDataset(datasetRoot).pages
+    .filter(entry => entry.page >= 310 && entry.coverageStatus !== 'blank').map(entry => entry.page))
   const stems = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥']
-  deepEqual(toc.map(node => node.title), ['總目', ...stems.map(stem => stem + '集'), '補遺', '備考'])
+  deepEqual(toc.map(node => node.title), [...stems.map(stem => stem + '集'), '補遺', '備考'])
   for (const stem of stems) {
     const volumes = toc.find(node => node.title === stem + '集')!.children!
     deepEqual(volumes.map(node => node.title), ['上', '中', '下'].map(part => stem + '集' + part))
@@ -130,7 +168,7 @@ test('the generated contents are three levels of pages from the manifest, in boo
   }
   walk(toc, 0)
   equal(radicals, 214)
-  const volume = toc[1].children![0]
+  const volume = toc[0].children![0]
   equal(volume.title, '子集上')
   equal(volume.page, 310)
   deepEqual(volume.children!.slice(0, 2).map(node => [node.title, node.page]), [['一部', 312], ['丨部', 330]])
@@ -139,8 +177,8 @@ test('the generated contents are three levels of pages from the manifest, in boo
 
 test('every entry opens a new stretch of text, counted once where a collection shares its volume\'s first page', () => {
   const starts = tocStarts(toc)
-  // 總目、卷首页、部首页各是一段正文的起头。
-  for (const page of [54, 310, 312, 330, 400, 7390, 7414, 7424, 7536, 7714]) ok(starts.has(page), `第 ${page} 页`)
+  // 卷首页、部首页各是一段正文的起头。
+  for (const page of [310, 312, 330, 400, 7390, 7414, 7424, 7536, 7714]) ok(starts.has(page), `第 ${page} 页`)
   // 部当中的叶、卷首页后面的部目叶不是。
-  for (const page of [55, 311, 313, 329, 331, 7415, 7731]) ok(!starts.has(page), `第 ${page} 页`)
+  for (const page of [54, 55, 311, 313, 329, 331, 7415, 7731]) ok(!starts.has(page), `第 ${page} 页`)
 })

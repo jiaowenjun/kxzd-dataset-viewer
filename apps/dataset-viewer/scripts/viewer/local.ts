@@ -1,8 +1,8 @@
 import { constants, copyFileSync, cpSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
-import { dirname, join, resolve, sep } from 'node:path'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import { loadEnv } from 'vite'
 import type { DatasetIndex } from '../../src/catalog.ts'
-import { datasetIndex, readDataset } from '../dataset.ts'
+import { datasetIndex, readViewerDataset } from '../dataset.ts'
 import { dataDir, datasetRoot } from '../paths.ts'
 import { installViewer, readIndex, viewerCatalog } from './prepare.ts'
 
@@ -43,12 +43,14 @@ export function localResources(index: DatasetIndex, mode: string) {
 // Static builds include the available previews and subsets, without copying all original scans.
 if (import.meta.main) {
   const site = join(root, 'dist')
-  const source = readDataset(datasetRoot)
+  const source = readViewerDataset(datasetRoot)
   const index = datasetIndex(source)
+  const annotations = new Set(source.pages.filter(page => !page.coverageStatus).map(page => page.annotationFile))
   cpSync(join(datasetRoot, 'data'), join(site, 'data'), {
     recursive: true,
     mode: constants.COPYFILE_FICLONE,
-    filter: file => !file.split(sep).includes('images'),
+    filter: file => !file.split(sep).includes('images') &&
+      (basename(dirname(file)) !== 'annotations' || annotations.has(file)),
   })
   const siteIndex: DatasetIndex = {
     ...index,

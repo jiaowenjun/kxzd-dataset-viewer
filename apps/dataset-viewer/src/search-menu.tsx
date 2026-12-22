@@ -3,7 +3,6 @@ import { Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { highlight, loadSearchIndex, searchBook, searchSnippet, type SearchHit, type SearchIndex } from './search'
-import { toc } from 'virtual:kxzd/toc-data'
 import { tocPath, type TocNode } from './toc'
 import { useToolbarMenu } from './use-toolbar-menu'
 
@@ -33,8 +32,9 @@ const heading = (path: TocNode[]) =>
 // 顶栏的「搜索」：下拉菜单里是搜索框，命中跟在下面列成一张表。
 // 焦点留在搜索框里：上下方向键在结果间移动，回车打开当前结果；点一条同样跳页并收起。
 // 结果行不走菜单项——菜单的逐字跳转和悬停都会把焦点挪出搜索框，打断输入。
-export function SearchMenu({ pages, open, onOpenChange, onSelect }: {
-  pages: number[]
+export function SearchMenu({ toc, available, open, onOpenChange, onSelect }: {
+  toc: TocNode[]
+  available: ReadonlySet<number>
   // 开合归 dataset-app.tsx 的 openMenu：五个菜单互斥，开一个时其余的关掉。
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -52,7 +52,6 @@ export function SearchMenu({ pages, open, onOpenChange, onSelect }: {
   const clear = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const id = useId()
-  const available = useMemo(() => new Set(pages), [pages])
   // 只在当前页目里有的页中查找；字词去掉空白，跨列的也能查到。
   const needle = query.replace(/\s+/gu, '')
   const { book, failed, retry } = useSearchIndex(open)

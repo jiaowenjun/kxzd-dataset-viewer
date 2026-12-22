@@ -1,3 +1,5 @@
+import { isLegacyBlank } from './legacy-coverage.ts'
+
 export interface PageEntry {
   page: number
   image: string | null
@@ -44,15 +46,30 @@ export type PageDirectory = Omit<DatasetIndex, 'pages'> & {
   lookup: (page: number) => Promise<PageEntry>
 }
 
+// 前面的卷首材料尚未经过系统人工校对。完成校对后在此放宽阅读范围并重建索引。
+export const FIRST_READING_PAGE = 310
+
+export type CoveragePage = { page: number; status: 'pending' | 'unannotated' | 'blank'; reason?: string }
+
+export function viewerCoverageStatus({ page, status, reason }: CoveragePage) {
+  return status === 'unannotated' && isLegacyBlank(page, reason) ? 'blank' : status
+}
+
+// 卷首的旧链接回到当前可读的第一页。其余链接优先使用有效页码，再尝试已保存的进度。
+export function openingPage(pages: readonly number[], requested: number, saved: number) {
+  if (requested > 0 && requested < FIRST_READING_PAGE) return pages[0]
+  if (pages.includes(requested)) return requested
+  return pages.includes(saved) ? saved : pages[0]
+}
+
 export type PageDirectoryOptions = { skipBlankPages?: boolean }
 
 export const DEFAULT_PAGE_DIRECTORY_OPTIONS: Readonly<PageDirectoryOptions> = Object.freeze({ skipBlankPages: true })
 
 export function visiblePageDirectory(info: Omit<PageDirectory, 'lookup'>,
   options: PageDirectoryOptions = DEFAULT_PAGE_DIRECTORY_OPTIONS): Omit<PageDirectory, 'lookup'> {
-  if (options.skipBlankPages === false || !info.blank?.length) return info
-  const blank = new Set(info.blank)
-  return { ...info, pages: info.pages.filter(page => !blank.has(page)) }
+  const blank = options.skipBlankPages === false ? undefined : new Set(info.blank)
+  return { ...info, pages: info.pages.filter(page => page >= FIRST_READING_PAGE && !blank?.has(page)) }
 }
 
 // Fetch a hundred-page bucket on demand.

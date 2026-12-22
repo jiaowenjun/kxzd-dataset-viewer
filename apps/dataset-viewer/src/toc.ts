@@ -1,6 +1,8 @@
 // 目录：各叶鱼尾栏转写里的卷名和部名汇总成 集 → 卷 → 部 三层，最多展开到部。
 // 数据由 scripts/import-toc.ts 生成到外置目录，再由 Vite 虚拟模块提供。
 
+import { FIRST_READING_PAGE, type PageDirectory } from './catalog.ts'
+
 export interface TocNode {
   title: string
   // 选中这一项时打开的页码：集、卷进卷首页，部进该部的首叶。
@@ -52,6 +54,21 @@ export function tocFromRegisters(leaves: Register[]): TocNode[] {
   // 集和補遺、備考自身没有叶，进入时打开第一卷。
   for (const node of top.values()) if (node.children?.length) node.page = node.children[0].page
   return [...top.values()]
+}
+
+// 兼容旧目录，移除尚未开放的卷首和跳过的空白页。未下载分集的条目仍置灰。
+export function tocForDirectory(nodes: TocNode[], directory: Pick<PageDirectory, 'pages' | 'blank'>) {
+  const available = new Set(directory.pages)
+  const skipped = new Set(directory.blank?.filter(page => !available.has(page)))
+
+  const prune = (items: TocNode[]): TocNode[] => items.flatMap(({ title, page, children }) => {
+    const remaining = children && prune(children)
+    // 集、卷的首页被跳过时，仍可通过该分支进入保留下来的子项。
+    const target = page < FIRST_READING_PAGE || skipped.has(page) ? remaining?.[0]?.page : page
+    if (target === undefined) return []
+    return remaining?.length ? [{ title, page: target, children: remaining }] : [{ title, page: target }]
+  })
+  return { toc: prune(nodes), available }
 }
 
 export interface TocRow {

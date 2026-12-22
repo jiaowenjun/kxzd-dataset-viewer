@@ -24,11 +24,17 @@
         // 推广页中的阅读器会自行预载当前页，外层无需再读取上次的阅读进度。
         const params = new URLSearchParams(location.search);
         if (!params.has("page") && params.get("view") !== "reader") return;
-        const { pages } = JSON.parse(directory.textContent);
-        let saved;
-        try { saved = Number(localStorage.getItem("kangxi-dataset-page")); } catch {}
+        // 与阅读器共用起始页，复用旧站清单时也不预载未开放的页或空白页。
+        const first = Number("%VITE_FIRST_READING_PAGE%");
+        const info = JSON.parse(directory.textContent);
+        const blank = new Set(info.blank);
+        const pages = info.pages.filter(n => n >= first && !blank.has(n));
         const requested = Number(params.get("page"));
-        const page = [requested, saved, 312, pages[0]].find(n => pages.includes(n));
+        let saved;
+        if (!(requested > 0 && requested < first) && params.get("view") !== "preview") {
+          try { saved = Number(localStorage.getItem("kangxi-dataset-page")); } catch {}
+        }
+        const page = [requested, saved].find(n => pages.includes(n)) ?? pages[0];
         if (!page) return;
         const bucket = Math.floor(page / 100);
         const entries = fetch("./catalog/" + bucket + ".json")

@@ -1,4 +1,4 @@
-import { datasetIndex, readDataset } from '../dataset.ts'
+import { datasetIndex, readViewerDataset } from '../dataset.ts'
 import { datasetRoot } from '../paths.ts'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -8,7 +8,7 @@ import { parseAnnotations } from '../../src/page-document.ts'
 import { matchesScan } from '../../src/scan-annotations.ts'
 
 const out = resolve(process.argv[2])
-const source = readDataset(datasetRoot)
+const source = readViewerDataset(datasetRoot)
 const index = datasetIndex(source)
 const entries = new Map(index.pages.map(entry => [entry.page, entry]))
 const pages = source.pages

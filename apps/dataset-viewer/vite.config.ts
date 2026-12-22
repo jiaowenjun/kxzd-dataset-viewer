@@ -4,8 +4,8 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, type Connect, type Plugin } from 'vite'
 import { fontFiles } from './src/font-files.ts'
-import type { DatasetIndex } from './src/catalog.ts'
-import { datasetIndex, readDataset, sourceFile } from './scripts/dataset.ts'
+import { FIRST_READING_PAGE, type DatasetIndex } from './src/catalog.ts'
+import { datasetIndex, readViewerDataset, sourceFile } from './scripts/dataset.ts'
 import { assetDirs, dataDir, generatedDataDir } from './scripts/paths.ts'
 import { localResources } from './scripts/viewer/local.ts'
 
@@ -17,7 +17,7 @@ function localAssets(mode: string): Plugin {
   const attach = (middlewares: Connect.Server) => {
     const files = new Map<string, string>()
     for (const file of fontFiles) files.set('/fonts/' + file, path.resolve(fontDir, file))
-    const dataset = readDataset(dataRoot)
+    const dataset = readViewerDataset(dataRoot)
     const index: DatasetIndex = datasetIndex(dataset)
     resources = localResources(index, mode)
     for (const [name, path] of resources.files) files.set('/' + name, path)
@@ -92,6 +92,7 @@ export default defineConfig(({ mode }) => {
     plugins: [generatedData, react(), tailwindcss(), localAssets(mode)],
     resolve: { alias: { '@': path.resolve(import.meta.dirname, 'src') } },
     define: {
+      'import.meta.env.VITE_FIRST_READING_PAGE': JSON.stringify(FIRST_READING_PAGE),
       'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion),
       'import.meta.env.VITE_BUILD_DATE': JSON.stringify(buildDate),
     },

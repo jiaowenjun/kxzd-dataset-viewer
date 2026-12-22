@@ -75,7 +75,8 @@ fi
 lock_commit=$(node -e 'const fs=require("node:fs");process.stdout.write(JSON.parse(fs.readFileSync(process.argv[1],"utf8")).dataset.sourceCommit)' "$root/dataset.lock.json")
 expected_data=${lock_commit:0:12}
 scan_id=${lock_commit:0:8}
-generated_dir=${generated_dir:-"$work_root/var/generated/$scan_id"}
+first_reading_page=$(node -p 'require(process.argv[1]).FIRST_READING_PAGE' "$root/apps/dataset-viewer/src/catalog.ts")
+generated_dir=${generated_dir:-"$work_root/var/generated/$scan_id/from-$first_reading_page"}
 if [[ -z $dataset_dir ]]; then
   locked_dir="$checkouts_dir/kxzd-ocr-dataset-$scan_id"
   dataset_dir=$([[ -d $locked_dir/.git || -f $locked_dir/.git ]] && printf '%s' "$locked_dir" || printf '%s' "$root/../kxzd-ocr-dataset")
@@ -150,11 +151,15 @@ NODE
   stage="$tmpdir/stage/site"
   mkdir -p "$stage"
   cp "$manifest" "$stage/manifest.json"
-  node --input-type=module - "$root/apps/dataset-viewer/scripts/viewer/prepare.ts" "$viewer_build" "$stage" <<'NODE'
+  node --input-type=module - "$root/apps/dataset-viewer/scripts/viewer/prepare.ts" "$viewer_build" "$stage" "$first_reading_page" <<'NODE'
 import { pathToFileURL } from 'node:url'
-const [prepareFile, viewer, site] = process.argv.slice(2)
-const { installViewer } = await import(pathToFileURL(prepareFile).href)
-installViewer(viewer, site, { originals: './', fonts: './' })
+const [prepareFile, viewer, site, firstPage] = process.argv.slice(2)
+const { installViewer, readIndex } = await import(pathToFileURL(prepareFile).href)
+// 快速部署保留线上数据清单，只为已开放的页生成阅读器目录和分桶。
+const index = readIndex(site + '/manifest.json')
+index.pages = index.pages.filter(entry => entry.page >= Number(firstPage))
+if (!index.pages.length) throw new Error('线上清单缺少可阅读的页面')
+installViewer(viewer, site, { originals: './', fonts: './' }, index)
 NODE
   rg -l --fixed-strings 'book-title-fill' "$stage/assets" >/dev/null || {
     echo "构建资源中缺少书名底色修复" >&2; exit 1;

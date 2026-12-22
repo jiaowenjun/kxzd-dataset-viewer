@@ -1,6 +1,6 @@
 import { deepEqual, equal, rejects, throws } from 'node:assert/strict'
 import { test } from 'node:test'
-import { pageDirectory, scanPath, visiblePageDirectory, type PageEntry } from '../src/catalog.ts'
+import { openingPage, pageDirectory, scanPath, viewerCoverageStatus, visiblePageDirectory, type PageEntry } from '../src/catalog.ts'
 import { originalQueue, checkedJpeg } from '../src/originals.ts'
 import { viewerCatalog } from '../scripts/viewer/prepare.ts'
 
@@ -68,6 +68,44 @@ test('blank pages are hidden by default but can be retained through the director
   deepEqual(visiblePageDirectory(info, { skipBlankPages: false }), info)
   const directory = pageDirectory(visiblePageDirectory(info), async () => [scan])
   await rejects(directory.lookup(329), /不在当前页目/)
+})
+
+test('only the reviewed legacy coverage entries after page 312 are treated as blank', () => {
+  const legacy = { status: 'unannotated' as const, reason: '旧覆盖清单将该页列为 blank；没有正式单页 JSON，纸面是否空白未逐页确认。' }
+  equal(viewerCoverageStatus({ ...legacy, page: 329 }), 'blank')
+  equal(viewerCoverageStatus({ ...legacy, page: 330 }), 'unannotated')
+  equal(viewerCoverageStatus({ ...legacy, page: 312 }), 'unannotated')
+  equal(viewerCoverageStatus({ ...legacy, page: 309 }), 'unannotated')
+  equal(viewerCoverageStatus({ ...legacy, page: 7739 }), 'unannotated')
+  equal(viewerCoverageStatus({ ...legacy, page: 329, status: 'pending' }), 'pending')
+  equal(viewerCoverageStatus({ page: 329, status: 'unannotated', reason: '待复核' }), 'unannotated')
+  equal(viewerCoverageStatus({ page: 329, status: 'blank' }), 'blank')
+})
+
+test('reading starts at 310 even with blank skipping off or a legacy directory', async () => {
+  const info = { pages: [8, 54, 309, 310, 311, 312, 329, 330], blank: [329] }
+  const visible = visiblePageDirectory(info)
+  deepEqual(visible.pages, [310, 311, 312, 330])
+  deepEqual(visiblePageDirectory(info, { skipBlankPages: false }).pages, [310, 311, 312, 329, 330])
+  deepEqual(visiblePageDirectory({ pages: [309, 310] }).pages, [310])
+  deepEqual(visiblePageDirectory({ pages: [8, 309] }).pages, [])
+  deepEqual(visiblePageDirectory({ pages: [312] }).pages, [312])
+  const directory = pageDirectory(visible, async () => info.pages.map(page => ({ ...scan, page })))
+  await rejects(directory.lookup(309), /不在当前页目/)
+  equal((await directory.lookup(310)).page, 310)
+})
+
+test('old links open the start of the book and only available reading positions are restored', () => {
+  const pages = [310, 311, 312, 328, 330]
+  equal(openingPage(pages, 0, 0), 310)
+  equal(openingPage(pages, 0, 309), 310)
+  equal(openingPage(pages, 0, 329), 310)
+  equal(openingPage(pages, 0, 330), 330)
+  equal(openingPage(pages, 54, 330), 310)
+  equal(openingPage(pages, 309, 330), 310)
+  equal(openingPage(pages, 311, 330), 311)
+  equal(openingPage([792, 793], 310, 0), 792)
+  equal(openingPage([312], 0, 310), 312)
 })
 
 test('one speculative transfer is reused when turning and cancelled when skipping', async () => {

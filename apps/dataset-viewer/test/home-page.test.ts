@@ -16,7 +16,7 @@ const server = await createServer({
 after(() => server.close())
 const { HomePage, detectDownloadPlatform, resolveDownload, releaseAssetUrl } = await server.ssrLoadModule('/src/home-page.tsx')
 
-test('the home preview embeds the reader on the same page and deployment path as the browse link', () => {
+test('the browse link opens the first volume and the embedded preview shows all outline types', () => {
   const html = renderToStaticMarkup(createElement(HomePage))
   const bar = html.match(/<figcaption\b[^>]*>(.*?)<\/figcaption>/s)?.[1]
   ok(bar)
@@ -48,8 +48,8 @@ test('the home preview embeds the reader on the same page and deployment path as
   equal(preview.searchParams.get('view'), 'preview')
   preview.searchParams.delete('view')
   const browse = html.match(/<a [^>]*home-button--primary[^>]*href="([^"]+)"/)?.[1]
-  equal(browse, '?page=312')
-  equal(preview.href, new URL(browse, base).href)
+  equal(browse, '?page=310')
+  equal(preview.href, new URL('?page=312', base).href)
 })
 
 test('the home footer shows the viewer version and build date injected at build time', () => {

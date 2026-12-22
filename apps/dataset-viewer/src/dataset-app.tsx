@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Maximize2, Type } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu'
-import type { PageDirectory } from './catalog'
+import { FIRST_READING_PAGE, openingPage, type PageDirectory } from './catalog'
 import { loadDirectory, usePageEntry, usePageFonts, useWarmFonts } from './use-page-directory'
 import { useRenderSmallFont } from './use-render-small-font'
 import { widePaneLimits } from './ocr-paper'
 import { OutlineControls, ScanView, SplitButton, useScanAnnotations } from './scan-layers'
 import { SearchMenu } from './search-menu'
+import { toc as bookToc } from 'virtual:kxzd/toc-data'
+import { tocForDirectory } from './toc'
 import { TocMenu } from './toc-menu'
 import { TopBar } from './top-bar'
 import { PREVIEW_OUTLINE, useOutlineLayers, type OutlineLayer } from './use-outline-layers'
@@ -21,7 +23,6 @@ import {
 } from './preview-bridge'
 import { ZoomControls } from './zoom-controls'
 
-const DEFAULT_PAGE = 312
 const PAGE_KEY = 'kangxi-dataset-page'
 // 与 dataset.css 里窄屏切换单面板的断点保持一致。
 const NARROW_QUERY = '(max-width: 720px)'
@@ -41,9 +42,9 @@ function selectedPreviewOutline(enabled: Partial<Record<PreviewOutlineMode, bool
 function initialPage() {
   try {
     const value = Number(localStorage.getItem(PAGE_KEY))
-    return Number.isInteger(value) && value > 0 ? value : DEFAULT_PAGE
+    return Number.isInteger(value) && value >= FIRST_READING_PAGE ? value : FIRST_READING_PAGE
   } catch {
-    return DEFAULT_PAGE
+    return FIRST_READING_PAGE
   }
 }
 
@@ -95,7 +96,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
   const preview = mode === 'preview'
   const [index, setIndex] = useState<PageDirectory | null>(null)
   const [loadError, setLoadError] = useState('')
-  const [targetPage, setPageNo] = useState(preview ? DEFAULT_PAGE : initialPage)
+  const [targetPage, setPageNo] = useState(preview ? FIRST_READING_PAGE : initialPage)
   // 悬停「线框」菜单里某一勾选行时的预览：只画这一行的线框，其余暂时隐藏（分项一行是它自己，组名一行是整组）。
   const [previewLayers, setPreviewLayers] = useState<readonly OutlineLayer[] | null>(null)
   // 线框：菜单里的勾选是配置（浏览器记住），「线框」按钮只管显隐；预览期间只画预览的那几层。
@@ -127,10 +128,8 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
       .then((data) => {
         if (signal.aborted) return
         if (!Array.isArray(data.pages) || !data.pages.length) throw new Error('页面清单为空')
-        const fallback = data.pages.find(page => page === DEFAULT_PAGE) ?? data.pages[0]
         const requested = Number(new URLSearchParams(location.search).get('page'))
-        setPageNo(current => data.pages.includes(requested) ? requested :
-          data.pages.includes(current) ? current : fallback)
+        setPageNo(current => openingPage(data.pages, requested, current))
         setIndex(data)
       })
       .catch((error: unknown) => {
@@ -139,6 +138,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
     return () => controller.abort()
   }, [skipBlankPages])
 
+  const { toc, available } = useMemo(() => tocForDirectory(bookToc, index ?? { pages: [] }), [index])
   // 连续翻页从最新目标继续走，页码、目录和阅读进度只跟随已显示的页面。
   const indexAt = index?.pages.indexOf(targetPage) ?? -1
   const { entry, prepared, fontEntry, error: pageError } = usePageEntry(index, targetPage, mode === 'desktop', setPageNo)
@@ -202,16 +202,20 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
     : undefined
 
   useEffect(() => {
-    if (!preview) {
+    if (!index) return
+    // 桌面内置示例只有一页，打开示例时保留正式数据集的阅读进度。
+    if (!preview && index.pages.length > 1) {
       try { localStorage.setItem(PAGE_KEY, String(pageNo)) } catch { /* 当前浏览仍可继续 */ }
     }
-    if (index?.version) {
+    if (index.version || mode === 'web') {
       const url = new URL(location.href)
       url.searchParams.set('page', String(pageNo))
       history.replaceState(null, '', url)
+    }
+    if (index.version) {
       document.title = `康熙字典 · 第 ${pageNo} 页 · 数据集 v${index.version}`
     }
-  }, [pageNo, index, preview])
+  }, [pageNo, index, preview, mode])
 
   // 离开目标页后这项就作废：那一页没有可用正文时它一直没被用掉，不该等到日后再翻回来才生效。
   useEffect(() => { if (locate && locate.page !== targetPage) setLocate(null) }, [locate, targetPage])
@@ -280,8 +284,9 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
       shell.current?.focus()
     } else if (range) {
       const input = event.currentTarget.querySelector('input')!
-      input.setCustomValidity(index?.blank?.includes(value)
-        ? `第 ${value} 页没有转写内容，已跳过` : `请输入 ${range} 之间的原书页码`)
+      input.setCustomValidity(Number.isInteger(value) && value > 0 && value < FIRST_READING_PAGE
+        ? `第 ${value} 页尚未完成系统校对，目前从第 ${FIRST_READING_PAGE} 页开始阅读`
+        : index?.blank?.includes(value) ? `第 ${value} 页是空白页，已跳过` : `请输入 ${range} 之间的原书页码`)
       input.reportValidity()
       input.setCustomValidity('')
     }
@@ -329,8 +334,8 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
                 </a>
               </Button>
             )}
-            <TocMenu pages={index?.pages ?? []} page={pageNo} open={openMenu === 'toc'} onOpenChange={menuChanged('toc')} onSelect={setPageNo} />
-            <SearchMenu pages={index?.pages ?? []} open={openMenu === 'search'} onOpenChange={menuChanged('search')}
+            <TocMenu toc={toc} available={available} page={pageNo} open={openMenu === 'toc'} onOpenChange={menuChanged('toc')} onSelect={setPageNo} />
+            <SearchMenu toc={toc} available={available} open={openMenu === 'search'} onOpenChange={menuChanged('search')}
               onSelect={(page, needle, atEnd) => { setPageNo(page); setLocate({ page, needle, atEnd }) }} />
           </TopBar>
           {/* 标注栏：「线框」「文本」两个分裂按钮；标注状态（载入中、此页暂无标注等）是下面的一行小字。 */}

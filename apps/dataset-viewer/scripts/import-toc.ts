@@ -1,11 +1,11 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tocFromRegisters, type TocNode } from '../src/toc.ts'
-import { readDataset } from './dataset.ts'
+import { readViewerDataset } from './dataset.ts'
 import { datasetRoot, generatedDataDir } from './paths.ts'
 
 // 从分集标注生成目录树 JSON。数据写到生成目录，不提交到查看器源码仓库。
-const leaves = readDataset(datasetRoot).pages.filter(page => !page.coverageStatus).flatMap(page => {
+const leaves = readViewerDataset(datasetRoot).pages.filter(page => !page.coverageStatus).flatMap(page => {
   const doc = JSON.parse(readFileSync(page.annotationFile, 'utf8'))
   const text: string | null | undefined = doc.layout_detection?.fish_tail_column?.source_register
   return text ? [{ page: doc.source.source_page as number, text }] : []

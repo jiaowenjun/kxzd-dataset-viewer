@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, isAbsolute, posix, resolve, sep } from 'node:path'
-import type { DatasetIndex } from '../src/catalog.ts'
+import { FIRST_READING_PAGE, viewerCoverageStatus, type CoveragePage, type DatasetIndex } from '../src/catalog.ts'
 
 type CollectionRef = { id: string; name: string; order: number; manifest: string }
 type SourceImage = { path: string; width: number; height: number; sha256: string }
@@ -10,7 +10,6 @@ type ManifestPage = {
   image_status: 'available' | 'not_available'
   image: SourceImage | null
 }
-type CoveragePage = { page: number; status: 'pending' | 'unannotated' | 'blank'; reason: string }
 
 export type DatasetPage = {
   page: number
@@ -37,7 +36,7 @@ function inside(root: string, relativePath: string, label: string) {
   return path
 }
 
-export function readDataset(datasetRoot: string): DatasetSource {
+export function readDataset(datasetRoot: string, statusFor = (item: CoveragePage) => item.status): DatasetSource {
   const root = resolve(datasetRoot)
   const dataRoot = resolve(root, 'data')
   const catalog = readJson<{ schema_version: string; collections: CollectionRef[] }>(
@@ -63,7 +62,7 @@ export function readDataset(datasetRoot: string): DatasetSource {
       throw new Error(`分集清单不一致：${collection.name}`)
     }
 
-    const coverageByPage = new Map(coverage.map(item => [item.page, item.status]))
+    const coverageByPage = new Map(coverage.map(item => [item.page, statusFor(item)]))
     if (coverageByPage.size !== coverage.length) throw new Error(`分集覆盖记录重复：${collection.name}`)
     const pages = manifest.pages.map(item => {
       if (!Number.isInteger(item.page) || pageNumbers.has(item.page) ||
@@ -103,6 +102,12 @@ export function readDataset(datasetRoot: string): DatasetSource {
   })
 
   return { pages }
+}
+
+// 标注校验仍使用完整的 readDataset。查看器的派生数据只包含已开放的页码。
+export function readViewerDataset(datasetRoot: string): DatasetSource {
+  const { pages } = readDataset(datasetRoot, viewerCoverageStatus)
+  return { pages: pages.filter(page => page.page >= FIRST_READING_PAGE) }
 }
 
 export function datasetIndex(dataset: DatasetSource): DatasetIndex {

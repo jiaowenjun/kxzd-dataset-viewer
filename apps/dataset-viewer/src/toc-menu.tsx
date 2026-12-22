@@ -2,16 +2,16 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEve
 import { ChevronRight, ListTree } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { stageTocRows, tocRows, tocSideStep, tocTrail, TOC_ANIMATION_MS, type StagedRow, type TocRow } from './toc'
-import { toc } from 'virtual:kxzd/toc-data'
+import { stageTocRows, tocRows, tocSideStep, tocTrail, TOC_ANIMATION_MS, type StagedRow, type TocNode, type TocRow } from './toc'
 import { useToolbarMenu } from './use-toolbar-menu'
 
 // 顶栏的「目录」：下拉菜单里按 集 → 卷 → 部 列出全书，放不下时在菜单内滚动。
 // 每次打开都定位到当前页：当前页所在的集、卷展开，它所在的条目高亮、取得焦点并滚进可视范围。
 // 行首箭头展开／收起；点行内文字跳到该页（集、卷进卷首页，部进该部首叶）并收起菜单。
 // 上下方向键沿用菜单的逐行移焦，左右方向键展开／收起并回到父行；折叠过渡的编排见 toc.ts 的 stageTocRows。
-export function TocMenu({ pages, page, open, onOpenChange, onSelect }: {
-  pages: number[]
+export function TocMenu({ toc, available, page, open, onOpenChange, onSelect }: {
+  toc: TocNode[]
+  available: ReadonlySet<number>
   // 当前页。
   page: number
   // 开合归 dataset-app.tsx 的 openMenu：五个菜单互斥，开一个时其余的关掉。
@@ -19,15 +19,13 @@ export function TocMenu({ pages, page, open, onOpenChange, onSelect }: {
   onOpenChange: (open: boolean) => void
   onSelect: (page: number) => void
 }) {
-  // 只有当前页目里有的页才打得开：十页示例这类裁剪过的版本里，其余条目置灰。
-  const available = useMemo(() => new Set(pages), [pages])
   // 展开状态跨次打开保留；没展开过的只列第一层。
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
-  const rows = useMemo(() => tocRows(toc, expanded), [expanded])
+  const rows = useMemo(() => tocRows(toc, expanded), [toc, expanded])
   const [staged, setStaged] = useState<StagedRow[]>(rows)
   const items = useRef<(HTMLElement | null)[]>([])
   // 当前页在目录里的位置：从根到最深的一项（如 子集 → 子集上 → 一部）。
-  const trail = useMemo(() => tocTrail(toc, page), [page])
+  const trail = useMemo(() => tocTrail(toc, page), [toc, page])
 
   // 新出现的行先以「高 0、透明」挂上，隔两帧放开，行高与透明度的过渡由此起步；撤下的行留到过渡结束再卸载。
   useEffect(() => {

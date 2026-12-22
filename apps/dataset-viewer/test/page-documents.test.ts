@@ -1,6 +1,6 @@
 import { deepEqual, equal, ok } from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { readDataset } from '../scripts/dataset.ts'
+import { readDataset, readViewerDataset } from '../scripts/dataset.ts'
 import { datasetRoot } from '../scripts/paths.ts'
 import { pageId } from '../src/catalog.ts'
 import { test } from 'node:test'
@@ -32,10 +32,15 @@ test('every page has a label or an explicit coverage status, even without a scan
   for (const page of annotated) ok(page.image && pages.has(page.page))
 })
 
-test('pages after 312 without labels are recorded as confirmed blank pages', () => {
-  const blank = dataset.pages.filter(page => page.coverageStatus === 'blank').map(page => page.page)
-  equal(blank.length, 655)
-  ok(blank.every(page => page > 312))
+test('pages after 312 without labels are confirmed blank in both current and legacy viewer data', () => {
+  const reviewed = dataset.pages.filter(page => page.page > 312 && page.coverageStatus)
+  equal(reviewed.length, 655)
+  const viewer = readViewerDataset(datasetRoot)
+  equal(viewer.pages[0].page, 310)
+  deepEqual(viewer.pages.filter(page => page.coverageStatus === 'blank').map(page => page.page),
+    reviewed.map(page => page.page))
+  deepEqual(viewer.pages.filter(page => !page.coverageStatus).map(page => page.page),
+    annotated.filter(page => page.page >= 310).map(page => page.page))
 })
 
 function index(items) {

@@ -39,8 +39,10 @@ test('remote release lookup streams its script over stdin for macOS Bash compati
   assert.match(source, /if \[\[ "\$current" == "\$release" \]\]; then/)
 })
 
-test('default generated data cache is reusable after exporting the resolved path', () => {
+test('default generated data cache follows the reading range and honors an explicit refresh', () => {
   const source = readFileSync(script, 'utf8')
+  assert.match(source, /FIRST_READING_PAGE/)
+  assert.ok(source.includes('var/generated/$scan_id/from-$first_reading_page'))
   assert.match(source, /generated_override=\$\{DATASET_GENERATED_DIR:-\}/)
   assert.match(source, /if \[\[ -n \$generated_override \|\| ! -s \$generated_dir\/search-data\.json/)
 })

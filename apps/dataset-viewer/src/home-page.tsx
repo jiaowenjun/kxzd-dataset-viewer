@@ -1,4 +1,5 @@
 import { ArrowRight } from 'lucide-react'
+import { FIRST_READING_PAGE } from './catalog'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ButtonGroup } from '@/components/ui/button-group'
@@ -13,7 +14,9 @@ import './home-page.css'
 
 const VIEWER_REPOSITORY = 'https://github.com/jiaowenjun/kxzd-dataset-viewer'
 const SOURCE_EDITION_URL = 'https://www.shuge.org/view/kang_xi_zi_dian/'
-const READER_URL = '?page=312'
+const READER_URL = `?page=${FIRST_READING_PAGE}`
+// 第 312 页同时具备大字、小字和书名框，供首页演示各图层。
+const PREVIEW_URL = '?page=312&view=preview'
 const OCR_MODES = [['layout', '排版'], ['text', '纯文本']] as const
 const OUTLINE_MODES = [['largeGlyph', '大字'], ['smallGlyph', '小字'], ['bookTitle', '书名']] as const
 
@@ -224,7 +227,7 @@ function ReaderPreview() {
         </div>
       </figcaption>
       <div className="home-preview__stage">
-        <iframe ref={frame} id="reader-preview" src={`${READER_URL}&view=preview`} title="康熙字典阅读器实时预览" loading="lazy" />
+        <iframe ref={frame} id="reader-preview" src={PREVIEW_URL} title="康熙字典阅读器实时预览" loading="lazy" />
       </div>
     </figure>
   )

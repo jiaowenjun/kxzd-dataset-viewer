@@ -191,7 +191,7 @@ test('the located hit is the one the search lists, and it selects whole cells', 
 test('a page resolves to its place in the contents, from the volume down to the radical', () => {
   const titles = (page: number) => tocPath(toc, page).map(node => node.title)
   deepEqual(titles(53), [])
-  deepEqual(titles(54), ['總目'])
+  deepEqual(titles(54), [])
   deepEqual(titles(310), ['子集', '子集上'])
   deepEqual(titles(312), ['子集', '子集上', '一部'])
   deepEqual(titles(329), ['子集', '子集上', '一部'])
@@ -200,8 +200,8 @@ test('a page resolves to its place in the contents, from the volume down to the 
   deepEqual(titles(7731), ['備考', '亥集備考'])
 })
 
-test('the generated search data is every annotated page in book order, without whitespace', () => {
-  equal(leaves.length, annotatedPages.length)
+test('the generated search data is every available annotated page in book order, without whitespace', () => {
+  deepEqual(leaves.map(([page]) => page), annotatedPages.filter(entry => entry.page >= 310).map(entry => entry.page))
   const index: SearchIndex = searchIndex(leaves, tocStarts(toc))
   ok(index.pages.every((page, at) => !at || page > index.pages[at - 1]))
   // 连读的叶直接相接，其余（页码不相邻，或后叶是卷、部的首页）以换行分隔；末叶以换行收尾。
@@ -209,7 +209,7 @@ test('the generated search data is every annotated page in book order, without w
   ok(index.text.endsWith('\n'))
   ok(!/\s/.test(index.text.replaceAll('\n', '')), '正文里除叶间的换行不留空白')
   // 抽查首叶、示例页和末叶：与标注里去掉空白的转写一致。
-  for (const page of [8, 312, 314, 349, 7731]) {
+  for (const page of [310, 312, 314, 349, 7731]) {
     const file = annotationFile.get(page)
     ok(file, `分集清单应登记第 ${page} 页标注`)
     const doc = JSON.parse(readFileSync(file, 'utf8'))

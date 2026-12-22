@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { desktopPages, type DesktopPage } from './desktop-pages'
 import { nextFontGroup, savingData, scheduleBackground, warmFonts, type FontMode } from './page-fonts'
 import {
-  pageDirectory, visiblePageDirectory,
-  type DatasetIndex, type PageDirectory, type PageDirectoryOptions, type PageEntry,
+  pageDirectory, viewerCoverageStatus, visiblePageDirectory,
+  type CoveragePage, type DatasetIndex, type PageDirectory, type PageDirectoryOptions, type PageEntry,
 } from './catalog'
 
 async function readJson(path: string, signal?: AbortSignal) {
@@ -38,15 +38,15 @@ export async function loadDirectory(signal: AbortSignal,
         image_status: 'available' | 'not_available'
         image: { path: string; width: number; height: number; sha256: string } | null
       }[] },
-      { pages: { page: number; status: 'pending' | 'unannotated' | 'blank' }[] },
+      { pages: CoveragePage[] },
     ] = await Promise.all([
       readJson(`data/${collection.manifest}`, signal),
       readJson(`data/${collection.name}/labels/coverage.json`, signal),
     ])
-    const coverageByPage = new Map(coverage.pages.map(item => [item.page, item.status]))
+    const coverageByPage = new Map(coverage.pages.map(item => [item.page, viewerCoverageStatus(item)]))
     return {
-      blank: coverage.pages.filter(item => item.status === 'blank').map(item => item.page),
-      unannotated: coverage.pages.filter(item => item.status === 'unannotated').map(item => item.page),
+      blank: coverage.pages.filter(item => coverageByPage.get(item.page) === 'blank').map(item => item.page),
+      unannotated: coverage.pages.filter(item => coverageByPage.get(item.page) === 'unannotated').map(item => item.page),
       pages: manifest.pages.map(item => {
         const image = item.image_status === 'available' && item.image
           ? `data/${collection.name}/${item.image.path}` : null
