@@ -148,15 +148,16 @@ make app-windows   # 等于 pnpm --dir apps/dataset-desktop tauri build --bundle
 
 ### 图标
 
-`app-icon.svg` 是源文件：纸色圆角方块、朱红双边栏、墨色鱼尾。修改后重新生成整套图标：
+`app-icon.svg` 保留了 `1664-02-07196-5EB7.svg` 的「康」字路径，并定义纸色和墨色。生成脚本按固定种子模拟纸纤维、墨粒和笔画边缘的洇墨。16 像素图标单独对齐了横画，改动字形或位置后需复查这一档。
+
+常规构建直接使用仓库中的图标。修改图稿后，在 macOS 上准备 `rsvg-convert`、系统自带的 `iconutil` 和装有 NumPy、Pillow 的 Python 环境。按仓库根目录说明设置外置临时目录，再从仓库根目录运行以下命令。末尾的 PNG 路径可省略。
 
 ```sh
-rsvg-convert -w 1024 -h 1024 app-icon.svg -o app-icon.png
-pnpm --dir apps/dataset-desktop tauri icon app-icon.png
-python3 apps/dataset-desktop/scripts/pack-installer-ico.py
+python3 apps/dataset-desktop/scripts/generate-icons.py "$TMPDIR/kang-1024.png"
 ```
 
-`tauri icon` 生成的 `icons/icon.ico` 条目是 PNG 压缩的，供 exe 资源嵌入。NSIS 安装器要另用 `icons/icon-installer.ico`（最后一步生成，需要 Pillow）：它的条目一律是未压缩的 BMP，makensis 解析 PNG 条目会显示异常；tauri-bundler 也只有显式配置 `installerIcon` 才给安装器换图标，否则是 NSIS 内置的默认图标。两个 ico 不要互相覆盖。
+- `icons/` 包含 macOS ICNS、Tauri PNG、Windows 程序和安装器图标。`icon.ico` 内嵌 PNG，`icon-installer.ico` 将同一套图像转成未压缩的 BMP，兼容 NSIS 安装和卸载界面。
+- `../dataset-viewer/src/assets/` 包含浏览器标签的多尺寸 `favicon.ico`、首页和高清标签共用的 `kang.png`，以及由系统裁切圆角的 `apple-touch-icon.png`。Vite 会将它们放入站点的 `assets/` 目录。
 
 ## 环境变量
 
@@ -181,10 +182,11 @@ apps/dataset-desktop/
 ├── package.json          # @tauri-apps/cli；viewer 脚本把查看器构建到 dist-viewer/，sample 脚本把示例打包到 dist-sample/
 ├── .cargo/config.toml    # target/ 指到仓库的 var/
 ├── app-icon.svg          # 图标源文件
-├── icons/                # 由 tauri icon 生成；icon-installer.ico 由 scripts/pack-installer-ico.py 生成
+├── icons/                # 桌面与安装器图标
 ├── scripts/
 │   ├── pack-sample.ts    # 打包内置的两页示例（站点形态，不带查看器）
 │   ├── index-modelscope.mjs  # 从固定提交生成文件索引
+│   ├── generate-icons.py     # 从 app-icon.svg 生成桌面和网页图标
 │   ├── pack-installer-ico.py  # NSIS 安装器图标：未压缩 BMP 条目的 ico
 │   └── smoke.mjs         # 启动检查，macOS 与 Windows 共用
 └── src/

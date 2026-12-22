@@ -1,8 +1,9 @@
-import { ArrowRight, BookMarked } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ButtonGroup } from '@/components/ui/button-group'
 import huggingFaceIcon from './assets/huggingface.png'
+import kangIcon from './assets/kang.png'
 import modelScopeIcon from './assets/modelscope.png'
 import {
   readOcrStateMessage, readOutlineStateMessage, SELECT_PREVIEW_OCR, SELECT_PREVIEW_OUTLINE,
@@ -235,7 +236,7 @@ export function HomePage() {
     <main className="home-page">
       <header className="home-topbar" aria-label="首页导航">
         <a className="home-brand" href="./" aria-label="康熙字典数据集首页">
-          <span className="home-brand__mark" aria-hidden><BookMarked size={18} strokeWidth={2.1} /></span>
+          <img className="home-brand__mark" src={kangIcon} width="28" height="28" alt="" />
           <span>康熙字典 · 数据集</span>
         </a>
         <a className="home-github" href={VIEWER_REPOSITORY} target="_blank" rel="noreferrer" aria-label="打开查看器 GitHub 仓库" title="查看器 GitHub 仓库">

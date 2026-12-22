@@ -1,21 +1,20 @@
-"""从 app-icon.png 生成 icons/icon-installer.ico（NSIS 安装器与卸载器专用）。
+"""从 icons/icon.ico 生成 icons/icon-installer.ico（NSIS 安装器与卸载器专用）。
 
 为什么单独一个 ico（weimo-douban/app 实测踩过的坑）：
   1. tauri-bundler 只在显式配置 bundle > windows > nsis > installerIcon 时才给 makensis
      传 MUI_ICON，不配则安装器本体用的是 NSIS 内置的默认图标；
   2. makensis 解析 PNG 压缩条目的 ico 会显示异常（NSIS 社区已知问题），所以这里的条目
-     一律是未压缩的 BMP——与 icons/icon.ico（tauri icon 生成，PNG 条目，供 exe 资源嵌入）
+     一律是未压缩的 BMP——与 icons/icon.ico（PNG 条目，供 exe 资源嵌入）
      刻意不同，两个文件不要互相覆盖。
 
-依赖 Pillow（python3 -m pip install pillow）。先按 README 用 rsvg-convert 渲染出
-app-icon.png，再运行本脚本；按脚本自身定位，任意工作目录均可。
+依赖 Pillow（python3 -m pip install pillow）。由 generate-icons.py 自动调用。
 """
 import struct
 import sys
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent.parent
-SOURCE = APP_DIR / 'app-icon.png'
+SOURCE = APP_DIR / 'icons' / 'icon.ico'
 TARGET = APP_DIR / 'icons' / 'icon-installer.ico'
 SIZES = (16, 24, 32, 48, 64, 256)
 
@@ -55,10 +54,11 @@ def main():
     except ImportError:
         sys.exit('缺 Pillow：python3 -m pip install pillow')
     if not SOURCE.is_file():
-        sys.exit(f'缺 {SOURCE.name}：先按 README 用 rsvg-convert 渲染 app-icon.svg')
+        sys.exit(f'缺 {SOURCE.name}：请运行 generate-icons.py')
 
-    master = Image.open(SOURCE).convert('RGBA')
-    entries = [dib_entry(master.resize((size, size), Image.LANCZOS)) for size in SIZES]
+    # 保留逐档调整的字形，尤其是 16px 的横画。
+    with Image.open(SOURCE) as icon:
+        entries = [dib_entry(icon.ico.getimage((size, size)).convert('RGBA')) for size in SIZES]
 
     out = bytearray(struct.pack('<HHH', 0, 1, len(entries)))
     offset = 6 + 16 * len(entries)
