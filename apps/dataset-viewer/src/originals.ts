@@ -1,19 +1,23 @@
 // One request at a time. A speculative transfer becomes the foreground request on page turn.
 export function originalQueue(load: (url: string, signal: AbortSignal, speculative: boolean) => Promise<Blob>) {
-  let slot: { url: string; controller: AbortController; pending: Promise<Blob> } | undefined
+  return singleRequest(load)
+}
 
-  function retain(url?: string) {
-    if (!slot || slot.url === url) return
+export function singleRequest<K, T>(load: (key: K, signal: AbortSignal, speculative: boolean) => Promise<T>) {
+  let slot: { key: K; controller: AbortController; pending: Promise<T> } | undefined
+
+  function retain(key?: K) {
+    if (!slot || slot.key === key) return
     slot.controller.abort()
     slot = undefined
   }
 
-  function get(url: string, speculative = false) {
-    retain(url)
+  function get(key: K, speculative = false) {
+    retain(key)
     if (!slot) {
       const controller = new AbortController()
-      const pending = load(url, controller.signal, speculative)
-      slot = { url, controller, pending }
+      const pending = load(key, controller.signal, speculative)
+      slot = { key, controller, pending }
       pending.catch(() => { if (slot?.pending === pending) slot = undefined })
     }
     return slot.pending

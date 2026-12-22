@@ -12,6 +12,7 @@
 use std::{borrow::Cow, future::Future, path::PathBuf, pin::Pin, sync::{Arc, RwLock}};
 use axum::{Router, body::Body, extract::{Path, Query, Request, State}, http::{header, HeaderMap, HeaderValue, Method, StatusCode}, middleware::Next, response::{IntoResponse, Response}, routing::{any, get, post}, Json};
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use tokio_util::io::ReaderStream;
 
 use crate::download::Downloader;
@@ -68,7 +69,7 @@ pub struct Server {
   downloader: Arc<Downloader>,
   pick_folder: PickFolder,
   /// 当前选中的数据集目录（启动时可以原样记下一个暂不可用的路径）。
-  dataset: RwLock<Option<PathBuf>>,
+  dataset: RwLock<(Option<PathBuf>, String)>,
   /// 最近一次被拒绝的选择，供示例提示条说明原因。
   rejected: RwLock<Option<String>>,
   /// 数据集换成另一个可用目录后的回调（记住目录、刷新菜单等）。
@@ -78,6 +79,11 @@ pub struct Server {
 /// 相对路径按当前工作目录补全，符号链接原样保留（给人看的还是他选的那个路径）。
 pub fn absolute(path: PathBuf) -> PathBuf {
   std::path::absolute(&path).unwrap_or(path)
+}
+
+// 每次成功选择都换标识。目录与标识一起加锁，不能把旧标识发给新目录。
+fn new_dataset_id() -> String {
+  format!("{:032x}", fastrand::u128(..))
 }
 
 impl Server {
@@ -95,7 +101,7 @@ impl Server {
       sample,
       downloader,
       pick_folder,
-      dataset: RwLock::new(dataset.map(absolute)),
+      dataset: RwLock::new((dataset.map(absolute), new_dataset_id())),
       rejected: RwLock::new(None),
       changed: RwLock::new(None),
     }
@@ -138,16 +144,16 @@ impl Server {
   /// 当前可用的数据集目录。选过但不可用（外置盘没接上、不是数据集目录）时
   /// 为 `None`，窗口里显示的是内置示例。
   pub fn usable_dataset(&self) -> Option<PathBuf> {
-    self
-      .dataset
-      .read()
-      .expect("数据集锁中毒")
-      .clone()
-      .filter(|path| dataset_problem(Some(path)).is_none())
+    self.source().0
+  }
+
+  fn source(&self) -> (Option<PathBuf>, String) {
+    let (root, id) = self.dataset.read().expect("数据集锁中毒").clone();
+    (root.filter(|path| dataset_problem(Some(path)).is_none()), id)
   }
 
   pub fn snapshot(&self) -> Snapshot {
-    let dataset = self.dataset.read().expect("数据集锁中毒").clone();
+    let dataset = self.dataset.read().expect("数据集锁中毒").0.clone();
     let problem = dataset_problem(dataset.as_deref())
       .or_else(|| self.rejected.read().expect("拒绝记录锁中毒").clone());
     Snapshot {
@@ -166,7 +172,7 @@ impl Server {
       *self.rejected.write().expect("拒绝记录锁中毒") = Some(problem);
       return self.snapshot();
     }
-    *self.dataset.write().expect("数据集锁中毒") = Some(path);
+    *self.dataset.write().expect("数据集锁中毒") = (Some(path), new_dataset_id());
     *self.rejected.write().expect("拒绝记录锁中毒") = None;
     let snapshot = self.snapshot();
     let changed = self.changed.read().expect("监听者锁中毒").clone();
@@ -254,10 +260,10 @@ async fn serve_index(State(server): State<Arc<Server>>) -> Response {
   };
   // 桌面端复用 Web 查看器构建产物，但默认应直接进入阅读器，不展示网页推广页。
   // 标记由前端入口读取，不暴露给站点部署。
+  let (dataset, id) = server.source();
+  let scope = if dataset.is_some() { format!(r#"window.__KXZD_DATASET__="{id}";"#) } else { String::new() };
   let index = String::from_utf8_lossy(&index)
-    .into_owned()
-    .replacen("</head>", "<script>window.__KXZD_DESKTOP__=true;</script></head>", 1);
-  let dataset = server.usable_dataset();
+    .replacen("</head>", &format!("<script>window.__KXZD_DESKTOP__=true;{scope}</script></head>"), 1);
   let download_ui = DOWNLOAD_UI;
   match dataset {
     Some(root) => respond(
@@ -310,27 +316,44 @@ async fn serve_asset(State(server): State<Arc<Server>>, Path(path): Path<String>
   }
 }
 
-/// 标注和数据文件：有可用的数据集目录就从它读，否则取内置示例里的同名文件。
+#[derive(Deserialize)]
+struct ResourceKey {
+  dataset: Option<String>,
+  sha256: Option<String>,
+}
+
+/// 标注和数据文件走同一套目录隔离和缓存校验。
 async fn serve_annotation(
-  State(server): State<Arc<Server>>,
-  Path(path): Path<String>,
-  method: Method,
+  state: State<Arc<Server>>, Path(path): Path<String>, method: Method,
+  key: Query<ResourceKey>, headers: HeaderMap,
 ) -> Response {
-  match server.usable_dataset() {
-    Some(root) => send_file(annotation_file(&root, &path), method == Method::HEAD).await,
-    None => send_embedded(&*server.sample, &format!("annotations/{path}"), method == Method::HEAD),
+  if annotation_file(std::path::Path::new(""), &path).is_none() {
+    return StatusCode::NOT_FOUND.into_response();
   }
+  serve_file(state, Path(format!("annotations/{path}")), method, key, headers).await
 }
 
 async fn serve_file(
   State(server): State<Arc<Server>>,
   Path(path): Path<String>,
   method: Method,
+  Query(key): Query<ResourceKey>,
+  headers: HeaderMap,
 ) -> Response {
   if path.starts_with('.') || path.ends_with(".part") {
     return StatusCode::NOT_FOUND.into_response();
   }
-  match server.usable_dataset() {
+  let (dataset, id) = server.source();
+  if key.dataset.as_ref().is_some_and(|asked| dataset.is_none() || *asked != id) {
+    return uncached_error(StatusCode::CONFLICT);
+  }
+  let head = method == Method::HEAD;
+  let cache = if method == Method::GET || head {
+    cache_policy(&path, &id, &key, &headers)
+  } else {
+    Cache::None
+  };
+  match dataset {
     Some(root) if path == "fonts.css" && !root.join("fonts.css").is_file() && root.join("fonts").is_dir() => {
       respond(FONT_CSS, "text/css; charset=utf-8")
     }
@@ -346,12 +369,12 @@ async fn serve_file(
         collections.retain(|item| names.iter().any(|name| item["name"] == *name));
         return respond(catalog.to_string().as_bytes(), "application/json");
       }
-      send_file(resolve(&root, &path), method == Method::HEAD).await
+      send_file(resolve(&root, &path), head, Cache::None).await
     }
-    Some(root) => send_file(resolve(&root, &path), method == Method::HEAD).await,
+    Some(root) => send_file(resolve(&root, &path), head, cache).await,
     None => match server.downloader.sample_font_root(&path) {
       Some(_) if path == "fonts.css" => respond(FONT_CSS, "text/css; charset=utf-8"),
-      Some(root) => send_file(resolve(&root, &path), method == Method::HEAD).await,
+      Some(root) => send_file(resolve(&root, &path), head, Cache::None).await,
       None => send_embedded(&*server.sample, &path, method == Method::HEAD),
     },
   }
@@ -379,8 +402,7 @@ fn send_embedded(sample: &dyn Assets, path: &str, head: bool) -> Response {
   response
 }
 
-/// 本机磁盘够快，一律 no-store：换了数据集目录之后，同一路径不会读到
-/// 上一个目录留下的旧缓存。
+/// 入口、清单、样式和内嵌资源始终重新读取。
 fn respond(body: &[u8], mime: &str) -> Response {
   (
     [(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "no-store")],
@@ -389,9 +411,55 @@ fn respond(body: &[u8], mime: &str) -> Response {
     .into_response()
 }
 
+enum Cache<'a> {
+  None,
+  Image(&'a str),
+  Revalidate { id: &'a str, headers: &'a HeaderMap },
+}
+
+fn cache_policy<'a>(path: &str, id: &'a str, key: &'a ResourceKey, headers: &'a HeaderMap) -> Cache<'a> {
+  let extension = path.rsplit('.').next().unwrap_or("");
+  if matches!(extension, "jpg" | "jpeg" | "webp") && key.dataset.is_some() {
+    if let Some(hash) = key.sha256.as_deref().filter(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit())) {
+      return Cache::Image(hash);
+    }
+  }
+  let annotation = (path.starts_with("annotations/") || path.contains("/labels/annotations/"))
+    && (path.ends_with(".json") || path.ends_with(".json.gz"));
+  if annotation || matches!(extension, "ttf" | "woff" | "woff2" | "otf") {
+    return Cache::Revalidate { id, headers };
+  }
+  Cache::None
+}
+
+fn uncached_error(status: StatusCode) -> Response {
+  (status, [(header::CACHE_CONTROL, "no-store")]).into_response()
+}
+
+/// 只将已经验证的字节放进长期缓存。摘要错误时不把坏文件留给后续重试。
+async fn verified_image(file: tokio::fs::File, size: u64, hash: &str, mime: &str, head: bool) -> Response {
+  use tokio::io::AsyncReadExt;
+  let mut bytes = Vec::with_capacity(size as usize + 1);
+  if file.take(size + 1).read_to_end(&mut bytes).await.is_err() {
+    return uncached_error(StatusCode::INTERNAL_SERVER_ERROR);
+  }
+  if !format!("{:x}", Sha256::digest(&bytes)).eq_ignore_ascii_case(hash) {
+    return uncached_error(StatusCode::UNPROCESSABLE_ENTITY);
+  }
+  let len = bytes.len().to_string();
+  (
+    [
+      (header::CONTENT_TYPE, mime),
+      (header::CONTENT_LENGTH, len.as_str()),
+      (header::CACHE_CONTROL, "private, max-age=31536000, immutable"),
+    ],
+    if head { Body::empty() } else { Body::from(bytes) },
+  ).into_response()
+}
+
 /// 从磁盘流式发送；目录和打不开的路径一律 404。
-async fn send_file(file: Option<PathBuf>, head: bool) -> Response {
-  let not_found = || StatusCode::NOT_FOUND.into_response();
+async fn send_file(file: Option<PathBuf>, head: bool, cache: Cache<'_>) -> Response {
+  let not_found = || uncached_error(StatusCode::NOT_FOUND);
   let Some(path) = file else {
     return not_found();
   };
@@ -405,6 +473,12 @@ async fn send_file(file: Option<PathBuf>, head: bool) -> Response {
     return not_found();
   }
   let mime = mime_guess::from_path(&path).first_or_octet_stream();
+  // 超过查看器的单图缓存上限时保持流式传输，由查看器校验摘要。
+  if let Cache::Image(hash) = cache {
+    if meta.len() <= 8 * 1024 * 1024 {
+      return verified_image(file, meta.len(), hash, mime.as_ref(), head).await;
+    }
+  }
   let mut response = (
     [
       (header::CONTENT_TYPE, mime.to_string()),
@@ -414,6 +488,27 @@ async fn send_file(file: Option<PathBuf>, head: bool) -> Response {
     Body::empty(),
   )
     .into_response();
+  if let Cache::Revalidate { id, headers } = cache {
+    if let Ok(modified) = meta.modified() {
+      if let Ok(age) = modified.duration_since(std::time::UNIX_EPOCH) {
+        // 修改日期只有秒精度，同秒换目录时也必须由带目录标识的标签确认。
+        let tag = format!(r#"W/"{id}-{}-{}""#, meta.len(), age.as_nanos());
+        let out = response.headers_mut();
+        out.insert(header::CACHE_CONTROL, HeaderValue::from_static("private, no-cache"));
+        out.insert(header::ETAG, tag.parse().unwrap());
+        // HTTP 日期的年份最多四位。
+        if age.as_secs() < 253_402_300_800 {
+          out.insert(header::LAST_MODIFIED, httpdate::fmt_http_date(modified).parse().unwrap());
+        }
+        if headers.get(header::IF_NONE_MATCH).and_then(|h| h.to_str().ok())
+          .is_some_and(|values| values.split(',').any(|value| value.trim() == tag)) {
+          out.remove(header::CONTENT_LENGTH);
+          *response.status_mut() = StatusCode::NOT_MODIFIED;
+          return response;
+        }
+      }
+    }
+  }
   if !head {
     *response.body_mut() = Body::from_stream(ReaderStream::with_capacity(file, 64 * 1024));
   }
@@ -774,6 +869,89 @@ mod tests {
     assert_eq!(response.headers().get(header::CACHE_CONTROL).unwrap(), "no-store");
     let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     assert_eq!(body.as_ref(), bytes);
+  }
+
+  async fn dataset_id(router: &Router) -> String {
+    let response = send(router, "GET", "/").await;
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    let html = text(response).await;
+    html.split("window.__KXZD_DATASET__=\"").nth(1).unwrap().split('"').next().unwrap().to_owned()
+  }
+
+  #[tokio::test]
+  async fn cache_keys_follow_dataset_selection_and_verified_image_bytes() {
+    let a = dataset(false);
+    let b = dataset(false);
+    std::fs::write(a.path().join("scan.jpg"), b"abc").unwrap();
+    std::fs::write(b.path().join("scan.jpg"), b"xyz").unwrap();
+    let app = server(Some(a.path()));
+    let router = app.router();
+    let id = dataset_id(&router).await;
+    let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    let url = format!("/scan.jpg?dataset={id}&sha256={digest}");
+    let image = send(&router, "GET", &url).await;
+    assert!(image.headers()[header::CACHE_CONTROL].to_str().unwrap().contains("immutable"));
+    assert_eq!(text(image).await, "abc");
+    let catalog = send(&router, "GET", &format!("/data/catalog.json?dataset={id}&sha256={digest}")).await;
+    assert_eq!(catalog.headers()[header::CACHE_CONTROL], "no-store");
+    app.select(Some(b.path().to_owned()));
+    let other = dataset_id(&router).await;
+    assert_ne!(id, other);
+    assert_eq!(send(&router, "GET", &url).await.status(), StatusCode::CONFLICT);
+    let wrong = send(&router, "GET", &url.replace(&id, &other)).await;
+    assert_eq!(wrong.headers()[header::CACHE_CONTROL], "no-store");
+    assert_ne!(wrong.status(), StatusCode::OK);
+    std::fs::remove_file(b.path().join("data/catalog.json")).unwrap();
+    assert_eq!(send(&router, "GET", &url.replace(&id, &other)).await.status(), StatusCode::CONFLICT);
+  }
+
+  #[tokio::test]
+  async fn oversized_images_keep_streaming_and_missing_images_are_not_cached() {
+    let dir = dataset(false);
+    let router = server(Some(dir.path())).router();
+    let id = dataset_id(&router).await;
+    let url = format!("/large.jpg?dataset={id}&sha256={}", "0".repeat(64));
+    let missing = send(&router, "GET", &url).await;
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+    assert_eq!(missing.headers()[header::CACHE_CONTROL], "no-store");
+    let file = std::fs::File::create(dir.path().join("large.jpg")).unwrap();
+    file.set_len(9 * 1024 * 1024).unwrap();
+    let response = send(&router, "GET", &url).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+  }
+
+  #[tokio::test]
+  async fn cache_validators_do_not_cross_datasets_or_validate_on_date_alone() {
+    let a = dataset(false);
+    let b = dataset(false);
+    let app = server(Some(a.path()));
+    let router = app.router();
+    for path in ["annotations/test.json.gz", "data/book/labels/annotations/test.json", "fonts/guji-large.ttf"] {
+      for (root, bytes) in [(&a, "old"), (&b, "new")] {
+        let file = root.path().join(path);
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(file, bytes).unwrap();
+      }
+      app.select(Some(a.path().to_owned()));
+      let url = format!("/{path}");
+      let response = send(&router, "GET", &url).await;
+      assert_eq!(response.headers()[header::CACHE_CONTROL], "private, no-cache");
+      let tag = response.headers()[header::ETAG].clone();
+      let date = response.headers()[header::LAST_MODIFIED].clone();
+      let revalidate = || Request::builder().uri(&url).header(header::IF_NONE_MATCH, &tag)
+        .header(header::IF_MODIFIED_SINCE, &date).body(Body::empty()).unwrap();
+      let cached = router.clone().oneshot(revalidate()).await.unwrap();
+      assert_eq!(cached.status(), StatusCode::NOT_MODIFIED);
+      assert_eq!(cached.headers()[header::ETAG], tag);
+      assert_eq!(text(cached).await, "");
+      app.select(Some(b.path().to_owned()));
+      let changed = router.clone().oneshot(revalidate()).await.unwrap();
+      assert_ne!(changed.headers()[header::ETAG], tag);
+      assert_eq!(text(changed).await, "new");
+      let date_only = Request::builder().uri(&url).header(header::IF_MODIFIED_SINCE, &date).body(Body::empty()).unwrap();
+      assert_eq!(router.clone().oneshot(date_only).await.unwrap().status(), StatusCode::OK);
+    }
   }
 
   #[tokio::test]

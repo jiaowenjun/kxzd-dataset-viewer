@@ -95,7 +95,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
   const preview = mode === 'preview'
   const [index, setIndex] = useState<PageDirectory | null>(null)
   const [loadError, setLoadError] = useState('')
-  const [pageNo, setPageNo] = useState(preview ? DEFAULT_PAGE : initialPage)
+  const [targetPage, setPageNo] = useState(preview ? DEFAULT_PAGE : initialPage)
   // 悬停「线框」菜单里某一勾选行时的预览：只画这一行的线框，其余暂时隐藏（分项一行是它自己，组名一行是整组）。
   const [previewLayers, setPreviewLayers] = useState<readonly OutlineLayer[] | null>(null)
   // 线框：菜单里的勾选是配置（浏览器记住），「线框」按钮只管显隐；预览期间只画预览的那几层。
@@ -139,11 +139,19 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
     return () => controller.abort()
   }, [skipBlankPages])
 
-  const indexAt = index?.pages.indexOf(pageNo) ?? -1
-  const { entry, fontEntry, error: pageError } = usePageEntry(index, pageNo)
+  // 连续翻页从最新目标继续走，页码、目录和阅读进度只跟随已显示的页面。
+  const indexAt = index?.pages.indexOf(targetPage) ?? -1
+  const { entry, prepared, fontEntry, error: pageError } = usePageEntry(index, targetPage, mode === 'desktop', setPageNo)
+  const pageNo = entry?.page ?? targetPage
+  const [slowTarget, setSlowTarget] = useState<number>()
+  useEffect(() => {
+    if (pageNo === targetPage) return
+    const timer = setTimeout(() => setSlowTarget(targetPage), 500)
+    return () => { clearTimeout(timer); setSlowTarget(undefined) }
+  }, [pageNo, targetPage])
   const pageFonts = usePageFonts(fontEntry)
   const font = useRenderSmallFont(entry ? pageFonts || index?.fontFormat === 'woff2' : undefined, ocrMode === 'layout')
-  const annotations = useScanAnnotations(entry)
+  const annotations = useScanAnnotations(entry, prepared)
   useWarmFonts(index, fontEntry, !!entry && !!annotations.image, showOcr && !preview ? ocrMode : undefined)
   const ocr = annotations.data?.ocr
   const hasOcr = !!ocr
@@ -206,7 +214,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
   }, [pageNo, index, preview])
 
   // 离开目标页后这项就作废：那一页没有可用正文时它一直没被用掉，不该等到日后再翻回来才生效。
-  useEffect(() => { if (locate && locate.page !== pageNo) setLocate(null) }, [locate, pageNo])
+  useEffect(() => { if (locate && locate.page !== targetPage) setLocate(null) }, [locate, targetPage])
 
   const step = useCallback((direction: -1 | 1) => {
     const target = direction < 0 ? previous : next
@@ -326,7 +334,8 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
               onSelect={(page, needle, atEnd) => { setPageNo(page); setLocate({ page, needle, atEnd }) }} />
           </TopBar>
           {/* 标注栏：「线框」「文本」两个分裂按钮；标注状态（载入中、此页暂无标注等）是下面的一行小字。 */}
-          <TopBar side="end" label="文本与线框标注" status={annotations.status}>
+          <TopBar side="end" label="文本与线框标注" status={pageNo !== targetPage && slowTarget === targetPage
+            ? `正在打开第 ${targetPage} 页…` : pageError ?? annotations.status}>
             <OutlineControls annotations={annotations} enabled={outline.enabled} onChange={outline.setEnabled} shown={outline.shown}
               open={openMenu === 'outline'}
               onToggle={outline.toggle} onPreview={setPreviewLayers} onMenuOpenChange={menuChanged('outline')} />

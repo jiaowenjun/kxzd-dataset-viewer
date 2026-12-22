@@ -3,13 +3,14 @@ import { ChevronDown, Frame } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ButtonGroup, ButtonGroupSeparator } from '@/components/ui/button-group'
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuGroup, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { readAnnotation, scanMatchesSize, type PageDirectory, type PageEntry } from './catalog'
+import { scanMatchesSize, type PageDirectory, type PageEntry } from './catalog'
 import { ProgressiveScan, previewUrl } from './progressive-scan'
-import { parseAnnotations } from './page-document'
+import type { DesktopPage } from './desktop-pages'
+import { loadAnnotations, type AnnotationResult } from './load-annotations'
 import { MatrixPage } from './renderer/MatrixPage'
 import { cellAt, cellRange, projectSelection, type OcrRange } from './ocr-selection'
 import { LayoutSelection, PlainText } from './ocr-selection-views'
-import { bookTitlePath, matchesScan, type Polygon, type ScanAnnotations } from './scan-annotations'
+import { bookTitlePath, type Polygon, type ScanAnnotations } from './scan-annotations'
 import { findText } from './search'
 import { useScanView, type useScanZoom } from './use-scan-view'
 import { type OutlineLayer, type OutlineVisibility } from './use-outline-layers'
@@ -30,51 +31,32 @@ const layers = groups.flatMap(group => group.layers)
 const drawOrder: OutlineLayer[] = ['smallGlyph', 'body', 'small', 'largeGlyph', 'circledGlyph', 'bookTitle', 'frame']
 
 type ImageSize = { width: number; height: number; original?: boolean }
-type Result = { page: number; data: ScanAnnotations | null; status: string }
 
-export function useScanAnnotations(entry?: PageEntry) {
-  const [result, setResult] = useState<Result>()
-  const [image, onImage] = useState<ImageSize | null>()
+export function useScanAnnotations(entry?: PageEntry, prepared?: DesktopPage) {
+  const [result, setResult] = useState<AnnotationResult>()
+  const [loaded, onImage] = useState<ImageSize | null>()
   // WebKit 可能在普通 effect 前就返回图片缓存或 404，换页时先清掉上一张的状态。
   useLayoutEffect(() => { onImage(undefined) }, [entry])
   useEffect(() => {
     setResult(undefined)
-    if (!entry?.image) return
-    const annotation = entry.annotation
-    if (!annotation) {
-      setResult({ page: entry.page, status: '此页暂无标注', data: null })
-      return
-    }
+    if (!entry?.image || prepared) return
     const controller = new AbortController()
-    const { signal } = controller
-    const finish = (status: string, data: ScanAnnotations | null = null) => {
-      if (!signal.aborted) setResult({ page: entry.page, status, data })
-    }
-    const load = async () => {
-      try {
-        const response = await fetch(import.meta.env.BASE_URL + annotation, { signal })
-        if (response.status === 404 || response.headers.get('content-type')?.includes('text/html'))
-          return finish('此页暂无标注')
-        if (!response.ok) return finish('标注读取失败')
-        const data = parseAnnotations(await readAnnotation(response, annotation), entry.page)
-        if (!matchesScan(data, entry)) return finish('标注与原图不符')
-        if (!data.ocr && !layers.some(key => data.shapes[key].length)) return finish('此页暂无标注')
-        finish('', data)
-      } catch {
-        finish('标注读取失败')
-      }
-    }
-    void load()
+    void loadAnnotations(entry, path => import.meta.env.BASE_URL + path, controller.signal).then(value => {
+      if (!controller.signal.aborted) setResult(value)
+    })
     return () => controller.abort()
-  }, [entry])
+  }, [entry, prepared])
 
-  const current = entry && result?.page === entry.page ? result : undefined
+  const current = prepared?.annotations ?? (entry && result?.page === entry.page ? result : undefined)
+  const scan = prepared?.scan
+  const image: ImageSize | null | undefined = loaded !== undefined ? loaded : scan
+    ? { width: scan.naturalWidth, height: scan.naturalHeight } : scan
   const mismatch = image && (!entry || !scanMatchesSize(image.original ? { ...entry, preview: undefined } : entry, image))
   const status = mismatch ? '标注与原图不符'
     : !entry?.image ? '暂无原图' : current?.status ?? '正在载入标注…'
   const loading = !!entry?.image && !current && !mismatch
   // 外置卷暂不可用时，已通过清单校验的正文和排版仍能浏览。
-  return { data: status ? null : current?.data, status, loading, image, onImage }
+  return { data: status ? null : current?.data, status, loading, image, onImage, scan }
 }
 
 type LayerProps = { annotations: ReturnType<typeof useScanAnnotations>; visible: OutlineVisibility }
@@ -321,23 +303,40 @@ const Outlines = memo(function Outlines({ data, visible }: { data: ScanAnnotatio
   ))
 })
 
+// 桌面回环服务使用 no-store。直接挂载已解码的节点，避免重新设置 src 触发第二次读盘。
+function DecodedScan({ scan, alt }: { scan: HTMLImageElement; alt: string }) {
+  const host = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    scan.className = 'scan-image'
+    scan.alt = alt
+    scan.draggable = false
+    host.current!.append(scan)
+    return () => scan.remove()
+  }, [scan, alt])
+  return <div ref={host} style={{ display: 'contents' }} />
+}
+
 function ScanPage({ entry, directory, preview, next, annotations, visible, highlight, sizing }: ScanProps & {
   highlight?: Polygon[]
 }) {
-  const { data, image, onImage } = annotations
-  const [previewFailed, setPreviewFailed] = useState(false)
+  const { data, image, onImage, scan } = annotations
+  const [previewFailed, setPreviewFailed] = useState(scan === null)
+  const alt = `康熙字典第 ${entry.page} 页${entry.preview ? '扫描预览图' : '原始扫描图'}`
+  const progressive = scan === undefined || !!entry.preview || previewFailed
   if (!entry.image || (image === null && !entry.original)) {
     return <div className="scan-missing">{entry.image ? '原始扫描图暂时无法载入' : '这一页没有原始扫描图'}</div>
   }
   return (
     <div className="scan-paper" style={sizing.paper}>
-      <img className="scan-image" src={previewUrl(entry)} fetchPriority="high"
-        alt={`康熙字典第 ${entry.page} 页${entry.preview ? '扫描预览图' : '原始扫描图'}`}
-        onLoad={({ currentTarget }) => onImage({ width: currentTarget.naturalWidth, height: currentTarget.naturalHeight })}
-        onError={() => { setPreviewFailed(true); onImage(null) }}
-        style={previewFailed ? { visibility: 'hidden' } : undefined} draggable={false} />
+      {scan ? <DecodedScan scan={scan} alt={alt} />
+        : scan === null ? !image && <div className="scan-missing">原始扫描图暂时无法载入</div>
+        : <img className="scan-image" src={previewUrl(entry)} fetchPriority="high" alt={alt}
+          onLoad={({ currentTarget }) => onImage({ width: currentTarget.naturalWidth, height: currentTarget.naturalHeight })}
+          onError={() => { setPreviewFailed(true); onImage(null) }}
+          style={previewFailed ? { visibility: 'hidden' } : undefined} draggable={false} />}
       {/* 首页试读只在放大或预览图失败时取高清图，不预取下一页。 */}
-      {(!preview || sizing.percent > 100 || previewFailed) && <ProgressiveScan entry={entry} directory={directory} next={preview ? undefined : next}
+      {progressive && (!preview || sizing.percent > 100 || previewFailed) && <ProgressiveScan entry={entry} directory={directory}
+        next={preview || scan !== undefined ? undefined : next}
         previewReady={!!image && !previewFailed} previewFailed={previewFailed}
         onFallback={(width, height) => onImage({ width, height, original: true })} />}
       {data && image && (

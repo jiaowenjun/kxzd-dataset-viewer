@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { desktopPages, type DesktopPage } from './desktop-pages'
 import { nextFontGroup, savingData, scheduleBackground, warmFonts, type FontMode } from './page-fonts'
 import {
   pageDirectory, visiblePageDirectory,
@@ -72,21 +73,53 @@ export async function loadDirectory(signal: AbortSignal,
     pages.filter(item => Math.floor(item.page / 100) === bucket))
 }
 
-export function usePageEntry(index: PageDirectory | null, page: number) {
-  const [result, setResult] = useState<{ page: number; entry?: PageEntry; error?: string }>()
+type PageResult = { index: PageDirectory; page: number; entry?: PageEntry; prepared?: DesktopPage; error?: string }
+
+export function usePageEntry(index: PageDirectory | null, page: number, desktop: boolean,
+  restore: (page: number) => void) {
+  const dataset = (window as Window & { __KXZD_DATASET__?: string }).__KXZD_DATASET__
+  const queue = useMemo(() => desktop && index ? desktopPages(index, import.meta.env.BASE_URL, dataset) : null,
+    [desktop, index, dataset])
+  const [result, setResult] = useState<PageResult>()
+  const resolved = result?.index === index ? result : undefined
+  // Keep the complete desktop page mounted until its replacement (or a lookup error) is ready.
+  const shown = resolved?.page === page || (queue && resolved?.entry) ? resolved : undefined
+  const ready = !!queue && shown?.page === page && !!shown.entry
+
+  useEffect(() => () => queue?.retain(), [queue])
   useEffect(() => {
     if (!index) return
+    if (queue && ready) {
+      // Also cancels a pending turn if the user immediately goes back to the displayed page.
+      queue.retain()
+      const next = index.pages[index.pages.indexOf(page) + 1]
+      if (!next || savingData()) return
+      return scheduleBackground(100, () => {
+        if (!document.hidden && !savingData()) void queue.get(next, true).catch(() => {})
+      })
+    }
     let current = true
-    index.lookup(page).then(entry => {
-      if (current) setResult({ page, entry })
-    }, error => {
-      if (current) setResult({ page, error: String(error) })
-    })
+    const load = async () => {
+      try {
+        const prepared = queue ? await queue.get(page) : undefined
+        const entry = prepared?.entry ?? await index.lookup(page)
+        if (current) setResult({ index, page, entry, prepared })
+      } catch (error) {
+        if (!current) return
+        const message = error instanceof Error ? error.message : String(error)
+        if (queue && shown?.entry) {
+          setResult({ ...shown, error: message })
+          restore(shown.page)
+        } else {
+          setResult({ index, page, error: message })
+        }
+      }
+    }
+    void load()
     return () => { current = false }
-  }, [index, page])
-  // Keep the resolved stylesheet while a new lookup is pending, even across buckets.
-  const current = result?.page === page ? result : undefined
-  return { entry: current?.entry, error: current?.error, fontEntry: result?.entry }
+  }, [index, page, queue, ready, restore])
+  return { entry: shown?.entry, prepared: shown?.prepared, error: shown?.page === page ? shown.error : undefined,
+    fontEntry: resolved?.entry }
 }
 
 export function usePageFonts(entry?: PageEntry) {
