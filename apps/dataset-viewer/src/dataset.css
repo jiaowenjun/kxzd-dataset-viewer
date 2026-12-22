@@ -347,7 +347,37 @@ button { color: inherit; }
 
 /* 单栏原图占满可用宽度，双栏时每栏宽度上限见 .dataset-shell 的 --pane-cap。
    扫描图面板不带边框、背景与圆角（勾选 OCR 前后样式一致）；面板本身也不带外壳——纯文本的玻璃卡片在 .ocr-text 上。 */
-.scan-pane:has(+ .ocr-pane) { width: 100%; max-width: var(--pane-cap); justify-self: end; }
+/* 只过渡分栏进度（单栏 0，双栏 1），这样途中反向点击也能从当前位置接着走。 */
+@property --scan-split {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+.scan-pane:has(+ .ocr-pane) { --scan-split: 1; width: 100%; max-width: var(--pane-cap); justify-self: end; }
+@media (width > 720px) and (prefers-reduced-motion: no-preference) {
+  /* 淡出时保留右栏的尺寸，原图同时向中线移动。 */
+  .scan-pane:has(+ .ocr-pane[inert]) { --scan-split: 0; }
+  .ocr-pane {
+    transition-property: opacity, translate;
+    transition-duration: 220ms; transition-delay: 40ms;
+    transition-timing-function: cubic-bezier(.22, .61, .36, 1);
+  }
+  .ocr-pane:is([data-entering], [inert]) {
+    opacity: 0; translate: 16px 0;
+    transition-duration: 180ms; transition-delay: 0ms;
+  }
+  /* 两个中心相距半个栏宽加半个栏间距。收起时已是单栏，按原有上限还原左栏宽度。 */
+  .scan-pane {
+    --split-width: min((100% - var(--pane-gap)) / 2, var(--pane-cap));
+    translate: calc(-1 * var(--scan-split) * (var(--split-width) + var(--pane-gap)) / 2);
+    transition: --scan-split 260ms cubic-bezier(.22, .61, .36, 1);
+  }
+  .scan-pane:has(+ .ocr-pane) {
+    z-index: 1; translate: calc((1 - var(--scan-split)) * (100% + var(--pane-gap)) / 2);
+  }
+  /* 分栏首帧纸面可能还是单栏尺寸。整页适配时直接居中，避免临时滚动造成抖动。 */
+  [data-zoomed="false"] .scan-pane:has(+ .ocr-pane) { justify-content: center; overflow: clip; }
+}
 .ocr-pane { width: 100%; max-width: var(--pane-cap); padding: 16px; }
 /* 只在纸张放得下时用自动外边距居中，溢出时从左上角开始滚动。 */
 .scan-pane, .ocr-render {
@@ -462,6 +492,7 @@ button { color: inherit; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+  .scan-pane, .ocr-pane { transition-property: none; }
 }
 @media (max-width: 720px) and (prefers-reduced-motion: reduce) {
   /* 即使是极短的过渡，继承的 visibility 也会逐层延迟，切换时会短暂露出原图。 */

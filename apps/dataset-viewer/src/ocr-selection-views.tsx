@@ -1,14 +1,15 @@
-import { useLayoutEffect, useRef, type PointerEvent, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type PointerEvent, type ReactNode, type Ref } from 'react'
 import { projectSelection, rangeFromCells, type OcrRange, type OcrText } from './ocr-selection'
 import { attachReadonlyCaret } from './readonly-caret'
 
 type SelectionProps = {
+  paneProps: { ref: Ref<HTMLElement>; inert: boolean; 'data-entering'?: boolean }
   ocr: OcrText
   range: OcrRange | null
   onChange: (range: OcrRange | null) => void
 }
 
-export function PlainText({ ocr, range, onChange }: SelectionProps) {
+export function PlainText({ paneProps, ocr, range, onChange }: SelectionProps) {
   const field = useRef<HTMLTextAreaElement>(null)
   const caret = useRef<ReturnType<typeof attachReadonlyCaret> | null>(null)
   const lastNative = useRef<OcrRange | null>(null)
@@ -46,7 +47,7 @@ export function PlainText({ ocr, range, onChange }: SelectionProps) {
     caret.current?.reveal()
   }, [range])
 
-  return <section className="ocr-pane" aria-label="OCR 纯文本">
+  return <section className="ocr-pane" aria-label="OCR 纯文本" {...paneProps}>
     <textarea ref={field} className="ocr-text" aria-label="OCR 文本" readOnly spellCheck={false} value={ocr.text} />
   </section>
 }
@@ -56,7 +57,7 @@ function gridCell(target: EventTarget | null) {
 }
 
 // 只在有字的格子上接管手势。空格与空白、Alt + 拖动仍交给内层滚动容器处理。
-export function LayoutSelection({ ocr, range, onChange, children }: SelectionProps & { children: ReactNode }) {
+export function LayoutSelection({ paneProps, ocr, range, onChange, children }: SelectionProps & { children: ReactNode }) {
   const drag = useRef<{ pointer: number; anchor: string; head: string } | null>(null)
 
   function start(event: PointerEvent<HTMLElement>) {
@@ -93,7 +94,7 @@ export function LayoutSelection({ ocr, range, onChange, children }: SelectionPro
   }
 
   return (
-    <section className="ocr-pane" tabIndex={0} aria-label="排版正文"
+    <section className="ocr-pane" tabIndex={0} aria-label="排版正文" {...paneProps}
       onPointerDownCapture={start} onPointerMove={extend} onLostPointerCapture={finish}
       onPointerUp={finish} onPointerCancel={finish}
       onClick={event => {

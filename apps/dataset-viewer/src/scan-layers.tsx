@@ -1,4 +1,4 @@
-import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react'
+import { Fragment, memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { ChevronDown, Frame } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ButtonGroup, ButtonGroupSeparator } from '@/components/ui/button-group'
@@ -205,6 +205,29 @@ type ScanProps = LayerProps & {
   onLocated?: () => void
 }
 
+// 只在同一页开关面板时过渡。首屏加载、翻页和切换文本模式保持原样。
+function useOcrPane(open: boolean) {
+  const ref = useRef<HTMLElement>(null)
+  const [present, setPresent] = useState(open)
+  useLayoutEffect(() => {
+    if (open === present) return
+    // 打开时先让浏览器应用入场起点。关闭时只等面板自身的淡出，窄屏和减少动态效果时直接卸载。
+    const fade = ref.current?.getAnimations().find(a => a instanceof CSSTransition && a.transitionProperty === 'opacity')
+    if (open || !fade) {
+      setPresent(open)
+      return
+    }
+    let active = true
+    const finish = () => { if (active) setPresent(false) }
+    void fade.finished.then(finish, finish)
+    return () => { active = false }
+  }, [open, present])
+  return {
+    mounted: open || present,
+    paneProps: { ref, inert: !open, 'data-entering': !present || undefined },
+  }
+}
+
 // 两个面板平级，按页共用缩放和选区。切换 OCR 模式或关闭 OCR 面板都保留选区——选区也可以来自原图双击，
 // 关闭面板后只画在原图上；翻页随 key 重新挂载，标注换了一份时清除。
 export function ScanView({ showOcr, ocrMode, reserveOcr, ...props }: ScanProps & {
@@ -213,7 +236,8 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, ...props }: ScanProps &
   reserveOcr: boolean
 }) {
   const ocr = props.annotations.data?.ocr
-  const panel = showOcr ? ocr : null
+  const { mounted, paneProps } = useOcrPane(showOcr)
+  const panel = mounted ? ocr : null
   const [range, setRange] = useState<OcrRange | null>(null)
   const selection = useMemo(() => ocr && projectSelection(ocr, range), [ocr, range])
   const layout = props.annotations.data?.layout
@@ -251,7 +275,7 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, ...props }: ScanProps &
     const hit = cellAt(data.ocr,
       (event.clientX - box.left) * data.width / box.width, (event.clientY - box.top) * data.height / box.height)
     // 纯文本正显示时选区是光标，双击空白无从清除，保持不动；其余情况双击空白清除选区，与点击排版纸面留白一致。
-    const caret = !!panel && ocrMode === 'text'
+    const caret = showOcr && ocrMode === 'text'
     if (hit || !caret) setRange(cellRange(data.ocr, hit, caret))
   }
 
@@ -261,8 +285,8 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, ...props }: ScanProps &
         <ScanPage {...props} highlight={selection?.polygons} />
       </section>
       {panel && selection && (ocrMode === 'text'
-        ? <PlainText ocr={panel} range={range} onChange={setRange} />
-        : <LayoutSelection ocr={panel} range={range} onChange={setRange}>
+        ? <PlainText paneProps={paneProps} ocr={panel} range={range} onChange={setRange} />
+        : <LayoutSelection paneProps={paneProps} ocr={panel} range={range} onChange={setRange}>
           <div className="ocr-render" {...view.render}>
             {layout
               ? <MatrixPage page={props.entry.page} layout={layout} selected={selection.cellIds}
