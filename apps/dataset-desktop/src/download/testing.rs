@@ -33,6 +33,9 @@ pub(crate) enum Behavior {
   Status(u16),
   /// 不理区间，完整文件应答
   IgnoreRange,
+  /// 不理区间，每次都只发同一段开头
+  RepeatPrefix(usize),
+  RetryAfter(u64),
   WrongRange,
   /// 内容错一个字节
   Corrupt,
@@ -40,6 +43,10 @@ pub(crate) enum Behavior {
   Long,
   /// 拖着不应答，等到放行才回
   Hold(Arc<tokio::sync::Semaphore>),
+  /// 先发前 n 字节，此后每隔十秒只发一个字节
+  Drip(usize),
+  /// 先发前 n 字节，保持连接，不发剩余部分
+  Stall(usize),
 }
 
 type Requests = Mutex<Vec<(String, Option<String>)>>;
@@ -111,14 +118,23 @@ pub(crate) async fn settle(downloader: &Downloader) -> Status {
 }
 
 pub(crate) async fn sample() -> Source {
+  sample_with_font(CONTENT[0].1.as_bytes()).await
+}
+
+async fn sample_with_font(font: &[u8]) -> Source {
   let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
   let base = format!("http://{}", listener.local_addr().unwrap());
-  let files = CONTENT
+  let mut manifest = fixture(&base);
+  manifest.files[0].size = font.len() as u64;
+  manifest.files[0].sha256 = format!("{:x}", Sha256::digest(font));
+  manifest.groups[0].bytes = font.len() as u64;
+  let mut files: HashMap<_, _> = CONTENT
     .iter()
     .map(|(name, bytes)| (name.to_string(), Arc::new(bytes.as_bytes().to_vec())))
     .collect();
+  files.insert(FONT_FILE.to_owned(), Arc::new(font.to_vec()));
   let source = Source {
-    manifest: fixture(&base),
+    manifest,
     requests: Arc::default(),
     files: Arc::new(files),
     script: Arc::default(),
@@ -180,8 +196,13 @@ async fn serve(
     let head = format!("HTTP/1.1 {code} X\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     return stream.write_all(head.as_bytes()).await;
   }
+  if let Some(Behavior::RetryAfter(seconds)) = behavior {
+    let head = format!("HTTP/1.1 429 X\r\nRetry-After: {seconds}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    return stream.write_all(head.as_bytes()).await;
+  }
+  let ignore_range = matches!(behavior, Some(Behavior::IgnoreRange | Behavior::RepeatPrefix(_)));
   let start = match &range {
-    Some(range) if !matches!(behavior, Some(Behavior::IgnoreRange)) => range
+    Some(range) if !ignore_range => range
       .trim_start_matches("bytes=")
       .split('-')
       .next()
@@ -191,7 +212,7 @@ async fn serve(
     _ => 0,
   };
   let start = start.min(file.len());
-  let ranged = range.is_some() && !matches!(behavior, Some(Behavior::IgnoreRange));
+  let ranged = range.is_some() && !ignore_range;
   let mut body = file[start..].to_vec();
   if matches!(behavior, Some(Behavior::Corrupt)) {
     body[0] ^= 0xff;
@@ -222,10 +243,21 @@ async fn serve(
   head.push_str("\r\n");
   stream.write_all(head.as_bytes()).await?;
   let sent = match behavior {
-    Some(Behavior::Truncate(count)) => body.len().min(count),
+    Some(Behavior::Truncate(n) | Behavior::RepeatPrefix(n) | Behavior::Stall(n) | Behavior::Drip(n)) => {
+      body.len().min(n)
+    }
     _ => body.len(),
   };
   stream.write_all(&body[..sent]).await?;
+  if matches!(behavior, Some(Behavior::Stall(_))) {
+    stream.read(&mut buffer).await?;
+  }
+  if matches!(behavior, Some(Behavior::Drip(_))) {
+    for byte in &body[sent..] {
+      tokio::time::sleep(Duration::from_secs(10)).await;
+      stream.write_all(&[*byte]).await?;
+    }
+  }
   stream.shutdown().await
 }
 
@@ -274,6 +306,133 @@ async fn failed_transfer_resumes_from_disk_and_reuses_verified_files() {
   assert_eq!(done.record.reused, 2);
   assert_eq!(done.record.completed, ["字体", "子集", "丑集"]);
   assert_eq!(source.ranges("data/catalog.json"), [None]);
+}
+
+// 暂停 Tokio 时钟时让网络和文件 I/O 继续运行。用真实时间限制等待，
+// 避免 sleep 隐式推进时钟，跨过本来要检查的超时边界。
+async fn wait_for(mut ready: impl FnMut() -> bool) {
+  let deadline = Instant::now() + Duration::from_secs(5);
+  while !ready() {
+    assert!(Instant::now() < deadline, "没有等到预期的下载进展");
+    tokio::task::yield_now().await;
+  }
+}
+
+fn recovering(d: &Downloader) -> bool {
+  let status = serde_json::to_value(d.status()).unwrap();
+  status["active"][0]["recovery"].as_str().is_some_and(|s| !s.is_empty())
+}
+
+#[tokio::test(start_paused = true)]
+async fn stalled_response_reconnects_from_the_last_written_byte() {
+  let source = sample().await;
+  source.script(FONT_FILE, [Behavior::Stall(4)]);
+  let (d, _home) = downloader(source.manifest.clone());
+  d.start(None, Some(vec![])).await.unwrap();
+  wait_for(|| d.status().record.bytes == 4).await;
+  tokio::time::advance(Duration::from_secs(31)).await;
+  wait_for(|| recovering(&d)).await;
+  tokio::time::resume();
+  let status = settle(&d).await;
+  assert_eq!(status.record.state, State::Done, "{status:?}");
+  assert_eq!(source.ranges(FONT_FILE), [None, Some("bytes=4-".into())]);
+  assert_eq!(status.record.resumed, 1);
+  assert_eq!(fs::read(d.default_dir.join(FONT_FILE)).unwrap(), b"abcdefghij");
+}
+
+#[tokio::test(start_paused = true)]
+async fn stalled_headers_also_retry_without_waiting_for_a_body() {
+  let source = sample().await;
+  source.script(FONT_FILE, [Behavior::Hold(Arc::new(tokio::sync::Semaphore::new(0)))]);
+  let (d, _home) = downloader(source.manifest.clone());
+  d.start(None, Some(vec![])).await.unwrap();
+  wait_for(|| !source.ranges(FONT_FILE).is_empty()).await;
+  tokio::time::advance(Duration::from_secs(31)).await;
+  wait_for(|| recovering(&d)).await;
+  tokio::time::resume();
+  assert_eq!(settle(&d).await.record.state, State::Done);
+  assert_eq!(source.ranges(FONT_FILE), [None, None]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_fast_transfer_that_drops_to_a_trickle_reconnects() {
+  let font = vec![42; 512 * 1024];
+  let source = sample_with_font(&font).await;
+  source.script(FONT_FILE, [Behavior::Drip(262144)]);
+  let (d, _home) = downloader(source.manifest.clone());
+  d.start(None, Some(vec![])).await.unwrap();
+  wait_for(|| d.status().record.bytes == 262144).await;
+  for n in 1..=7 {
+    tokio::time::advance(Duration::from_secs(10)).await;
+    wait_for(|| d.status().record.bytes == 262144 + n).await;
+  }
+  wait_for(|| recovering(&d)).await;
+  tokio::time::resume();
+  let status = settle(&d).await;
+  assert_eq!(status.record.state, State::Done, "{status:?}");
+  assert_eq!(source.ranges(FONT_FILE), [None, Some("bytes=262151-".into())]);
+  assert_eq!(status.record.bytes, status.record.total);
+  assert_eq!(fs::read(d.default_dir.join(FONT_FILE)).unwrap(), font);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_consistently_slow_connection_is_not_restarted() {
+  let source = sample().await;
+  source.script(FONT_FILE, [Behavior::Drip(1)]);
+  let (d, _home) = downloader(source.manifest.clone());
+  d.start(None, Some(vec![])).await.unwrap();
+  for n in 1..=9 {
+    wait_for(|| d.status().record.bytes == n).await;
+    tokio::time::advance(Duration::from_secs(10)).await;
+  }
+  wait_for(|| d.status().record.bytes == 10).await;
+  tokio::time::resume();
+  assert_eq!(settle(&d).await.record.state, State::Done);
+  assert_eq!(source.ranges(FONT_FILE), [None]);
+}
+
+#[tokio::test]
+async fn progress_resets_the_retry_budget_for_repeated_stalls() {
+  let font = vec![42; 2 * 1024 * 1024];
+  let source = sample_with_font(&font).await;
+  source.script(FONT_FILE, vec![Behavior::Truncate(256 * 1024); 6]);
+  let (d, _home) = downloader(source.manifest.clone());
+  d.start(None, Some(vec![])).await.unwrap();
+  let status = settle(&d).await;
+  assert_eq!(status.record.state, State::Done, "{status:?}");
+  assert_eq!(status.record.resumed, 1);
+  assert_eq!(source.ranges(FONT_FILE).len(), 7);
+  assert_eq!(fs::read(d.default_dir.join(FONT_FILE)).unwrap(), font);
+}
+
+#[tokio::test]
+async fn replayed_prefix_cannot_reset_retries_forever() {
+  let source = sample_with_font(&vec![42; 512 * 1024]).await;
+  source.script(FONT_FILE, vec![Behavior::RepeatPrefix(256 * 1024); 6]);
+  let (d, _home) = downloader(source.manifest.clone());
+  d.start(None, Some(vec![])).await.unwrap();
+  let status = settle(&d).await;
+  assert_eq!(status.record.state, State::Failed);
+  assert_eq!(source.ranges(FONT_FILE).len(), 6);
+  assert_eq!(status.record.bytes, 256 * 1024);
+  assert!(!d.default_dir.join(FONT_FILE).exists());
+}
+
+#[tokio::test]
+async fn pause_during_retry_after_stops_automatic_recovery() {
+  let source = sample().await;
+  source.script(FONT_FILE, [Behavior::RetryAfter(120)]);
+  let (d, _home) = downloader(source.manifest.clone());
+  d.start(None, Some(vec![])).await.unwrap();
+  source.requested(FONT_FILE, 1).await;
+  tokio::time::sleep(Duration::from_millis(100)).await;
+  assert_eq!(source.ranges(FONT_FILE), [None]);
+  assert!(recovering(&d));
+  d.pause();
+  assert_eq!(settle(&d).await.record.state, State::Paused);
+  d.resume_on_launch().await;
+  assert_eq!(d.status().record.state, State::Paused);
+  assert_eq!(source.ranges(FONT_FILE), [None]);
 }
 
 #[tokio::test]

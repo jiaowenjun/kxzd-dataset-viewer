@@ -20,6 +20,7 @@ use tokio_util::sync::CancellationToken;
 const RECORD: &str = ".kxzd-modelscope.json";
 const POINTER: &str = "modelscope-download.json";
 const WIDTH: usize = 3;
+const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -72,6 +73,8 @@ pub struct Active {
   path: String,
   bytes: u64,
   size: u64,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  recovery: Option<String>,
 }
 
 impl Record {
@@ -200,6 +203,12 @@ struct Progress {
 }
 
 impl Progress {
+  fn recovery(&mut self, path: &str, message: String) {
+    if let Some(file) = self.active.iter_mut().find(|f| f.path == path) {
+      file.recovery = Some(message);
+    }
+  }
+
   fn snapshot(&self) -> Record {
     let mut record = self.record.clone();
     record.bytes += self.active.iter().map(|a| a.bytes).sum::<u64>();
@@ -266,9 +275,8 @@ impl Downloader {
   ) -> io::Result<Self> {
     let mut builder = reqwest::Client::builder()
       .user_agent(concat!("kxzd-dataset-desktop/", env!("CARGO_PKG_VERSION")))
-      .connect_timeout(Duration::from_secs(30))
-      // 连接挂住超过一分钟就当断线，从断点重连
-      .read_timeout(Duration::from_secs(60));
+      .connect_timeout(IDLE_TIMEOUT)
+      .read_timeout(IDLE_TIMEOUT);
     // 测试连的是本机的假来源，不经系统代理
     if !proxy {
       builder = builder.no_proxy();

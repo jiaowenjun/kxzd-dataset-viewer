@@ -1,14 +1,66 @@
 use super::manifest::RemoteFile;
 use super::{Active, Downloader, Job};
 use anyhow::{bail, ensure, Result};
-use reqwest::header::{CONTENT_RANGE, RANGE};
+use reqwest::header::{CONTENT_RANGE, RANGE, RETRY_AFTER};
 use sha2::{Digest, Sha256};
 use std::{
   fs::{self, File},
   io::{self, Read},
   path::{Path, PathBuf},
+  time::{Duration, SystemTime},
 };
 use tokio::io::AsyncWriteExt;
+
+const MAX_RETRIES: u32 = 5;
+const PROGRESS_STEP: u64 = 256 * 1024;
+
+/// 单次响应内只统计等待网络的时间。连续低速只在这个请求曾经正常传输后生效。
+#[derive(Default)]
+struct RateMonitor {
+  elapsed: Duration,
+  bytes: u64,
+  was_fast: bool,
+  slow: Duration,
+}
+
+impl RateMonitor {
+  fn stalled(&mut self, waited: Duration, bytes: usize) -> bool {
+    self.elapsed += waited;
+    self.bytes += bytes as u64;
+    if self.elapsed < Duration::from_secs(10) {
+      return false;
+    }
+    let rate = self.bytes as f64 / self.elapsed.as_secs_f64();
+    self.was_fast |= rate >= 16.0 * 1024.0;
+    if self.was_fast && rate <= 3.0 * 1024.0 {
+      self.slow += self.elapsed;
+    } else {
+      self.slow = Duration::ZERO;
+    }
+    self.elapsed = Duration::ZERO;
+    self.bytes = 0;
+    self.slow >= Duration::from_secs(60)
+  }
+}
+
+fn retry_after(response: &reqwest::Response) -> Option<Duration> {
+  let value = response.headers().get(RETRY_AFTER)?.to_str().ok()?.trim();
+  if let Ok(seconds) = value.parse() {
+    return Some(Duration::from_secs(seconds));
+  }
+  httpdate::parse_http_date(value)
+    .ok()?
+    .duration_since(SystemTime::now())
+    .ok()
+}
+
+fn network_error(error: reqwest::Error) -> String {
+  if error.is_timeout() {
+    format!("{} 秒未收到响应数据", super::IDLE_TIMEOUT.as_secs())
+  } else {
+    error.without_url().to_string()
+  }
+}
 
 fn destination(root: &Path, name: &str) -> Result<(PathBuf, PathBuf)> {
   let mut parent = root.to_path_buf();
@@ -72,6 +124,7 @@ impl Downloader {
       path: f.path.clone(),
       size: f.size,
       bytes: 0,
+      recovery: None,
     });
     let reused = valid(&path, f).await?;
     if !reused {
@@ -80,6 +133,7 @@ impl Downloader {
       }
       let url = format!("{}/{}", self.manifest.base.trim_end_matches('/'), f.path);
       let mut retries = 0;
+      let mut checkpoint = None;
       let mut bad_hashes = 0;
       loop {
         let mut offset = fs::metadata(&part).map_or(0, |m| m.len());
@@ -96,15 +150,17 @@ impl Downloader {
           offset = 0;
         }
         progress().update(&f.path, offset, 0);
+        let last_progress = checkpoint.get_or_insert(offset);
         let mut request = self.client.get(&url).header("Accept-Encoding", "identity");
         if offset != 0 {
           request = request.header(RANGE, format!("bytes={offset}-"));
         }
-        let result = request.send().await;
-        let reason = match result {
-          Err(error) => error.without_url().to_string(),
+        let mut retry_after_hint = None;
+        let reason = match request.send().await {
+          Err(error) => network_error(error),
           Ok(mut response) => {
             let status = response.status().as_u16();
+            tracing::debug!(path = %f.path, offset, status, range = ?response.headers().get(CONTENT_RANGE), "下载响应");
             match status {
               200 if offset > 0 => {
                 // 小文件有时忽略 Range，直接使用这次返回的完整响应。
@@ -124,7 +180,8 @@ impl Downloader {
                 restarted = true;
                 continue;
               }
-              200 | 408 | 429 | 500..=599 => (),
+              200 => (),
+              408 | 429 | 500..=599 => retry_after_hint = retry_after(&response),
               _ => bail!("HTTP {status}"),
             }
             if status == 200 || status == 206 {
@@ -140,35 +197,54 @@ impl Downloader {
                 .open(&part)
                 .await?;
               progress().update(&f.path, offset, 0);
-              let mut error = None;
-              loop {
-                match response.chunk().await {
-                  Ok(Some(chunk)) => {
-                    ensure!(chunk.len() as u64 <= f.size - offset, "响应超出文件长度");
-                    out.write_all(&chunk).await?;
-                    offset += chunk.len() as u64;
-                    progress().update(&f.path, offset, chunk.len());
-                  }
-                  Ok(None) => break,
-                  Err(e) => {
-                    error = Some(e.without_url().to_string());
-                    break;
-                  }
+              let mut rate = RateMonitor::default();
+              let mut reconnecting = retries > 0;
+              let error = loop {
+                let before = tokio::time::Instant::now();
+                let chunk = match response.chunk().await {
+                  Ok(Some(chunk)) => chunk,
+                  Ok(None) => break "传输中断".to_owned(),
+                  Err(e) => break network_error(e),
+                };
+                let slow = rate.stalled(before.elapsed(), chunk.len());
+                ensure!(chunk.len() as u64 <= f.size - offset, "响应超出文件长度");
+                out.write_all(&chunk).await?;
+                offset += chunk.len() as u64;
+                progress().update(&f.path, offset, chunk.len());
+                if reconnecting && !chunk.is_empty() {
+                  progress().recovery(&f.path, "已自动恢复".into());
+                  reconnecting = false;
                 }
-              }
+                if slow && offset < f.size {
+                  break "下载速度持续过低".into();
+                }
+              };
               out.flush().await?;
               if offset == f.size {
                 continue;
               }
-              error.unwrap_or_else(|| "传输中断".into())
+              // 不把旧断点、忽略 Range 时重下的前缀或偶尔收到的零星字节算作有效进展。
+              if offset.saturating_sub(*last_progress) >= PROGRESS_STEP {
+                *last_progress = offset;
+                retries = 0;
+              }
+              error
             } else {
               format!("HTTP {status}")
             }
           }
         };
-        ensure!(retries < 5, "{reason}");
-        tokio::time::sleep(self.backoff * (1 << retries)).await;
+        ensure!(retries < MAX_RETRIES, "自动重试 {retries} 次后仍未恢复，{reason}");
+        let base = self.backoff * (1 << retries);
+        let delay = retry_after_hint
+          .unwrap_or_default()
+          .max(base + base.mul_f64(fastrand::f64() * 0.25));
+        ensure!(delay.as_secs() <= 86400, "{reason}，服务器要求等待超过一天，请稍后重试");
         retries += 1;
+        tracing::warn!(path = %f.path, offset, retries, ?delay, %reason, "等待自动重试");
+        progress().recovery(&f.path, format!("{reason}，等待第 {retries} 次自动重试"));
+        tokio::time::sleep(delay).await;
+        progress().recovery(&f.path, format!("正在自动重连（第 {retries} 次）"));
       }
     }
     let mut p = progress();

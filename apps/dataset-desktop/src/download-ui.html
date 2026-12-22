@@ -207,7 +207,9 @@
         '等待下载'
       find('rate').textContent = showProgress ? (running ? units(s.speed) + '/s　' : '') +
         '复用 ' + s.reused + '　续传 ' + s.resumed + '　重下 ' + s.restarted : ''
-      find('active').textContent = s.active.map(f => f.path + '　' + percent(f.bytes,f.size) + '%').join('\n')
+      find('active').textContent = s.active.map(f =>
+        f.path + '　' + percent(f.bytes,f.size) + '%' + (f.recovery ? '　' + f.recovery : '')
+      ).join('\n')
       showError(current && (same || s.state === 'missing') && s.error)
       if (!note.textContent && s.free != null) note.textContent = '磁盘可用 ' + units(s.free)
       for (const name of buttons) find(name).disabled = busy || (running && !['pause','open'].includes(name))

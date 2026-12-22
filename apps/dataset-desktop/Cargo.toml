@@ -11,7 +11,9 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 anyhow = "1"
 axum = "0.8"
+fastrand = "2"
 fs4 = "1"
+httpdate = "1"
 mime_guess = "2"
 # 不用 reqwest 默认的 rustls：它要编 aws-lc 的 C 代码，本机交叉检查 Windows 分支时没有那套编译器。
 # native-tls 在 Windows 上走 SChannel、macOS 上走系统框架；system-proxy 让系统里设的代理照常生效。
@@ -30,5 +32,5 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 
 [dev-dependencies]
 tempfile = "3"
-tokio = { version = "1", features = ["macros", "rt"] }
+tokio = { version = "1", features = ["macros", "rt", "test-util"] }
 tower = { version = "0.5", features = ["util"] }
