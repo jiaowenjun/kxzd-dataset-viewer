@@ -149,7 +149,7 @@
 /* 字格本身承担命中和着色，缩放、半格平移和合字无需另外计算选框。 */
 .ocr-sheet [data-cell-id] {
   cursor: vertical-text;
-  touch-action: none;
+  touch-action: auto;
 }
 /* 空格不参与选取：悬停显示手型，按住拖动交给滚动容器平移，触控恢复原生滚动。 */
 .ocr-sheet [data-cell-id][data-empty] {

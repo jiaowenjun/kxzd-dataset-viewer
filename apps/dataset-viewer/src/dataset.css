@@ -423,7 +423,7 @@ button { color: inherit; }
 .ocr-render { width: 100%; height: 100%; }
 /* 在嵌入预览的纸面上滚到边缘后，允许继续滚动外层推广页。 */
 .dataset-shell[data-preview] :is(.scan-pane, .ocr-render, .ocr-text) { overscroll-behavior-y: auto; }
-.dataset-shell[data-preview] .ocr-sheet [data-cell-id] { touch-action: pan-y; }
+.dataset-shell[data-preview] .ocr-sheet [data-cell-id] { touch-action: auto; }
 @media (min-width: 721px) {
   /* 和原图一样让左右留白随纸面滚动，避免在面板边缘提前裁掉鱼尾。 */
   [data-fit-frame="true"] .ocr-pane:has(.ocr-render) { padding-inline: 0; }

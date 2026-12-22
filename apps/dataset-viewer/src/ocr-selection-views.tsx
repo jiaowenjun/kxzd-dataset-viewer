@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, type PointerEvent, type ReactNode, type Ref } from 'react'
+import { useEffect, useLayoutEffect, useRef, type PointerEvent, type ReactNode, type Ref } from 'react'
 import { projectSelection, rangeFromCells, type OcrRange, type OcrText } from './ocr-selection'
 import { attachReadonlyCaret } from './readonly-caret'
+import { TOUCH_LONG_PRESS_MS, touchCellRange, touchLongPressStill } from './touch-selection'
 
 type SelectionProps = {
   paneProps: { ref: Ref<HTMLElement>; inert: boolean; 'data-entering'?: boolean }
@@ -56,15 +57,56 @@ function gridCell(target: EventTarget | null) {
   return target instanceof Element ? target.closest<HTMLElement>('[data-cell-id]') : null
 }
 
-// 只在有字的格子上接管手势。空格与空白、Alt + 拖动仍交给内层滚动容器处理。
+type TouchPress = { pointer: number; id: string; x: number; y: number; timer: number; longPressed: boolean }
+
+// 只在有字的格子上接管手势。触控屏长按只选一个字，短按和移动交给内层滚动容器；鼠标仍支持拖选。
 export function LayoutSelection({ paneProps, ocr, range, onChange, children }: SelectionProps & { children: ReactNode }) {
   const drag = useRef<{ pointer: number; anchor: string; head: string } | null>(null)
+  const touch = useRef<TouchPress | null>(null)
+  const suppressContextMenu = useRef(false)
+  const contextMenuTimer = useRef<number | null>(null)
+
+  useEffect(() => () => {
+    if (touch.current) window.clearTimeout(touch.current.timer)
+    if (contextMenuTimer.current) window.clearTimeout(contextMenuTimer.current)
+    touch.current = null
+  }, [])
+
+  function keepContextMenuSuppressed() {
+    suppressContextMenu.current = true
+    if (contextMenuTimer.current) window.clearTimeout(contextMenuTimer.current)
+    contextMenuTimer.current = window.setTimeout(() => {
+      suppressContextMenu.current = false
+      contextMenuTimer.current = null
+    }, 800)
+  }
+
+  function clearTouch(press = touch.current) {
+    if (!press || touch.current !== press) return
+    window.clearTimeout(press.timer)
+    touch.current = null
+    if (press.longPressed) keepContextMenuSuppressed()
+  }
 
   function start(event: PointerEvent<HTMLElement>) {
     if (event.button !== 0 || !event.isPrimary || event.altKey) return
     const cell = gridCell(event.target)
     const id = cell?.dataset.cellId
     if (!cell || !id || cell.hasAttribute('data-empty') || !ocr.cells.has(id)) return
+    if (event.pointerType === 'touch') {
+      if (touch.current) window.clearTimeout(touch.current.timer)
+      const pane = event.currentTarget
+      const press: TouchPress = { pointer: event.pointerId, id, x: event.clientX, y: event.clientY, timer: 0, longPressed: false }
+      touch.current = press
+      press.timer = window.setTimeout(() => {
+        if (touch.current !== press) return
+        press.longPressed = true
+        keepContextMenuSuppressed()
+        pane.focus({ preventScroll: true })
+        onChange(touchCellRange(ocr, press.id))
+      }, TOUCH_LONG_PRESS_MS)
+      return
+    }
     event.stopPropagation()
     event.preventDefault()
     event.currentTarget.focus({ preventScroll: true })
@@ -77,6 +119,11 @@ export function LayoutSelection({ paneProps, ocr, range, onChange, children }: S
   }
 
   function extend(event: PointerEvent<HTMLElement>) {
+    const press = touch.current
+    if (press?.pointer === event.pointerId) {
+      if (!touchLongPressStill({ x: press.x, y: press.y }, { x: event.clientX, y: event.clientY })) clearTouch(press)
+      return
+    }
     const active = drag.current
     if (active?.pointer !== event.pointerId) return
     // 捕获指针后 target 始终是起点，实际终点由当前屏幕位置决定。
@@ -90,6 +137,7 @@ export function LayoutSelection({ paneProps, ocr, range, onChange, children }: S
   }
 
   function finish(event: PointerEvent<HTMLElement>) {
+    if (touch.current?.pointer === event.pointerId) clearTouch()
     if (drag.current?.pointer === event.pointerId) drag.current = null
   }
 
@@ -97,6 +145,7 @@ export function LayoutSelection({ paneProps, ocr, range, onChange, children }: S
     <section className="ocr-pane" tabIndex={0} aria-label="排版正文" {...paneProps}
       onPointerDownCapture={start} onPointerMove={extend} onLostPointerCapture={finish}
       onPointerUp={finish} onPointerCancel={finish}
+      onContextMenu={event => { if (suppressContextMenu.current) event.preventDefault() }}
       onClick={event => {
         // 空格与纸面空白一样视为非选区目标，点击即清除。
         const cell = gridCell(event.target)
