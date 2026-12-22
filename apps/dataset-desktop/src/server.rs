@@ -1050,7 +1050,7 @@ mod tests {
     assert_eq!(response.status(), StatusCode::CONFLICT);
     let error: serde_json::Value = serde_json::from_str(&text(response).await).unwrap();
     let error = error["error"].as_str().unwrap();
-    assert!(error.contains("manifest.json") && error.contains(&occupied.path().display().to_string()), "{error}");
+    assert!(error.contains("不是数据集目录") && error.contains(&shown(occupied.path())), "{error}");
     // 没换成：打开着的还是原来那个
     assert_eq!(server.snapshot().dataset_dir.as_deref(), Some(missing.display().to_string().as_str()));
   }
