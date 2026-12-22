@@ -14,6 +14,7 @@ import { PREVIEW_OUTLINE, useOutlineLayers, type OutlineLayer } from './use-outl
 import { nextOpenMenu, type ToolbarMenu } from './use-toolbar-menu'
 import { useScanZoom } from './use-scan-view'
 import { turnButton } from './page-turn'
+import { watchReadingControls } from './reading-controls'
 import {
   createOcrStateMessage, createOutlineStateMessage, initialOcrPanel, PREVIEW_OUTLINE_MODES, readOcrRequest,
   readOutlineRequest, selectOcrMode, type PreviewOutlineMode,
@@ -24,10 +25,6 @@ const DEFAULT_PAGE = 312
 const PAGE_KEY = 'kangxi-dataset-page'
 // 与 dataset.css 里窄屏切换单面板的断点保持一致。
 const NARROW_QUERY = '(max-width: 720px)'
-// 控制态／阅读态：鼠标进入视口边缘这一圈或悬在控件上时进入控制态，离开 2 秒后回到阅读态。
-const CONTROL_EDGE = 60
-const READING_DELAY = 2000
-const CONTROLS = '.dataset-topbar, .page-float, .page-bottom'
 // 原图与右侧面板内容（渲染纸面、纯文本卡片）之间的水平间隙上限。间隙里不变的部分是栏间距与两侧面板的内边距，
 // 数值同 dataset.css 宽屏的 --pane-gap 与面板内边距；其余额度分给纸面两侧的留白。
 const PANE_GAP_MAX = 100
@@ -241,40 +238,11 @@ export function DatasetApp({ mode }: { mode: 'web' | 'desktop' | 'preview' }) {
     return () => window.removeEventListener('keydown', keydown)
   }, [step])
 
-  // 鼠标贴近视口边缘或悬在控件上时进入控制态，离开 2 秒后回到阅读态；触屏没有悬停，始终保持控制态。
+  // 展开菜单或输入页码期间保持控制态，关闭后重新监听。
   useEffect(() => {
-    let timer: number | undefined
-    const leave = () => {
-      timer ??= window.setTimeout(() => {
-        timer = undefined
-          // 正在输入页码或开着下拉菜单时不收起；其余情况下把落在控件上的焦点挪回主容器，不留焦点在看不见的控件上。
-          if (jumpOpen || menuOpen) return
-        if (document.activeElement?.closest(CONTROLS)) shell.current?.focus({ preventScroll: true })
-        setControl(false)
-      }, READING_DELAY)
-    }
-    const enter = () => {
-      window.clearTimeout(timer)
-      timer = undefined
-      setControl(true)
-    }
-    const move = (event: PointerEvent) => {
-      if (event.pointerType !== 'mouse') return
-      const { clientX: x, clientY: y } = event
-      const onEdge = x < CONTROL_EDGE || y < CONTROL_EDGE || x > innerWidth - CONTROL_EDGE || y > innerHeight - CONTROL_EDGE
-      if (onEdge || (event.target instanceof Element && event.target.closest(CONTROLS))) enter()
-      else leave()
-    }
-    // 指针离开窗口同样算离开边缘区域，否则控件会一直停在控制态。
-    const exit = (event: PointerEvent) => { if (event.pointerType === 'mouse') leave() }
-    window.addEventListener('pointermove', move)
-    document.documentElement.addEventListener('pointerleave', exit)
-    return () => {
-      window.clearTimeout(timer)
-      window.removeEventListener('pointermove', move)
-      document.documentElement.removeEventListener('pointerleave', exit)
-    }
-  }, [jumpOpen, menuOpen])
+    if (!index || jumpOpen || menuOpen || !shell.current) return
+    return watchReadingControls(shell.current, setControl)
+  }, [index, jumpOpen, menuOpen])
 
   const pageLabel = String(pageNo).padStart(4, '0')
   const range = index && index.pages[0] > 1
