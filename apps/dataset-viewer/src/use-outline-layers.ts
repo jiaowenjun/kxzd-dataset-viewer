@@ -40,12 +40,13 @@ export function drawnLayers(enabled: OutlineVisibility, shown: boolean, preview?
 
 // 勾选是配置，存在浏览器里，翻页和刷新后沿用；显隐是「线框」按钮的开关，每次打开从隐藏开始。
 // preview：菜单里正悬停着的那一行要画的层（分项一行是它自己，组名一行是整组），没有悬停时是 null。
-export function useOutlineLayers(preview?: readonly OutlineLayer[] | null) {
-  const [enabled, setEnabled] = useState(initialOutline)
+export function useOutlineLayers(preview?: readonly OutlineLayer[] | null, remember = true) {
+  const [enabled, setEnabled] = useState(remember ? initialOutline : DEFAULT_OUTLINE)
   const [shown, setShown] = useState(false)
   useEffect(() => {
+    if (!remember) return
     try { localStorage.setItem(OUTLINE_KEY, JSON.stringify(enabled)) } catch { /* 当前会话仍可调整 */ }
-  }, [enabled])
+  }, [enabled, remember])
   const visible = useMemo(() => drawnLayers(enabled, shown, preview), [enabled, shown, preview])
   return { enabled, setEnabled, shown, toggle: () => setShown(current => !current), visible }
 }

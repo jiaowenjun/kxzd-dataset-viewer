@@ -187,14 +187,14 @@ button { color: inherit; }
 
 /* 顶栏里的按钮一律是纯图标的方形按钮：边长与图标（边长的一半）在这里定义一次，往栏里加按钮不必另写规则；
    名称只在 aria-label 与悬停提示里，箭头段自带 size-4 的图标也被这里盖过。dataset.css 未分层，这里的规则优先于组件自带的工具类。 */
-.dataset-topbar button {
+.dataset-topbar :is(button, a) {
   width: var(--bar-button); height: var(--bar-button); padding-inline: 0; color: var(--dataset-ink);
   cursor: pointer; transition: background-color 140ms ease, color 140ms ease;
 }
-.dataset-topbar button svg { width: calc(var(--bar-button) / 2); height: calc(var(--bar-button) / 2); }
-.dataset-topbar button:enabled:hover, .dataset-topbar button[aria-expanded="true"] { background: var(--bar-hover); color: var(--dataset-ink); }
+.dataset-topbar :is(button, a) svg { width: calc(var(--bar-button) / 2); height: calc(var(--bar-button) / 2); }
+.dataset-topbar :is(button:enabled, a):hover, .dataset-topbar button[aria-expanded="true"] { background: var(--bar-hover); color: var(--dataset-ink); }
 .dataset-topbar button:disabled { cursor: not-allowed; color: var(--bar-muted); opacity: .65; }
-.dataset-topbar :is(button, input):focus-visible { outline: 2px solid var(--bar-accent); outline-offset: 2px; box-shadow: none; }
+.dataset-topbar :is(button, a, input):focus-visible { outline: 2px solid var(--bar-accent); outline-offset: 2px; box-shadow: none; }
 /* 分裂按钮（shadcn 的 ButtonGroup + DropdownMenu，scan-layers.tsx 的 SplitButton）：左段图标执行主要操作——显示／隐藏，
    未点亮时是普通墨色，点亮（开关开着）换强调色并衬淡底；右段箭头展开下拉菜单，两段之间一条短竖线。
    两段都是 button（箭头段经 asChild 合并后 data-slot 是 dropdown-menu-trigger），按位置区分；箭头段窄 4px。 */
@@ -421,6 +421,9 @@ button { color: inherit; }
     'GujiPlane0', 'GujiPlane2', 'GujiPlaneF', 'GujiLarge', 'Songti SC', serif;
 }
 .ocr-render { width: 100%; height: 100%; }
+/* 在嵌入预览的纸面上滚到边缘后，允许继续滚动外层推广页。 */
+.dataset-shell[data-preview] :is(.scan-pane, .ocr-render, .ocr-text) { overscroll-behavior-y: auto; }
+.dataset-shell[data-preview] .ocr-sheet [data-cell-id] { touch-action: pan-y; }
 @media (min-width: 721px) {
   /* 和原图一样让左右留白随纸面滚动，避免在面板边缘提前裁掉鱼尾。 */
   [data-fit-frame="true"] .ocr-pane:has(.ocr-render) { padding-inline: 0; }

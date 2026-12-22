@@ -18,10 +18,13 @@
       (() => {
         const directory = document.querySelector("#dataset-directory[data-grouped-fonts]");
         if (!directory || navigator.connection?.saveData) return;
+        // 推广页中的阅读器会自行预载当前页，外层无需再读取上次的阅读进度。
+        const params = new URLSearchParams(location.search);
+        if (!params.has("page") && params.get("view") !== "reader") return;
         const { pages } = JSON.parse(directory.textContent);
         let saved;
         try { saved = Number(localStorage.getItem("kangxi-dataset-page")); } catch {}
-        const requested = Number(new URLSearchParams(location.search).get("page"));
+        const requested = Number(params.get("page"));
         const page = [requested, saved, 312, pages[0]].find(n => pages.includes(n));
         if (!page) return;
         const bucket = Math.floor(page / 100);

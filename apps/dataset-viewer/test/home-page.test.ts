@@ -1,4 +1,4 @@
-import { equal, match, ok } from 'node:assert/strict'
+import { deepEqual, doesNotMatch, equal, match, ok } from 'node:assert/strict'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { createElement } from 'react'
@@ -8,10 +8,38 @@ import { appRoot, generatedDataDir } from '../scripts/paths.ts'
 
 const server = await createServer({
   root: appRoot, configFile: false, cacheDir: join(generatedDataDir(), '.vite-home-test'),
+  resolve: { alias: { '@': join(appRoot, 'src') } },
   server: { middlewareMode: true, watch: null, ws: false }, optimizeDeps: { noDiscovery: true },
 })
 after(() => server.close())
 const { HomePage, detectDownloadPlatform, latestDownloadUrl, releaseAssetUrl, releaseSourceForCountry } = await server.ssrLoadModule('/src/home-page.tsx')
+
+test('the home preview embeds the reader on the same page and deployment path as the browse link', () => {
+  const html = renderToStaticMarkup(createElement(HomePage))
+  const bar = html.match(/<figcaption\b[^>]*>(.*?)<\/figcaption>/s)?.[1]
+  ok(bar && bar.includes('阅读预览'))
+  const buttons = [...bar.matchAll(/<button\b([^>]*)>(.*?)<\/button>/gs)]
+  deepEqual(buttons.map(([, , label]) => label), ['纯文本', '排版'])
+  match(bar, /role="group"/)
+  for (const [, attributes] of buttons) {
+    match(attributes, /\bdisabled\b/, '等阅读器报告 OCR 可用后再启用')
+    match(attributes, /aria-pressed="false"/)
+    match(attributes, /aria-controls="reader-preview"/)
+  }
+  doesNotMatch(html, /<input\b[^>]*type="range"/)
+  const frames = html.match(/<iframe\b[^>]*>/g) ?? []
+  equal(frames.length, 1)
+  match(frames[0], /title="[^"]+"/)
+  const src = frames[0].match(/src="([^"]+)"/)?.[1]
+  ok(src)
+  const base = 'https://example.org/kxzd-dataset/'
+  const preview = new URL(src.replaceAll('&amp;', '&'), base)
+  equal(preview.searchParams.get('view'), 'preview')
+  preview.searchParams.delete('view')
+  const browse = html.match(/<a [^>]*home-button--primary[^>]*href="([^"]+)"/)?.[1]
+  equal(browse, '?page=312')
+  equal(preview.href, new URL(browse, base).href)
+})
 
 const repository = 'https://github.com/jiaowenjun/kxzd-ocr-dataset'
 const giteePage = 'https://gitee.com/jiaowenjun/kxzd-dataset-viewer/releases/latest'

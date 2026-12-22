@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
-import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Type } from 'lucide-react'
+import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Maximize2, Type } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu'
 import type { PageDirectory } from './catalog'
@@ -15,6 +15,7 @@ import { useOutlineLayers, type OutlineLayer } from './use-outline-layers'
 import { nextOpenMenu, type ToolbarMenu } from './use-toolbar-menu'
 import { useScanZoom } from './use-scan-view'
 import { turnButton } from './page-turn'
+import { createOcrStateMessage, readOcrRequest, selectOcrMode, type OcrPanel } from './preview-bridge'
 import { ZoomControls } from './zoom-controls'
 
 const DEFAULT_PAGE = 312
@@ -77,15 +78,18 @@ function IconButton({
   )
 }
 
-export function DatasetApp({ showHomeButton = true }: { showHomeButton?: boolean }) {
+export function DatasetApp({ mode }: { mode: 'web' | 'desktop' | 'preview' }) {
+  // 同源 iframe 与完整阅读器共享 localStorage，试读时把进度和偏好留在当前组件内。
+  const preview = mode === 'preview'
   const [index, setIndex] = useState<PageDirectory | null>(null)
   const [loadError, setLoadError] = useState('')
-  const [pageNo, setPageNo] = useState(initialPage)
+  const [pageNo, setPageNo] = useState(preview ? DEFAULT_PAGE : initialPage)
   // 悬停「线框」菜单里某一勾选行时的预览：只画这一行的线框，其余暂时隐藏（分项一行是它自己，组名一行是整组）。
   const [previewLayers, setPreviewLayers] = useState<readonly OutlineLayer[] | null>(null)
   // 线框：菜单里的勾选是配置（浏览器记住），「线框」按钮只管显隐；预览期间只画预览的那几层。
-  const outline = useOutlineLayers(previewLayers)
-  const [showOcr, setShowOcr] = useState(true)
+  const outline = useOutlineLayers(previewLayers, !preview)
+  const [ocrPanel, setOcrPanel] = useState<OcrPanel>({ mode: 'layout', visible: true })
+  const { mode: ocrMode, visible: showOcr } = ocrPanel
   const [immersive, setImmersive] = useState(false)
   // 五个下拉菜单（目录、搜索、线框、文本、缩放）互斥：记着当前开着的那一个，开一个时其余的关掉。
   // 菜单挂在 body 下、不在工具栏里，开着期间要单独保持控制态。
@@ -96,7 +100,6 @@ export function DatasetApp({ showHomeButton = true }: { showHomeButton?: boolean
   // 底部页码坞：平时只显示页码，点击后换成输入框跳页。
   const [jumpOpen, setJumpOpen] = useState(false)
   const jumpInput = useRef<HTMLInputElement>(null)
-  const [ocrMode, setOcrMode] = useState<'layout' | 'text'>('layout')
   const [pageInput, setPageInput] = useState('')
   // 从搜索结果跳页：目标页的正文就绪后选中命中的字词（ScanView 的 locate），用掉即清。
   const [locate, setLocate] = useState<{ page: number; needle: string; atEnd?: boolean } | null>(null)
@@ -128,14 +131,31 @@ export function DatasetApp({ showHomeButton = true }: { showHomeButton?: boolean
   const pageFonts = usePageFonts(fontEntry)
   const font = useRenderSmallFont(entry ? pageFonts || index?.fontFormat === 'woff2' : undefined, ocrMode === 'layout')
   const annotations = useScanAnnotations(entry)
-  useWarmFonts(index, fontEntry, !!entry && !!annotations.image, showOcr ? ocrMode : undefined)
+  useWarmFonts(index, fontEntry, !!entry && !!annotations.image, showOcr && !preview ? ocrMode : undefined)
   const ocr = annotations.data?.ocr
+  const hasOcr = !!ocr
+  useEffect(() => {
+    if (!preview) return
+    window.parent.postMessage(createOcrStateMessage(ocrPanel, hasOcr), window.location.origin)
+  }, [preview, ocrPanel, hasOcr])
+
+  useEffect(() => {
+    if (!preview || !hasOcr) return
+    const receive = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin || event.source !== window.parent) return
+      const requested = readOcrRequest(event.data)
+      if (requested) setOcrPanel(current => selectOcrMode(current, requested))
+    }
+    window.addEventListener('message', receive)
+    return () => window.removeEventListener('message', receive)
+  }, [preview, hasOcr])
+
   const narrow = useMediaQuery(NARROW_QUERY)
   // OCR 开启时预留面板。宽屏占好第二栏，窄屏用单面板占位覆盖扫描图，等正文就绪后替换。
   const reserveOcr = showOcr && (!!ocr || (!!index && !entry && !pageError) || annotations.loading)
   const size = entry?.preview ? null : annotations.image
   const pageSize = size ?? { width: entry?.width ?? 1, height: entry?.height ?? 1 }
-  const sizing = useScanZoom(pageSize, narrow && showOcr && ocr ? 'width' : 'contain')
+  const sizing = useScanZoom(pageSize, narrow && showOcr && ocr ? 'width' : 'contain', !preview)
   const { zoom, percent } = sizing
   const previous = index && indexAt > 0 ? index.pages[indexAt - 1] : undefined
   const next = index && indexAt >= 0 ? index.pages[indexAt + 1] : undefined
@@ -147,14 +167,16 @@ export function DatasetApp({ showHomeButton = true }: { showHomeButton?: boolean
     : Infinity
 
   useEffect(() => {
-    try { localStorage.setItem(PAGE_KEY, String(pageNo)) } catch { /* 当前浏览仍可继续 */ }
+    if (!preview) {
+      try { localStorage.setItem(PAGE_KEY, String(pageNo)) } catch { /* 当前浏览仍可继续 */ }
+    }
     if (index?.version) {
       const url = new URL(location.href)
       url.searchParams.set('page', String(pageNo))
       history.replaceState(null, '', url)
       document.title = `康熙字典 · 第 ${pageNo} 页 · 数据集 v${index.version}`
     }
-  }, [pageNo, index])
+  }, [pageNo, index, preview])
 
   // 离开目标页后这项就作废：那一页没有可用正文时它一直没被用掉，不该等到日后再翻回来才生效。
   useEffect(() => { if (locate && locate.page !== pageNo) setLocate(null) }, [locate, pageNo])
@@ -263,7 +285,7 @@ export function DatasetApp({ showHomeButton = true }: { showHomeButton?: boolean
   if (loadError && !index) return <main className="dataset-loading dataset-error">无法打开数据集<span>{loadError}</span></main>
 
   return (
-    <main ref={shell} className="dataset-shell" tabIndex={-1} aria-label={`康熙字典第 ${pageLabel} 页`}
+    <main ref={shell} className="dataset-shell" data-preview={preview || undefined} tabIndex={-1} aria-label={`康熙字典第 ${pageLabel} 页`}
       data-sidebar={immersive ? 'immersive' : 'open'} data-mode={control ? 'control' : 'reading'} data-zoomed={percent > 100} data-fit-frame={zoom === 'frame'} data-render-small-font={font.applied}
       style={Number.isFinite(paneMax) ? { '--pane-max': `${paneMax + 2 * PANE_PADDING}px` } as CSSProperties : undefined}
       onClick={event => {
@@ -273,7 +295,7 @@ export function DatasetApp({ showHomeButton = true }: { showHomeButton?: boolean
         }
       }}>
       {entry && index
-        ? <ScanView key={entry.page} entry={entry} directory={index} next={next} annotations={annotations} visible={outline.visible}
+        ? <ScanView key={entry.page} entry={entry} directory={index} preview={preview} next={next} annotations={annotations} visible={outline.visible}
           sizing={sizing} showOcr={showOcr} ocrMode={ocrMode} reserveOcr={reserveOcr} locate={locate} onLocated={located} />
         : <>
           <section className="scan-pane"><span className="scan-missing">{pageError || '正在读取页面信息…'}</span></section>
@@ -286,10 +308,17 @@ export function DatasetApp({ showHomeButton = true }: { showHomeButton?: boolean
         <div className="dataset-toprow">
           {/* 顶栏：「目录」「搜索」是集 → 卷 → 部 的跳转入口与全书检索。 */}
           <TopBar side="start" label="顶部工具栏">
-            {showHomeButton && (
+            {mode === 'web' && (
               <IconButton label="返回推广页" disabled={false} onClick={() => window.location.assign('./')}>
                 <ArrowLeft size={22} />
               </IconButton>
+            )}
+            {preview && (
+              <Button asChild variant="ghost" size="icon">
+                <a href={`?page=${pageNo}`} target="_top" aria-label="打开当前页阅读" title="打开当前页阅读">
+                  <Maximize2 size={22} />
+                </a>
+              </Button>
             )}
             <TocMenu pages={index?.pages ?? []} page={pageNo} open={openMenu === 'toc'} onOpenChange={menuChanged('toc')} onSelect={setPageNo} />
             <SearchMenu pages={index?.pages ?? []} open={openMenu === 'search'} onOpenChange={menuChanged('search')}
@@ -301,11 +330,13 @@ export function DatasetApp({ showHomeButton = true }: { showHomeButton?: boolean
               open={openMenu === 'outline'}
               onToggle={outline.toggle} onPreview={setPreviewLayers} onMenuOpenChange={menuChanged('outline')} />
             {/* 「文本」（OCR 文本）：左段开关控制面板显隐，右段箭头的单选项切换面板显示纯文本还是排版渲染图。 */}
-            <SplitButton label="文本" icon={<Type />} pressed={showOcr} disabled={!ocr} open={openMenu === 'ocr'} onOpenChange={menuChanged('ocr')}
+            <SplitButton label="文本" icon={<Type />} pressed={showOcr} disabled={!hasOcr} open={openMenu === 'ocr'} onOpenChange={menuChanged('ocr')}
               title={ocr ? (showOcr ? '隐藏 OCR 文本' : '显示 OCR 文本') : annotations.status || '暂无 OCR 文本'}
-              onToggle={() => setShowOcr(current => !current)}>
+              onToggle={() => setOcrPanel(current => ({ ...current, visible: !current.visible }))}>
               <DropdownMenuRadioGroup value={ocrMode}
-                onValueChange={value => { if (value === 'text' || value === 'layout') setOcrMode(value) }}>
+                onValueChange={value => {
+                  if (value === 'text' || value === 'layout') setOcrPanel(current => ({ ...current, mode: value }))
+                }}>
                 <DropdownMenuRadioItem value="text">纯文本</DropdownMenuRadioItem>
                 <DropdownMenuRadioItem value="layout">排版</DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>

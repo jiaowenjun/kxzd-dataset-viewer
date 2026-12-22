@@ -1,9 +1,13 @@
 import { ArrowRight, BookMarked, Layers3, Search, Type } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
-import annotationExample from './assets/viewer-annotation-example.png'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { Button } from '@/components/ui/button'
+import { ButtonGroup } from '@/components/ui/button-group'
+import { readOcrStateMessage, SELECT_PREVIEW_OCR, type PreviewOcrState } from './preview-bridge'
 import './home-page.css'
 
 const DATASET_REPOSITORY = 'https://github.com/jiaowenjun/kxzd-ocr-dataset'
+const READER_URL = '?page=312'
+const OCR_MODES = [['text', '纯文本'], ['layout', '排版']] as const
 
 type DownloadPlatform = 'mac' | 'windows' | 'other'
 type ReleaseSource = 'github' | 'gitee'
@@ -155,6 +159,45 @@ function Feature({ icon, title, children }: { icon: ReactNode; title: string; ch
   )
 }
 
+function ReaderPreview() {
+  const frame = useRef<HTMLIFrameElement>(null)
+  const [ocr, setOcr] = useState<PreviewOcrState>({ selected: null, available: false })
+
+  useLayoutEffect(() => {
+    const receive = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin || event.source !== frame.current?.contentWindow) return
+      const state = readOcrStateMessage(event.data)
+      if (state) setOcr(state)
+    }
+    window.addEventListener('message', receive)
+    return () => window.removeEventListener('message', receive)
+  }, [])
+
+  return (
+    <figure className="home-preview">
+      <figcaption className="home-preview__bar">
+        阅读预览
+        <ButtonGroup className="home-preview__ocr" aria-label="OCR 显示模式">
+          {OCR_MODES.map(([mode, label]) => {
+            const selected = ocr.selected === mode
+            return (
+              <Button key={mode} type="button" size="sm" variant={selected ? 'default' : 'ghost'}
+                disabled={!ocr.available} aria-pressed={selected} aria-controls="reader-preview"
+                title={!ocr.available ? 'OCR 文本暂不可用' : selected ? '隐藏 OCR 面板' : `显示${label}`}
+                onClick={() => frame.current?.contentWindow?.postMessage({ type: SELECT_PREVIEW_OCR, mode }, window.location.origin)}>
+                {label}
+              </Button>
+            )
+          })}
+        </ButtonGroup>
+      </figcaption>
+      <div className="home-preview__stage">
+        <iframe ref={frame} id="reader-preview" src={`${READER_URL}&view=preview`} title="康熙字典阅读器实时预览" loading="lazy" />
+      </div>
+    </figure>
+  )
+}
+
 export function HomePage() {
   useHomeTheme()
 
@@ -174,7 +217,7 @@ export function HomePage() {
         <h1 id="home-title">让古籍原页，重新可读</h1>
         <p className="home-subtitle">逐页扫描图、OCR 转写和版面标注，一起打开、一起核对。</p>
         <div className="home-actions">
-          <a className="home-button home-button--primary" href="?page=312">
+          <a className="home-button home-button--primary" href={READER_URL}>
             开始浏览
             <ArrowRight aria-hidden size={17} />
           </a>
@@ -182,19 +225,7 @@ export function HomePage() {
         </div>
       </section>
 
-      <figure className="home-preview">
-        <div className="home-preview__bar" aria-hidden>
-          <span className="home-preview__dots"><i /><i /><i /></span>
-          <span>康熙字典 · 第 312 页</span>
-          <span className="home-preview__badge">OCR 预览</span>
-        </div>
-        <div className="home-preview__image-wrap">
-          <img src={annotationExample} alt="康熙字典原图与版面标注层示例" />
-          <span className="home-preview__callout home-preview__callout--scan">原图</span>
-          <span className="home-preview__callout home-preview__callout--layers">版面标注</span>
-        </div>
-        <figcaption>原图、版框、列线与字格，在同一页里对照查看。</figcaption>
-      </figure>
+      <ReaderPreview />
 
       <section className="home-features" aria-label="数据集能力">
         <Feature icon={<Layers3 aria-hidden size={19} />} title="原图与标注">版框、列线、字格和书名框，随页切换、按需显示。</Feature>

@@ -11,7 +11,9 @@ function App() {
   const params = new URLSearchParams(window.location.search)
   const desktop = (window as Window & { __KXZD_DESKTOP__?: boolean }).__KXZD_DESKTOP__ === true
   const reader = desktop || params.has('page') || params.get('view') === 'reader'
-  return reader ? <DatasetApp showHomeButton={!desktop} /> : <HomePage />
+  if (!reader) return <HomePage />
+  const preview = window.self !== window.top && params.get('view') === 'preview'
+  return <DatasetApp mode={desktop ? 'desktop' : preview ? 'preview' : 'web'} />
 }
 
 createRoot(document.getElementById('root')!).render(

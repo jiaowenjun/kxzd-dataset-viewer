@@ -34,12 +34,13 @@ function initialZoom(): ScanZoom {
   }
 }
 
-export function useScanZoom(image: Size, fit: ScanFit = 'contain') {
-  const [zoom, setZoom] = useState(initialZoom)
+export function useScanZoom(image: Size, fit: ScanFit = 'contain', remember = true) {
+  const [zoom, setZoom] = useState<ScanZoom>(remember ? initialZoom : 1)
   const [viewport, setViewport] = useState({ width: 0, height: 0 })
   const changeZoom = (value: ScanZoom) => {
     const next = typeof value === 'number' ? Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, value)) : value
     setZoom(next)
+    if (!remember) return
     try { localStorage.setItem(ZOOM_KEY, String(next)) } catch { /* 当前会话仍可调整 */ }
   }
   const { scale, zoom: ratio } = pageScale(viewport, image, zoom, fit)

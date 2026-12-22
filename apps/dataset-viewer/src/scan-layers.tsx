@@ -197,6 +197,7 @@ export function OutlineControls({ annotations, enabled, onChange, shown, onToggl
 type ScanProps = LayerProps & {
   entry: PageEntry
   directory: PageDirectory
+  preview: boolean
   next?: number
   sizing: ReturnType<typeof useScanZoom>
   // 从搜索结果跳来：这一页的正文就绪后选中 needle 的命中，用掉后告知 onLocated。
@@ -320,7 +321,7 @@ const Outlines = memo(function Outlines({ data, visible }: { data: ScanAnnotatio
   ))
 })
 
-function ScanPage({ entry, directory, next, annotations, visible, highlight, sizing }: ScanProps & {
+function ScanPage({ entry, directory, preview, next, annotations, visible, highlight, sizing }: ScanProps & {
   highlight?: Polygon[]
 }) {
   const { data, image, onImage } = annotations
@@ -335,9 +336,10 @@ function ScanPage({ entry, directory, next, annotations, visible, highlight, siz
         onLoad={({ currentTarget }) => onImage({ width: currentTarget.naturalWidth, height: currentTarget.naturalHeight })}
         onError={() => { setPreviewFailed(true); onImage(null) }}
         style={previewFailed ? { visibility: 'hidden' } : undefined} draggable={false} />
-      <ProgressiveScan entry={entry} directory={directory} next={next}
+      {/* 首页试读只在放大或预览图失败时取高清图，不预取下一页。 */}
+      {(!preview || sizing.percent > 100 || previewFailed) && <ProgressiveScan entry={entry} directory={directory} next={preview ? undefined : next}
         previewReady={!!image && !previewFailed} previewFailed={previewFailed}
-        onFallback={(width, height) => onImage({ width, height, original: true })} />
+        onFallback={(width, height) => onImage({ width, height, original: true })} />}
       {data && image && (
         <svg className="scan-overlay" viewBox={`0 0 ${data.width} ${data.height}`} aria-hidden="true">
           <Outlines data={data} visible={visible} />
