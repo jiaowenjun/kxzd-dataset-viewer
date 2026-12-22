@@ -28,7 +28,7 @@ usage() {
 选项：
   --fast              前端快速部署（默认）
   --full              构建并部署完整站点
-  --version VERSION   完整发布版本，例如 0.1.4（也可用 VIEWER_VERSION）
+  --version VERSION   发布版本；快速模式用于只更新查看器版本，例如 0.1.4（也可用 VIEWER_VERSION）
   --data-dir PATH     锁定数据 checkout（也可用 DATASET_DIR）
   --out PATH          完整发布输出目录（也可用 DEPLOY_OUT）
   --remote HOST       SSH 主机别名（默认 txy）
@@ -63,9 +63,12 @@ done
 
 [[ $remote_root =~ ^/[A-Za-z0-9._/-]+$ ]] || { echo "DEPLOY_REMOTE_ROOT 必须是简单的绝对路径" >&2; exit 2; }
 [[ $site_name =~ ^[A-Za-z0-9._-]+$ ]] || { echo "DEPLOY_SITE_NAME 无效" >&2; exit 2; }
-if [[ $mode == full ]]; then
+if [[ $mode == full && -z $viewer_version ]]; then
+  echo "完整发布需通过 --version 或 VIEWER_VERSION 指定版本" >&2; exit 2
+fi
+if [[ -n $viewer_version ]]; then
   [[ $viewer_version =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]] || {
-    echo "完整发布需通过 --version 或 VIEWER_VERSION 指定版本" >&2; exit 2;
+    echo "版本号无效：$viewer_version" >&2; exit 2;
   }
 fi
 
@@ -122,13 +125,18 @@ if [[ $mode == fast ]]; then
   echo "读取线上清单：$base_url/manifest.json"
   curl --fail --silent --show-error --location --retry 3 --retry-all-errors --max-time 60 \
     "$base_url/manifest.json?deploy=$(date +%s)" -o "$manifest"
-  node - "$manifest" "$expected_data" <<'NODE'
+  node - "$manifest" "$expected_data" "$viewer_version" <<'NODE'
 const fs = require('node:fs')
-const [file, expected] = process.argv.slice(2)
+const [file, expected, version] = process.argv.slice(2)
 const manifest = JSON.parse(fs.readFileSync(file, 'utf8'))
 if (manifest.datasetVersion !== expected) throw new Error(`线上数据 ${manifest.datasetVersion} 与锁定数据 ${expected} 不符`)
 if (!manifest.pages?.length) throw new Error('线上清单没有页面')
 console.log(`线上清单校验：查看器 ${manifest.version}，数据 ${manifest.datasetVersion}，${manifest.pages.length} 页`)
+if (version) {
+  manifest.version = version
+  fs.writeFileSync(file, JSON.stringify(manifest) + '\n')
+  console.log(`快速发布使用查看器版本：${version}`)
+}
 NODE
   viewer_build="$tmpdir/viewer"
   export VIEWER_BUILD_DIR="$viewer_build"

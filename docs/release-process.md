@@ -22,7 +22,7 @@ export TMP="$TMPDIR" TEMP="$TMPDIR"
 mkdir -p "$DATASET_GENERATED_DIR" "$TMPDIR" "$KXZD_WORK/var/releases"
 df -h /Volumes/GujiOCR-Work /Volumes/WD-2T
 git status --short --branch
-make check-dataset
+如果本次修改了数据仓库、`dataset.lock.json` 或数据读取格式，运行 `make check-dataset`。仅修改查看器代码、样式、文案或应用版本时，不重复执行全量数据校验。
 ```
 
 工作区必须没有不属于本次发布的修改。数据 checkout 的提交必须等于 `dataset.lock.json` 的 `sourceCommit`。
@@ -53,15 +53,21 @@ git push gitee main "v<版本>"
 
 ## 3. 构建并部署 TXY
 
-应用版本或站点清单版本改变时使用完整发布。完整发布会从锁定数据重建预览、标注、目录、检索索引和字体资源，并在切换前后检查线上清单。
+如果本次没有修改数据集、锁文件或数据接口，使用快速部署。快速部署只构建前端资源，复用线上清单、预览、标注、原图和字体，不处理全量页面标注，也不重新生成预览或字体包。`--version` 会在复用的线上清单中更新查看器版本，使首页、清单和 Release 使用同一版本。
+
+```sh
+scripts/deploy-txy.sh --fast --version <版本> --data-dir "$DATASET_DIR" --remote txy
+```
+
+脚本仍会做数据提交和线上清单版本的轻量一致性保护，但不会运行 `make check-dataset`、全量标注检查或完整站点构建。记录脚本输出的当前发布路径和回滚目标。部署后打开 `https://weimo.ink/kxzd-dataset/?page=312`，确认页脚版本、窄屏 OCR 排版和首页资源都来自新构建。
+
+只有修改了数据集、`dataset.lock.json`、正式标注、扫描图、预览、字体包或数据接口时，才使用完整发布。完整发布会从锁定数据重建预览、标注、目录、检索索引和字体资源。
 
 ```sh
 scripts/deploy-txy.sh --full --version <版本> --data-dir "$DATASET_DIR" --remote txy
 ```
 
 记录脚本输出的当前发布路径和回滚目标。脚本失败时保持旧入口不变，切换后检查失败会自动恢复旧入口。部署后打开 `https://weimo.ink/kxzd-dataset/?page=312`，确认页脚版本、窄屏 OCR 排版和首页资源都来自新构建。
-
-仅修改前端交互、样式或文案且不改变站点版本时，才使用 `scripts/deploy-txy.sh --fast`。快速部署沿用线上 `manifest.json` 的版本，不用于正式版本发布。
 
 ## 4. 构建 macOS 安装包
 
