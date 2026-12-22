@@ -29,7 +29,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: jiaowenjun/kxzd-ocr-dataset
-          ref: 1a94fd7c0de48cf97b35755ec4acca74745e84b5
+          ref: cda87d18a3ae8a700805d4708cd5082fadaf40a8
           path: kxzd-ocr-dataset
           sparse-checkout-cone-mode: false
           sparse-checkout: |
