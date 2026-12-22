@@ -4,9 +4,18 @@ import '@/index.css'
 import './dataset.css'
 import './layer-highlight.css'
 import { DatasetApp } from './dataset-app'
+import { HomePage } from './home-page'
+
+function App() {
+  // 主页作为站点入口，保留带 page 参数的旧链接直接打开查看器。
+  const params = new URLSearchParams(window.location.search)
+  const desktop = (window as Window & { __KXZD_DESKTOP__?: boolean }).__KXZD_DESKTOP__ === true
+  const reader = desktop || params.has('page') || params.get('view') === 'reader'
+  return reader ? <DatasetApp /> : <HomePage />
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <DatasetApp />
+    <App />
   </StrictMode>,
 )

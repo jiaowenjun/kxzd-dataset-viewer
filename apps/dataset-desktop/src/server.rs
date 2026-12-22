@@ -238,7 +238,11 @@ async fn serve_index(State(server): State<Arc<Server>>) -> Response {
     tracing::error!("查看器构建产物里没有 index.html");
     return (StatusCode::INTERNAL_SERVER_ERROR, "查看器构建产物不完整").into_response();
   };
-  let index = String::from_utf8_lossy(&index).into_owned();
+  // 桌面端复用 Web 查看器构建产物，但默认应直接进入阅读器，不展示网页推广页。
+  // 标记由前端入口读取，不暴露给站点部署。
+  let index = String::from_utf8_lossy(&index)
+    .into_owned()
+    .replacen("</head>", "<script>window.__KXZD_DESKTOP__=true;</script></head>", 1);
   let dataset = server.usable_dataset();
   let download_ui = if dataset.is_none() || server.downloader.status().incomplete() { DOWNLOAD_UI } else { "" };
   match dataset {
