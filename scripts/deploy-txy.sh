@@ -175,7 +175,8 @@ if [[ $mode == full ]]; then
 fi
 
 # Save the previous release for an atomic rollback if an HTTP smoke check fails.
-previous=$(ssh "$remote" bash -c '
+previous_file="$tmpdir/previous-release.txt"
+ssh "$remote" bash -s -- "$remote_root" "$site_name" <<'REMOTE' > "$previous_file"
 set -eu
 root=$1
 site=$2
@@ -186,8 +187,10 @@ case "$real" in
   "$root"/releases/*) ;;
   *) echo "入口没有指向 releases/ 中的目录" >&2; exit 1 ;;
 esac
-printf "%s" "$real"
-' _ "$remote_root" "$site_name")
+printf '%s' "$real"
+REMOTE
+previous=$(cat "$previous_file")
+[[ -n $previous ]] || { echo "无法读取当前发布入口" >&2; exit 1; }
 old_manifest="$tmpdir/old-manifest.json"
 curl --fail --silent --show-error --location --max-time 30 "$base_url/manifest.json?deploy=$(date +%s)" -o "$old_manifest"
 node - "$old_manifest" "$expected_data" <<'NODE'
@@ -205,11 +208,18 @@ rollback() {
   code=$?
   if (( switched )); then
     echo "线上检查失败，恢复上一版：$previous" >&2
-    ssh "$remote" bash -s -- "$remote_root" "$site_name" "$previous" <<'REMOTE' || true
-root=$1; site=$2; target=$3
-next="$root/.${site}.rollback.$$"
-ln -s "$target" "$next"
-mv -Tf "$next" "$root/$site"
+    ssh "$remote" bash -s -- "$remote_root" "$site_name" "$previous" "$remote_release" <<'REMOTE' || true
+set -eu
+root=$1; site=$2; target=$3; release=$4
+path="$root/$site"
+current=$(readlink -f "$path" 2>/dev/null || true)
+if [[ "$current" == "$release" ]]; then
+  next="$root/.${site}.rollback.$$"
+  ln -s "$target" "$next"
+  mv -Tf "$next" "$path"
+elif [[ "$current" != "$target" ]]; then
+  echo "入口已由其他发布切换，保留当前指向：$current" >&2
+fi
 REMOTE
   fi
   ssh "$remote" "rm -rf -- '$remote_tmp'" >/dev/null 2>&1 || true
@@ -224,6 +234,7 @@ root=$1; site=$2; previous=$3; release=$4; tmp=$5
 current=$(readlink -f "$root/$site")
 test "$current" = "$previous"
 test ! -e "$release"
+test ! -L "$release"
 if [[ -d "$previous" ]]; then
   mkdir -p "$root/releases"
 fi
