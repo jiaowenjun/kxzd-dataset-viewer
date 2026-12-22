@@ -262,7 +262,7 @@ export function HomePage() {
       <footer className="home-footer">
         <span>v{import.meta.env.VITE_APP_VERSION}</span>
         <span aria-hidden>·</span>
-        <span>康熙字典 OCR 数据集</span>
+        <span>{`更新于 ${import.meta.env.VITE_BUILD_DATE}`}</span>
       </footer>
     </main>
   )

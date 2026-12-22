@@ -9,8 +9,8 @@ import { appRoot, generatedDataDir } from '../scripts/paths.ts'
 const server = await createServer({
   root: appRoot, configFile: false, cacheDir: join(generatedDataDir(), '.vite-home-test'),
   resolve: { alias: { '@': join(appRoot, 'src') } },
-  // 查看器版本号由 vite.config.ts 在构建时注入，这里给哨兵值，确认页脚读的是注入值而非写死的字符串。
-  define: { 'import.meta.env.VITE_APP_VERSION': '"9.9.9"' },
+  // 查看器版本号和部署日期由 vite.config.ts 在构建时注入，这里给哨兵值，确认页脚读的是注入值而非写死的字符串。
+  define: { 'import.meta.env.VITE_APP_VERSION': '"9.9.9"', 'import.meta.env.VITE_BUILD_DATE': '"2000-01-02"' },
   server: { middlewareMode: true, watch: null, ws: false }, optimizeDeps: { noDiscovery: true },
 })
 after(() => server.close())
@@ -52,10 +52,10 @@ test('the home preview embeds the reader on the same page and deployment path as
   equal(preview.href, new URL(browse, base).href)
 })
 
-test('the home footer shows the viewer version injected at build time', () => {
+test('the home footer shows the viewer version and build date injected at build time', () => {
   const html = renderToStaticMarkup(createElement(HomePage))
   equal(html.match(/<footer\b[^>]*>(.*?)<\/footer>/s)?.[1],
-    '<span>v9.9.9</span><span aria-hidden="true">·</span><span>康熙字典 OCR 数据集</span>')
+    '<span>v9.9.9</span><span aria-hidden="true">·</span><span>更新于 2000-01-02</span>')
 })
 
 test('the top bar links to the viewer repository', () => {
