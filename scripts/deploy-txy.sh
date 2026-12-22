@@ -258,6 +258,9 @@ REMOTE
   rsync -a --delete "$stage/assets/" "$remote:$remote_tmp/assets/"
   rsync -a --delete "$stage/catalog/" "$remote:$remote_tmp/catalog/"
   rsync -a "$stage/index.html" "$remote:$remote_tmp/index.html"
+  if [[ -n $viewer_version ]]; then
+    rsync -a "$stage/manifest.json" "$remote:$remote_tmp/manifest.json"
+  fi
 else
   ssh "$remote" "mkdir -p '$remote_tmp'"
   rsync -a --delete "$stage/" "$remote:$remote_tmp/"
