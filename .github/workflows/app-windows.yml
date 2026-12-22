@@ -32,7 +32,13 @@ jobs:
           ref: 1a94fd7c0de48cf97b35755ec4acca74745e84b5
           path: kxzd-ocr-dataset
           sparse-checkout: |
-            data
+            data/catalog.json
+            data/*/manifest.json
+            data/*/labels/coverage.json
+            data/子集/images/01_0006_L.jpg
+            data/子集/images/01_0007_R.jpg
+            data/子集/labels/annotations/kwyd-00312.json
+            data/子集/labels/annotations/kwyd-00313.json
             fonts
             fonts.css
           persist-credentials: false

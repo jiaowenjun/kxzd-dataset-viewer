@@ -48,9 +48,12 @@ let current // 正在检查的实例，失败时带上它的输出
 const scratch = await mkdtemp(join(tmpdir(), 'kxzd-smoke-'))
 const dataset = join(scratch, '康熙字典 dataset')
 const notADataset = join(scratch, '空目录')
+await mkdir(join(dataset, 'data'), { recursive: true })
 await mkdir(join(dataset, 'images', '00.总目'), { recursive: true })
 await mkdir(notADataset)
-await writeFile(join(dataset, 'manifest.json'), '{"pages":[]}')
+// 桌面端按数据仓库根目录的 data/catalog.json 识别本地数据集。
+// 这里的夹具只验证服务层路径处理，因此不需要完整的分集清单。
+await writeFile(join(dataset, 'data/catalog.json'), '{"collections":[]}')
 await writeFile(join(dataset, 'images', '00.总目', '00_0004_L.jpg'), 'ok')
 
 // ---- 本地的假下载来源 ----
@@ -287,7 +290,7 @@ try {
   current = demo
   try {
     const state = await stateOf(demo)
-    expect(state.problem?.includes('manifest.json'), `不是数据集的目录应被拒绝：${JSON.stringify(state)}`)
+    expect(state.problem?.includes('data/catalog.json'), `不是数据集的目录应被拒绝：${JSON.stringify(state)}`)
 
     const index = await get(demo, '/')
     expect(index.status === 200 && index.text.includes('id="root"'), `查看器首页没送出：${index.status}`)
@@ -300,7 +303,7 @@ try {
     expect(annotation.status === 200 && annotation.text.startsWith('{'), `示例的标注没读到：${annotation.status}`)
     const preview = await get(demo, '/images/003/kwyd-00312.webp')
     expect(preview.status === 200 && startsWith(preview.bytes, 0x52, 0x49, 0x46, 0x46), `示例的预览图没读到：${preview.status}`)
-    const scan = await get(demo, '/images/01.%E5%AD%90%E9%9B%86/01_0006_L.jpg')
+    const scan = await get(demo, '/data/%E5%AD%90%E9%9B%86/images/01_0006_L.jpg')
     expect(scan.status === 200 && startsWith(scan.bytes, 0xff, 0xd8, 0xff) && scan.bytes.length > 1_000_000, `示例的原图没读到：${scan.status} ${scan.bytes.length} 字节`)
     console.log(`内置示例：通过 ${JSON.stringify(state)}`)
   } finally {

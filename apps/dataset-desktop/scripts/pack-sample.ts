@@ -60,6 +60,7 @@ for (const page of PAGES) {
   const sourcePage = sourcePages.get(page)
   if (!sourcePage?.image || sourcePage.coverageStatus) throw new Error(`分集清单缺少第 ${page} 页数据`)
   const file = sourcePage.annotationUrl
+  const annotation = `annotations/${pageId(page)}.json`
   const json = readFileSync(sourcePage.annotationFile, 'utf8')
   const doc = JSON.parse(json) as PageDocument & { image: { path: string } }
   const data = parseAnnotations(doc, page)
@@ -70,10 +71,10 @@ for (const page of PAGES) {
   if (createHash('sha256').update(bytes).digest('hex') !== entry.sha256)
     throw new Error(`第 ${page} 页原图 SHA-256 不符`)
   mkdirSync(dirname(join(out, entry.image)), { recursive: true })
-  mkdirSync(dirname(join(out, file)), { recursive: true })
+  mkdirSync(dirname(join(out, annotation)), { recursive: true })
   writeFileSync(join(out, entry.image), bytes)
-  writeFileSync(join(out, file), json)
-  pages.push(entry)
+  writeFileSync(join(out, annotation), json)
+  pages.push({ ...entry, annotation })
   text += doc.transcription + Object.values(data.layout.register ?? {}).join('')
   for (const glyph of doc.glyphs ?? []) {
     if (glyph.size_class === 'large') largeText += glyph.text
