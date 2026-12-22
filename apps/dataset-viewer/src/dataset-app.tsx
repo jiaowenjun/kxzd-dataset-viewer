@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
-import { BookOpen, ChevronLeft, ChevronRight, Type } from 'lucide-react'
+import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Type } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu'
 import type { PageDirectory } from './catalog'
@@ -77,7 +77,7 @@ function IconButton({
   )
 }
 
-export function DatasetApp() {
+export function DatasetApp({ showHomeButton = true }: { showHomeButton?: boolean }) {
   const [index, setIndex] = useState<PageDirectory | null>(null)
   const [loadError, setLoadError] = useState('')
   const [pageNo, setPageNo] = useState(initialPage)
@@ -286,6 +286,11 @@ export function DatasetApp() {
         <div className="dataset-toprow">
           {/* 顶栏：「目录」「搜索」是集 → 卷 → 部 的跳转入口与全书检索。 */}
           <TopBar side="start" label="顶部工具栏">
+            {showHomeButton && (
+              <IconButton label="返回推广页" disabled={false} onClick={() => window.location.assign('./')}>
+                <ArrowLeft size={22} />
+              </IconButton>
+            )}
             <TocMenu pages={index?.pages ?? []} page={pageNo} open={openMenu === 'toc'} onOpenChange={menuChanged('toc')} onSelect={setPageNo} />
             <SearchMenu pages={index?.pages ?? []} open={openMenu === 'search'} onOpenChange={menuChanged('search')}
               onSelect={(page, needle, atEnd) => { setPageNo(page); setLocate({ page, needle, atEnd }) }} />

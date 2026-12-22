@@ -55,7 +55,6 @@ export function HomePage() {
       </header>
 
       <section className="home-hero" aria-labelledby="home-title">
-        <p className="home-eyebrow">KANGXI DICTIONARY · OCR DATASET</p>
         <h1 id="home-title">让古籍原页，重新可读</h1>
         <p className="home-subtitle">逐页扫描图、OCR 转写和版面标注，一起打开、一起核对。</p>
         <div className="home-actions">
