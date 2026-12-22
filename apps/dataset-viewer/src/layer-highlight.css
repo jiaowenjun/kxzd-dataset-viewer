@@ -32,6 +32,10 @@
   fill: color-mix(in srgb, var(--layer-color) var(--hl-fill, 0%), transparent);
   stroke-linejoin: round;
 }
+/* 书名框的底色独立于边线绘制。双开口框的边线路径只有两条竖线，不能形成可填充的闭合路径。
+   底色仍复用闭合圆角路径，和渲染图的书名框保持一致。 */
+.scan-overlay .book-title-fill { stroke: none; }
+.scan-overlay .book-title-outline { fill: none; }
 
 /* 渲染图侧：同一组参数作用在 CSS 盒上。 */
 .ocr-sheet[data-layers~="frame"] .m-lines {

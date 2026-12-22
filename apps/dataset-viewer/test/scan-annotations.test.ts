@@ -79,6 +79,13 @@ test('312 uses original-scan coordinates and keeps the centered short run and fi
   equal(start[1] > left[1] && end[1] < right[1], true)
 })
 
+test('7431 keeps a filled original-scan title background for double-open fragments', () => {
+  const titles = annotations(7431).shapes.bookTitle
+  const doubleOpen = titles.filter(title => title.openEdges.length === 2)
+  equal(doubleOpen.length, 3)
+  for (const title of doubleOpen) equal(title.points.length, 4)
+})
+
 test('glyph layers follow cell references and count flagged or marked circled large glyphs only once', () => {
   const glyphs = ['plain', 'flag', 'mark', 'both', 'small', 'gap', 'missing', 'invalid', 'mismatch'].map(id => ({
     id, cell_id: 'cell-' + id, size_class: id === 'small' ? 'small' : 'large',

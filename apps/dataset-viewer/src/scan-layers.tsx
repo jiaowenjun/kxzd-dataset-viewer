@@ -284,7 +284,13 @@ const Outlines = memo(function Outlines({ data, visible }: { data: ScanAnnotatio
   return drawOrder.map(key => visible[key] && data.shapes[key].length > 0 && (
     <g key={key} data-layer={key}>
       {key === 'bookTitle'
-        ? data.shapes.bookTitle.map((box, i) => <path key={i} d={bookTitlePath(box)} />)
+        ? data.shapes.bookTitle.map((box, i) => (
+          <Fragment key={i}>
+            {/* 双开口书名框的边线是两条断开的竖线，不能靠 SVG path 自身填充。先铺满框内底色，再叠加边线。 */}
+            <path className="book-title-fill" d={bookTitlePath({ ...box, openEdges: [] })} />
+            <path className="book-title-outline" d={bookTitlePath(box)} />
+          </Fragment>
+        ))
         : data.shapes[key].map((points, i) => <polygon key={i} points={points.join(' ')} />)}
     </g>
   ))
