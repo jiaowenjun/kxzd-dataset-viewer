@@ -407,8 +407,10 @@ button { color: inherit; }
 .scan-overlay .ocr-highlight polygon { fill: #ffed27; fill-opacity: .45; stroke: #713605; stroke-width: 1.8; }
 .ocr-pane { position: relative; overflow: hidden; outline: none; }
 .ocr-pane:focus-within .ocr-text { border-color: color-mix(in srgb, #bd881d 60%, var(--dataset-glass-border)); }
+/* 卡片与光标测量层一起居中，只有卡片受纸宽限制，测量层按实际文字区宽度换行。 */
+textarea.ocr-text { max-width: var(--ocr-text-max, none); }
 .ocr-text {
-  display: block; width: 100%; height: 100%; resize: none; outline: none; cursor: text;
+  display: block; width: 100%; height: 100%; margin-inline: auto; resize: none; outline: none; cursor: text;
   padding: 20px 24px; border: 1px solid var(--dataset-glass-border); border-radius: 18px; background: var(--dataset-glass); color: var(--dataset-ink); caret-color: transparent;
   font-family: 'GujiPlane0', 'GujiPlane2', 'GujiPlaneF', 'GujiLarge', 'Songti SC', serif;
   font-size: clamp(18px, 1.45vw, 23px); line-height: 1.7; letter-spacing: .04em;

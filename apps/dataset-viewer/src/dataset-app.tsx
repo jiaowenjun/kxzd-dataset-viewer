@@ -1,21 +1,23 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Maximize2, Type } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu'
 import type { PageDirectory } from './catalog'
 import { loadDirectory, usePageEntry, usePageFonts, useWarmFonts } from './use-page-directory'
 import { useRenderSmallFont } from './use-render-small-font'
-import { sheetScan } from './ocr-paper'
+import { widePaneLimits } from './ocr-paper'
 import { OutlineControls, ScanView, SplitButton, useScanAnnotations } from './scan-layers'
-import { heightLimitedWidth, paneMaxWidth } from './scan-zoom'
 import { SearchMenu } from './search-menu'
 import { TocMenu } from './toc-menu'
 import { TopBar } from './top-bar'
-import { useOutlineLayers, type OutlineLayer } from './use-outline-layers'
+import { PREVIEW_OUTLINE, useOutlineLayers, type OutlineLayer } from './use-outline-layers'
 import { nextOpenMenu, type ToolbarMenu } from './use-toolbar-menu'
 import { useScanZoom } from './use-scan-view'
 import { turnButton } from './page-turn'
-import { createOcrStateMessage, readOcrRequest, selectOcrMode, type OcrPanel } from './preview-bridge'
+import {
+  createOcrStateMessage, createOutlineStateMessage, PREVIEW_OUTLINE_MODES, readOcrRequest, readOutlineRequest,
+  selectOcrMode, type OcrPanel, type PreviewOutlineMode,
+} from './preview-bridge'
 import { ZoomControls } from './zoom-controls'
 
 const DEFAULT_PAGE = 312
@@ -31,6 +33,13 @@ const CONTROLS = '.dataset-topbar, .page-float, .page-bottom'
 const PANE_GAP_MAX = 100
 const PANE_GAP_FIXED = 14 + 16 * 2
 const PANE_PADDING = 16
+
+function selectedPreviewOutline(enabled: Partial<Record<PreviewOutlineMode, boolean>>, shown: boolean,
+  available: readonly PreviewOutlineMode[]) {
+  if (!shown) return null
+  const selected = PREVIEW_OUTLINE_MODES.filter(mode => enabled[mode] && available.includes(mode))
+  return selected.length === 1 ? selected[0] : null
+}
 
 function initialPage() {
   try {
@@ -87,7 +96,7 @@ export function DatasetApp({ mode }: { mode: 'web' | 'desktop' | 'preview' }) {
   // 悬停「线框」菜单里某一勾选行时的预览：只画这一行的线框，其余暂时隐藏（分项一行是它自己，组名一行是整组）。
   const [previewLayers, setPreviewLayers] = useState<readonly OutlineLayer[] | null>(null)
   // 线框：菜单里的勾选是配置（浏览器记住），「线框」按钮只管显隐；预览期间只画预览的那几层。
-  const outline = useOutlineLayers(previewLayers, !preview)
+  const outline = useOutlineLayers(previewLayers, !preview, preview ? PREVIEW_OUTLINE : undefined)
   const [ocrPanel, setOcrPanel] = useState<OcrPanel>({ mode: 'layout', visible: true })
   const { mode: ocrMode, visible: showOcr } = ocrPanel
   const [immersive, setImmersive] = useState(false)
@@ -134,21 +143,35 @@ export function DatasetApp({ mode }: { mode: 'web' | 'desktop' | 'preview' }) {
   useWarmFonts(index, fontEntry, !!entry && !!annotations.image, showOcr && !preview ? ocrMode : undefined)
   const ocr = annotations.data?.ocr
   const hasOcr = !!ocr
+  const availableOutlineModes = useMemo(() => {
+    const shapes = annotations.data?.shapes
+    return shapes ? PREVIEW_OUTLINE_MODES.filter(mode => shapes[mode].length > 0) : []
+  }, [annotations.data])
+  const selectedOutlineMode = selectedPreviewOutline(outline.enabled, outline.shown, availableOutlineModes)
   useEffect(() => {
     if (!preview) return
     window.parent.postMessage(createOcrStateMessage(ocrPanel, hasOcr), window.location.origin)
-  }, [preview, ocrPanel, hasOcr])
+    window.parent.postMessage(createOutlineStateMessage(selectedOutlineMode, availableOutlineModes), window.location.origin)
+  }, [preview, ocrPanel, hasOcr, selectedOutlineMode, availableOutlineModes])
 
   useEffect(() => {
-    if (!preview || !hasOcr) return
+    if (!preview) return
     const receive = (event: MessageEvent) => {
       if (event.origin !== window.location.origin || event.source !== window.parent) return
       const requested = readOcrRequest(event.data)
-      if (requested) setOcrPanel(current => selectOcrMode(current, requested))
+      if (requested && hasOcr) setOcrPanel(current => selectOcrMode(current, requested))
+      const outlineRequest = readOutlineRequest(event.data)
+      if (!outlineRequest || !availableOutlineModes.includes(outlineRequest)) return
+      if (selectedOutlineMode === outlineRequest) {
+        outline.setShown(false)
+      } else {
+        outline.setEnabled({ [outlineRequest]: true })
+        outline.setShown(true)
+      }
     }
     window.addEventListener('message', receive)
     return () => window.removeEventListener('message', receive)
-  }, [preview, hasOcr])
+  }, [preview, hasOcr, availableOutlineModes, selectedOutlineMode, outline.setEnabled, outline.setShown])
 
   const narrow = useMediaQuery(NARROW_QUERY)
   // OCR 开启时预留面板。宽屏占好第二栏，窄屏用单面板占位覆盖扫描图，等正文就绪后替换。
@@ -159,12 +182,10 @@ export function DatasetApp({ mode }: { mode: 'web' | 'desktop' | 'preview' }) {
   const { zoom, percent } = sizing
   const previous = index && indexAt > 0 ? index.pages[indexAt - 1] : undefined
   const next = index && indexAt >= 0 ? index.pages[indexAt + 1] : undefined
-  // 原图与右侧面板内容之间的水平间隙不超过 100px：两栏比纸面宽出太多时收窄两栏（dataset.css 的 --pane-max），
-  // 纸面按高度适配，大小不变。纯文本卡片铺满面板、不留白，额度全给原图一侧。
-  const paneMax = !narrow && sizing.viewport.height > 0
-    ? paneMaxWidth((ocrMode === 'layout' ? [pageSize, sheetScan] : [pageSize])
-      .map(page => heightLimitedWidth(sizing.viewport.height, page, zoom, sizing.fit)), zoom, PANE_GAP_MAX - PANE_GAP_FIXED)
-    : Infinity
+  // 宽屏两栏向中间收窄，让原图与右栏内容的间隙不超过 100px。
+  const limits = !narrow && sizing.viewport.height > 0
+    ? widePaneLimits(sizing.viewport.height, pageSize, zoom, PANE_GAP_MAX - PANE_GAP_FIXED)
+    : undefined
 
   useEffect(() => {
     if (!preview) {
@@ -287,7 +308,10 @@ export function DatasetApp({ mode }: { mode: 'web' | 'desktop' | 'preview' }) {
   return (
     <main ref={shell} className="dataset-shell" data-preview={preview || undefined} tabIndex={-1} aria-label={`康熙字典第 ${pageLabel} 页`}
       data-sidebar={immersive ? 'immersive' : 'open'} data-mode={control ? 'control' : 'reading'} data-zoomed={percent > 100} data-fit-frame={zoom === 'frame'} data-render-small-font={font.applied}
-      style={Number.isFinite(paneMax) ? { '--pane-max': `${paneMax + 2 * PANE_PADDING}px` } as CSSProperties : undefined}
+      style={limits && Number.isFinite(limits.paneMax) ? {
+        '--pane-max': `${limits.paneMax + 2 * PANE_PADDING}px`,
+        '--ocr-text-max': limits.textMax === undefined ? undefined : `${limits.textMax}px`,
+      } as CSSProperties : undefined}
       onClick={event => {
         if (immersive && event.target instanceof Element && !event.target.closest('.ocr-pane')) {
           setImmersive(false)
@@ -337,8 +361,8 @@ export function DatasetApp({ mode }: { mode: 'web' | 'desktop' | 'preview' }) {
                 onValueChange={value => {
                   if (value === 'text' || value === 'layout') setOcrPanel(current => ({ ...current, mode: value }))
                 }}>
-                <DropdownMenuRadioItem value="text">纯文本</DropdownMenuRadioItem>
                 <DropdownMenuRadioItem value="layout">排版</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="text">纯文本</DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>
             </SplitButton>
           </TopBar>

@@ -24,9 +24,8 @@ export function attachReadonlyCaret(input: HTMLTextAreaElement) {
     range.setEnd(text, start === end ? start + 1 : end)
     const rect = range.getBoundingClientRect()
     const origin = mirror.getBoundingClientRect()
-    // The mirror (inset: 0) hugs the pane edge while the textarea starts at the pane's padding. Border, padding
-    // and font are shared, so the glyph sits in the textarea where it was measured, moved by the gap between the
-    // two border boxes. The caret itself starts just inside the mirror's border, a little above the scrollport.
+    // Both boxes are centered horizontally. Account for the pane's vertical padding and any
+    // horizontal offset from a scrollbar when translating the measured glyph into the textarea.
     const box = input.getBoundingClientRect()
     const x = rect.left - origin.left + box.left - origin.left - mirror.clientLeft
     const y = rect.top - origin.top + box.top - origin.top - mirror.clientTop

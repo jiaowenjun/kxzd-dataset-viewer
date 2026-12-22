@@ -1,5 +1,6 @@
 import { deepEqual, equal, ok } from 'node:assert/strict'
 import { test } from 'node:test'
+import { widePaneLimits } from '../src/ocr-paper.ts'
 import { framePosition, heightLimitedWidth, pageScale, paneMaxWidth, restingPosition, type ScanZoom } from '../src/scan-zoom.ts'
 import { applyPosition, readPosition, revealScroll, steppedZoom, ZOOM_MAX, ZOOM_MIN } from '../src/use-scan-view.ts'
 
@@ -157,7 +158,7 @@ function sideRoom(width: number, papers: readonly number[], mode: ScanZoom) {
 }
 
 test('panes stop widening where the papers between them leave exactly the allowed room', () => {
-  // 纸面按高度适配时宽 520、500；纯文本卡片铺满面板、不留白，只有原图一张。留白之和的额度是 54。
+  // 纸面按高度适配时宽 520、500；只有原图留白时只计入一张。留白之和的额度是 54。
   const cases: [papers: number[], mode: ScanZoom, want: number][] = [
     [[520, 500], 1, 564],
     [[520], 1, 628],
@@ -192,6 +193,28 @@ test('the pane cap brings a wide-screen gap down to the limit while both papers 
   // 纸面仍按高度适配：收窄面板不改变纸面大小，两张纸面都还放得下。
   ok(scan <= width && sheet <= width)
   close(sideRoom(width, [scan, sheet], 1) + fixed, 100)
-  // 纯文本：卡片铺满面板，额度全给原图一侧。
-  close(sideRoom(paneMaxWidth([scan], 1, 54), [scan], 1) + fixed, 100)
+})
+
+test('at 100% plain text matches the rendered sheet without moving the scan', () => {
+  // 第 312 页在 1280 × 720 下，及原图与排版纸张宽高比不同的第 1207 页。
+  for (const [height, image, sheetWidth, paneWidth] of [
+    [640, leaf, 368.5261875761267, 422.5261875761267],
+    [820, page, 472.1741778319123, 530.4620889159562],
+  ] as const) {
+    const text = widePaneLimits(height, image, 1, 54)
+    const layout = widePaneLimits(height, image, 1, 54)
+    close(text.paneMax, paneWidth)
+    close(layout.paneMax, paneWidth)
+    close(text.textMax!, sheetWidth)
+  }
+})
+
+test('both OCR modes reserve the same pane width so switching leaves the scan in place', () => {
+  for (const zoom of [0.5, 0.9, 1, 1.1, 'frame', 'width', 'actual'] as const) {
+    const text = widePaneLimits(820, page, zoom, 54)
+    const layout = widePaneLimits(820, page, zoom, 54)
+    equal(text.paneMax, layout.paneMax)
+  }
+  equal(widePaneLimits(820, page, 0.9, 54).textMax, undefined)
+  equal(widePaneLimits(820, page, 'width', 54).textMax, undefined)
 })

@@ -1,12 +1,21 @@
 import type { RegisterLine } from './renderer/register-line'
 import type { PagePaperLayout } from './renderer/PagePaper'
 import { thickFrame } from './renderer/thick-frame.ts'
-import { pageScale, type ScanFit, type ScanZoom } from './scan-zoom.ts'
+import { heightLimitedWidth, pageScale, paneMaxWidth, type ScanFit, type ScanZoom, type Size } from './scan-zoom.ts'
 
 // 固定取自 data/子集/labels/annotations/kwyd-00312.json 的 image 和 frame_annotation.bbox_xyxy。
-// 渲染纸面按它适配，与当页原图的尺寸略有出入；两栏的宽度上限要同时看原图与它（dataset-app.tsx）。
+// 渲染纸面按它适配，与当页原图的尺寸略有出入。
 export const sheetScan = { width: 1891, height: 3284 }
 const thin = { top: 693.914, width: 1607.072 - 77.544, height: 2932.585 - 693.914 }
+
+export function widePaneLimits(height: number, page: Size, zoom: ScanZoom, room: number) {
+  const scan = heightLimitedWidth(height, page, zoom)
+  const sheet = heightLimitedWidth(height, sheetScan, zoom)
+  // 两种 OCR 视图始终共用同一组纸面计算，切换时不改变两栏的几何位置。
+  const paneMax = paneMaxWidth([scan, sheet], zoom, room)
+  // 100% 时纯文本卡片与排版纸张等宽，其余缩放仍让卡片铺满右栏。
+  return { paneMax, textMax: zoom === 1 ? sheet : undefined }
+}
 
 export function ocrPaper(
   viewport: { width: number; height: number },

@@ -19,8 +19,9 @@ test('the home preview embeds the reader on the same page and deployment path as
   const bar = html.match(/<figcaption\b[^>]*>(.*?)<\/figcaption>/s)?.[1]
   ok(bar && bar.includes('阅读预览'))
   const buttons = [...bar.matchAll(/<button\b([^>]*)>(.*?)<\/button>/gs)]
-  deepEqual(buttons.map(([, , label]) => label), ['纯文本', '排版'])
-  match(bar, /role="group"/)
+  deepEqual(buttons.map(([, , label]) => label), ['大字', '小字', '书名', '排版', '纯文本'])
+  match(bar, /role="group"[^>]*aria-label="线框显示类别"/)
+  match(bar, /role="group"[^>]*aria-label="OCR 显示模式"/)
   for (const [, attributes] of buttons) {
     match(attributes, /\bdisabled\b/, '等阅读器报告 OCR 可用后再启用')
     match(attributes, /aria-pressed="false"/)

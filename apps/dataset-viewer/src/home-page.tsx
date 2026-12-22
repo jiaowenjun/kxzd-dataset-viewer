@@ -2,12 +2,16 @@ import { ArrowRight, BookMarked, Layers3, Search, Type } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { ButtonGroup } from '@/components/ui/button-group'
-import { readOcrStateMessage, SELECT_PREVIEW_OCR, type PreviewOcrState } from './preview-bridge'
+import {
+  readOcrStateMessage, readOutlineStateMessage, SELECT_PREVIEW_OCR, SELECT_PREVIEW_OUTLINE,
+  type PreviewOcrState, type PreviewOutlineState,
+} from './preview-bridge'
 import './home-page.css'
 
 const DATASET_REPOSITORY = 'https://github.com/jiaowenjun/kxzd-ocr-dataset'
 const READER_URL = '?page=312'
-const OCR_MODES = [['text', '纯文本'], ['layout', '排版']] as const
+const OCR_MODES = [['layout', '排版'], ['text', '纯文本']] as const
+const OUTLINE_MODES = [['largeGlyph', '大字'], ['smallGlyph', '小字'], ['bookTitle', '书名']] as const
 
 type DownloadPlatform = 'mac' | 'windows' | 'other'
 type ReleaseSource = 'github' | 'gitee'
@@ -162,12 +166,15 @@ function Feature({ icon, title, children }: { icon: ReactNode; title: string; ch
 function ReaderPreview() {
   const frame = useRef<HTMLIFrameElement>(null)
   const [ocr, setOcr] = useState<PreviewOcrState>({ selected: null, available: false })
+  const [outline, setOutline] = useState<PreviewOutlineState>({ selected: null, available: [] })
 
   useLayoutEffect(() => {
     const receive = (event: MessageEvent) => {
       if (event.origin !== window.location.origin || event.source !== frame.current?.contentWindow) return
-      const state = readOcrStateMessage(event.data)
-      if (state) setOcr(state)
+      const ocrState = readOcrStateMessage(event.data)
+      if (ocrState) setOcr(ocrState)
+      const outlineState = readOutlineStateMessage(event.data)
+      if (outlineState) setOutline(outlineState)
     }
     window.addEventListener('message', receive)
     return () => window.removeEventListener('message', receive)
@@ -177,19 +184,35 @@ function ReaderPreview() {
     <figure className="home-preview">
       <figcaption className="home-preview__bar">
         阅读预览
-        <ButtonGroup className="home-preview__ocr" aria-label="OCR 显示模式">
-          {OCR_MODES.map(([mode, label]) => {
-            const selected = ocr.selected === mode
-            return (
-              <Button key={mode} type="button" size="sm" variant={selected ? 'default' : 'ghost'}
-                disabled={!ocr.available} aria-pressed={selected} aria-controls="reader-preview"
-                title={!ocr.available ? 'OCR 文本暂不可用' : selected ? '隐藏 OCR 面板' : `显示${label}`}
-                onClick={() => frame.current?.contentWindow?.postMessage({ type: SELECT_PREVIEW_OCR, mode }, window.location.origin)}>
-                {label}
-              </Button>
-            )
-          })}
-        </ButtonGroup>
+        <div className="home-preview__controls">
+          <ButtonGroup className="home-preview__control-group home-preview__outline" aria-label="线框显示类别">
+            {OUTLINE_MODES.map(([mode, label]) => {
+              const selected = outline.selected === mode
+              const available = outline.available.includes(mode)
+              return (
+                <Button key={mode} type="button" size="sm" variant={selected ? 'default' : 'ghost'}
+                  disabled={!available} aria-pressed={selected} aria-controls="reader-preview"
+                  title={!available ? `${label}框线暂不可用` : selected ? `隐藏${label}框线` : `显示${label}框线`}
+                  onClick={() => frame.current?.contentWindow?.postMessage({ type: SELECT_PREVIEW_OUTLINE, mode }, window.location.origin)}>
+                  {label}
+                </Button>
+              )
+            })}
+          </ButtonGroup>
+          <ButtonGroup className="home-preview__control-group home-preview__ocr" aria-label="OCR 显示模式">
+            {OCR_MODES.map(([mode, label]) => {
+              const selected = ocr.selected === mode
+              return (
+                <Button key={mode} type="button" size="sm" variant={selected ? 'default' : 'ghost'}
+                  disabled={!ocr.available} aria-pressed={selected} aria-controls="reader-preview"
+                  title={!ocr.available ? 'OCR 文本暂不可用' : selected ? '隐藏 OCR 面板' : `显示${label}`}
+                  onClick={() => frame.current?.contentWindow?.postMessage({ type: SELECT_PREVIEW_OCR, mode }, window.location.origin)}>
+                  {label}
+                </Button>
+              )
+            })}
+          </ButtonGroup>
+        </div>
       </figcaption>
       <div className="home-preview__stage">
         <iframe ref={frame} id="reader-preview" src={`${READER_URL}&view=preview`} title="康熙字典阅读器实时预览" loading="lazy" />
