@@ -198,7 +198,21 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 8px;
+  gap: 8px 18px;
+}
+
+/* 说明跟着自己的按钮组走，窄屏换行时不拆开。 */
+.home-preview__field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.home-preview__label {
+  color: var(--home-muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
 }
 
 .home-preview__control-group {
@@ -299,7 +313,7 @@
   .home-hero h1 { letter-spacing: -.045em; }
   .home-preview { --preview-scale: 1; border-radius: 15px; padding: 7px; }
   .home-preview__bar { flex-wrap: wrap; }
-  .home-preview__controls { flex-basis: 100%; margin-left: 0; gap: 6px; }
+  .home-preview__controls { flex-basis: 100%; margin-left: 0; gap: 6px 14px; }
   .home-preview__control-group button { min-width: 52px; }
   .home-features { grid-template-columns: 1fr; gap: 8px; }
   .home-feature { min-height: 0; padding: 14px; }

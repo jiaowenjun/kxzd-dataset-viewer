@@ -17,13 +17,18 @@ const { HomePage, detectDownloadPlatform, latestDownloadUrl, releaseAssetUrl, re
 test('the home preview embeds the reader on the same page and deployment path as the browse link', () => {
   const html = renderToStaticMarkup(createElement(HomePage))
   const bar = html.match(/<figcaption\b[^>]*>(.*?)<\/figcaption>/s)?.[1]
-  ok(bar && bar.includes('阅读预览'))
+  ok(bar && bar.includes('数据集预览'))
   const buttons = [...bar.matchAll(/<button\b([^>]*)>(.*?)<\/button>/gs)]
-  deepEqual(buttons.map(([, , label]) => label), ['大字', '小字', '书名', '排版', '纯文本'])
+  deepEqual(buttons.map(([, , label]) => label), ['大字', '小字', '书名', '纯文本', '排版'])
   match(bar, /role="group"[^>]*aria-label="线框显示类别"/)
   match(bar, /role="group"[^>]*aria-label="OCR 显示模式"/)
+  for (const [caption, name] of [['线框标注', '线框显示类别'], ['文本标注', 'OCR 显示模式']]) {
+    const at = bar.indexOf(caption)
+    ok(at >= 0, `预览栏缺少「${caption}」说明`)
+    ok(at < bar.indexOf(`aria-label="${name}"`), `「${caption}」应排在对应按钮组左边`)
+  }
   for (const [, attributes] of buttons) {
-    match(attributes, /\bdisabled\b/, '等阅读器报告 OCR 可用后再启用')
+    match(attributes, /\bdisabled\b/, '等 iframe 报告对应标注可用后再启用')
     match(attributes, /aria-pressed="false"/)
     match(attributes, /aria-controls="reader-preview"/)
   }
@@ -48,8 +53,8 @@ const githubPage = 'https://github.com/jiaowenjun/kxzd-dataset-viewer/releases/l
 const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15'
 
 for (const [device, userAgent, maxTouchPoints, href, label] of [
-  ['Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 10, '#', /下载.*Windows/],
-  ['macOS', mac, 0, '#', /下载.*Mac/],
+  ['Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 10, '#', /下载客户端/],
+  ['macOS', mac, 0, '#', /下载客户端/],
   ['Linux', 'Mozilla/5.0 (X11; Linux x86_64)', 0, repository, /数据集仓库/],
   ['iPad in desktop mode', mac, 5, repository, /数据集仓库/],
   ['iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 5, repository, /数据集仓库/],

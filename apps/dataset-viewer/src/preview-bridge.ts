@@ -48,7 +48,6 @@ export function readOutlineStateMessage(value: unknown): PreviewOutlineState | u
   if (!value || typeof value !== 'object') return
   const { type, selected, available } = value as { type?: unknown; selected?: unknown; available?: unknown }
   if (type !== PREVIEW_OUTLINE_STATE || !Array.isArray(available) ||
-    (selected !== null && !isPreviewOutlineMode(selected))) return
-  const modes = available.filter(isPreviewOutlineMode)
-  if (selected === null || modes.includes(selected)) return { selected, available: modes }
+    !available.every(isPreviewOutlineMode) || (selected !== null && !isPreviewOutlineMode(selected))) return
+  if (selected === null || available.includes(selected)) return { selected, available }
 }

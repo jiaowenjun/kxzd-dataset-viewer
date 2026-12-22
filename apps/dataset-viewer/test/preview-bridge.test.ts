@@ -1,6 +1,9 @@
 import { deepEqual, equal } from 'node:assert/strict'
 import { test } from 'node:test'
-import { createOcrStateMessage, readOcrStateMessage, readOcrRequest, selectOcrMode } from '../src/preview-bridge.ts'
+import {
+  createOcrStateMessage, createOutlineStateMessage, readOcrStateMessage, readOcrRequest, readOutlineRequest,
+  readOutlineStateMessage, SELECT_PREVIEW_OUTLINE, selectOcrMode,
+} from '../src/preview-bridge.ts'
 
 test('selecting a segment switches modes, selecting it again hides the panel without forgetting the mode', () => {
   const text = { mode: 'text', visible: true } as const
@@ -39,5 +42,30 @@ test('the title bar ignores malformed state and unrelated messages', () => {
   for (const value of [null, { type: 'other', selected: 'text', available: true },
     { type, selected: 'invalid', available: true }, { type, selected: null }, { type, selected: 'text', available: 0 }]) {
     equal(readOcrStateMessage(value), undefined)
+  }
+})
+
+test('outline segments accept one selected category and allow all three to be hidden', () => {
+  const available = ['largeGlyph', 'smallGlyph', 'bookTitle'] as const
+  for (const mode of available) {
+    deepEqual(readOutlineStateMessage(createOutlineStateMessage(mode, available)), { selected: mode, available })
+    equal(readOutlineRequest({ type: SELECT_PREVIEW_OUTLINE, mode }), mode)
+  }
+  deepEqual(readOutlineStateMessage(createOutlineStateMessage(null, available)), { selected: null, available })
+})
+
+test('outline bridge rejects unknown modes and inconsistent selected state', () => {
+  const type = 'kxzd-preview-outline-state'
+  for (const value of [
+    null,
+    { type: SELECT_PREVIEW_OUTLINE, mode: 'frame' },
+    { type: 'other', mode: 'smallGlyph' },
+    { type, selected: 'frame', available: ['smallGlyph'] },
+    { type, selected: 'smallGlyph', available: ['bookTitle'] },
+    { type, selected: null, available: ['frame'] },
+    { type, selected: 'smallGlyph', available: 'smallGlyph' },
+  ]) {
+    equal(readOutlineRequest(value), undefined)
+    equal(readOutlineStateMessage(value), undefined)
   }
 })

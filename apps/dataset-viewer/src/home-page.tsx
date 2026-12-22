@@ -10,7 +10,7 @@ import './home-page.css'
 
 const DATASET_REPOSITORY = 'https://github.com/jiaowenjun/kxzd-ocr-dataset'
 const READER_URL = '?page=312'
-const OCR_MODES = [['layout', '排版'], ['text', '纯文本']] as const
+const OCR_MODES = [['text', '纯文本'], ['layout', '排版']] as const
 const OUTLINE_MODES = [['largeGlyph', '大字'], ['smallGlyph', '小字'], ['bookTitle', '书名']] as const
 
 type DownloadPlatform = 'mac' | 'windows' | 'other'
@@ -132,7 +132,7 @@ function ClientLink() {
           <path d="M788.1 340.9c-5.8 4.5-108.2 62.2-108.2 190.5 0 148.4 130.3 200.9 134.2 202.2-.6 3.2-20.7 71.9-68.7 141.9-42.8 61.6-87.5 123.1-155.5 123.1s-85.5-39.5-164-39.5c-76.5 0-103.7 40.8-165.9 40.8s-105.6-57-155.5-127C46.7 790.7 0 663 0 541.8c0-194.4 126.4-297.5 250.8-297.5 66.1 0 121.2 43.4 162.7 43.4 39.5 0 101.1-46 176.3-46 28.5 0 130.9 2.6 198.3 99.2zm-234-181.5c31.1-36.9 53.1-88.1 53.1-139.3 0-7.1-.6-14.3-1.9-20.1-50.6 1.9-110.8 33.7-147.1 75.8-28.5 32.4-55.1 83.6-55.1 135.5 0 7.8 1.3 15.6 1.9 18.1 3.2.6 8.4 1.3 13.6 1.3 45.4 0 102.5-30.4 135.5-71.3z" />
         </svg>
       )}
-      {waiting && !href ? '正在获取下载链接…' : windows ? '下载 Windows 客户端' : '下载 Mac 客户端'}
+      {waiting && !href ? '正在获取下载链接…' : '下载客户端'}
     </a>
   )
 }
@@ -183,35 +183,41 @@ function ReaderPreview() {
   return (
     <figure className="home-preview">
       <figcaption className="home-preview__bar">
-        阅读预览
+        数据集预览
         <div className="home-preview__controls">
-          <ButtonGroup className="home-preview__control-group home-preview__outline" aria-label="线框显示类别">
-            {OUTLINE_MODES.map(([mode, label]) => {
-              const selected = outline.selected === mode
-              const available = outline.available.includes(mode)
-              return (
-                <Button key={mode} type="button" size="sm" variant={selected ? 'default' : 'ghost'}
-                  disabled={!available} aria-pressed={selected} aria-controls="reader-preview"
-                  title={!available ? `${label}框线暂不可用` : selected ? `隐藏${label}框线` : `显示${label}框线`}
-                  onClick={() => frame.current?.contentWindow?.postMessage({ type: SELECT_PREVIEW_OUTLINE, mode }, window.location.origin)}>
-                  {label}
-                </Button>
-              )
-            })}
-          </ButtonGroup>
-          <ButtonGroup className="home-preview__control-group home-preview__ocr" aria-label="OCR 显示模式">
-            {OCR_MODES.map(([mode, label]) => {
-              const selected = ocr.selected === mode
-              return (
-                <Button key={mode} type="button" size="sm" variant={selected ? 'default' : 'ghost'}
-                  disabled={!ocr.available} aria-pressed={selected} aria-controls="reader-preview"
-                  title={!ocr.available ? 'OCR 文本暂不可用' : selected ? '隐藏 OCR 面板' : `显示${label}`}
-                  onClick={() => frame.current?.contentWindow?.postMessage({ type: SELECT_PREVIEW_OCR, mode }, window.location.origin)}>
-                  {label}
-                </Button>
-              )
-            })}
-          </ButtonGroup>
+          <div className="home-preview__field">
+            <span className="home-preview__label">线框标注</span>
+            <ButtonGroup className="home-preview__control-group home-preview__outline" aria-label="线框显示类别">
+              {OUTLINE_MODES.map(([mode, label]) => {
+                const selected = outline.selected === mode
+                const available = outline.available.includes(mode)
+                return (
+                  <Button key={mode} type="button" size="sm" variant={selected ? 'default' : 'ghost'}
+                    disabled={!available} aria-pressed={selected} aria-controls="reader-preview"
+                    title={!available ? `${label}框线暂不可用` : selected ? `隐藏${label}框线` : `显示${label}框线`}
+                    onClick={() => frame.current?.contentWindow?.postMessage({ type: SELECT_PREVIEW_OUTLINE, mode }, window.location.origin)}>
+                    {label}
+                  </Button>
+                )
+              })}
+            </ButtonGroup>
+          </div>
+          <div className="home-preview__field">
+            <span className="home-preview__label">文本标注</span>
+            <ButtonGroup className="home-preview__control-group home-preview__ocr" aria-label="OCR 显示模式">
+              {OCR_MODES.map(([mode, label]) => {
+                const selected = ocr.selected === mode
+                return (
+                  <Button key={mode} type="button" size="sm" variant={selected ? 'default' : 'ghost'}
+                    disabled={!ocr.available} aria-pressed={selected} aria-controls="reader-preview"
+                    title={!ocr.available ? 'OCR 文本暂不可用' : selected ? '隐藏 OCR 面板' : `显示${label}`}
+                    onClick={() => frame.current?.contentWindow?.postMessage({ type: SELECT_PREVIEW_OCR, mode }, window.location.origin)}>
+                    {label}
+                  </Button>
+                )
+              })}
+            </ButtonGroup>
+          </div>
         </div>
       </figcaption>
       <div className="home-preview__stage">
@@ -241,7 +247,7 @@ export function HomePage() {
         <p className="home-subtitle">逐页扫描图、OCR 转写和版面标注，一起打开、一起核对。</p>
         <div className="home-actions">
           <a className="home-button home-button--primary" href={READER_URL}>
-            开始浏览
+            在线预览
             <ArrowRight aria-hidden size={17} />
           </a>
           <ClientLink />
