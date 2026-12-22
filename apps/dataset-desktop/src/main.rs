@@ -9,8 +9,7 @@
 //! ink.weimo.kxzd-dataset/`，Windows 是 `%APPDATA%\ink.weimo.kxzd-dataset\`）。
 //!
 //! 本地没有可用的数据集时显示内置的两页示例（第 312、313 页），顶部提示怎样
-//! 打开自己的数据集，也可以由 App 自己把完整的数据集下载下来（download.rs：
-//! 发行附件与 Hugging Face 上的高清包，逐包核对后解到一个目录）。常规的窗口应用：
+//! 打开自己的数据集，也可以从 ModelScope 按集下载字体和正文。常规的窗口应用：
 //! 关窗即退出。数据集本身不随 App 打包，示例是唯一随 App 带的数据。
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -86,6 +85,15 @@ fn main() {
     .init();
   tracing::info!("康熙字典数据集查看器 v{} 启动", env!("CARGO_PKG_VERSION"));
 
+  if std::env::args().nth(1).as_deref() == Some("--download-ui") {
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+    if let Err(error) = runtime.block_on(download_ui()) {
+      tracing::error!("{error:#}");
+      std::process::exit(1);
+    }
+    return;
+  }
+
   tauri::Builder::default()
     // 单实例：再次启动聚焦既有窗口，带了数据集目录参数时切换过去
     .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
@@ -143,8 +151,9 @@ fn main() {
 
       // 下载的数据集默认放在应用的数据目录下：macOS 是 ~/Library/Application Support/<bundle id>/，
       // Windows 是 %LOCALAPPDATA%\<bundle id>\（不跟着漫游配置走）
-      let manifest = download::Manifest::load();
-      let default_dir = data_dir.join(format!("dataset-{}", manifest.version));
+      let manifest = download::Manifest::load()?;
+      let default_dir = std::env::var_os("KXZD_DOWNLOAD_DIR").map(PathBuf::from)
+        .unwrap_or_else(|| data_dir.join("modelscope").join(&manifest.revision[..8]));
       let downloader = Arc::new(
         download::Downloader::new(manifest, config_dir.clone(), default_dir).context("建不出 HTTP 客户端")?,
       );
@@ -395,6 +404,24 @@ fn show_main_window(app: &AppHandle) {
     let _ = window.show();
     let _ = window.set_focus();
   }
+}
+
+/// 与桌面版共享下载任务和面板，浏览器不能更改写入位置。
+async fn download_ui() -> Result<()> {
+  let manifest = download::Manifest::load()?;
+  let dir = std::env::var_os("KXZD_DOWNLOAD_DIR").map(PathBuf::from).unwrap_or_else(|| {
+    PathBuf::from("/Volumes/GujiOCR-Work/kxzd-dataset-viewer/var/modelscope").join(&manifest.revision[..8])
+  });
+  let port = std::env::var("KXZD_PORT").unwrap_or_else(|_| "8766".into()).parse::<u16>()?;
+  let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
+  let port = listener.local_addr()?.port();
+  let downloader = Arc::new(download::Downloader::new(manifest, dir.clone(), dir)?);
+  let server = Arc::new(Server::new(port, None, Arc::new(Viewer), Arc::new(Sample), downloader.clone(),
+    Arc::new(|| Box::pin(async { None }))));
+  downloader.resume_on_launch().await;
+  tracing::info!("ModelScope 分集下载 http://127.0.0.1:{port}/");
+  axum::serve(listener, server.download_router()).await?;
+  Ok(())
 }
 
 #[cfg(test)]

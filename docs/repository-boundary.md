@@ -71,7 +71,7 @@
 - 需要视觉验收时只放经许可、可再分发的样例。未核实来源和许可的真实扫描图、字体不进入新仓库。
 - 全书检索文本和目录从指定数据 checkout 生成到 `DATASET_GENERATED_DIR`，作为本机或 CI 的构建输入，不提交在应用源码中。
 - Windows 手动构建工作流运行查看器和桌面端测试，并构建安装包。独立 PR CI 尚未配置。未来如增加轻量 PR CI，应先将全量数据测试分层，再使用合成 fixture 运行快速用例。
-- `apps/dataset-desktop/src/downloads.json` 这类下载清单由查看器发布流程生成并提交或附在发布包中，同时记录来源 URL、长度和 SHA-256。
+- `apps/dataset-desktop/src/modelscope.json` 随查看器发布，固定 ModelScope 提交、下载地址以及字体和 13 个正文分集的原始路径、文件长度与 SHA-256。
 
 ## 迁移记录
 

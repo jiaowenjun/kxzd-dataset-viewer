@@ -22,8 +22,9 @@ use crate::site::{annotation_file, dataset_problem, resolve};
 const DEMO_NOTICE: &str = include_str!("demo-notice.html");
 
 /// 下载数据集的界面（download-ui.html）：一个面板，外加打开了数据集时角落里的进度条。
-/// 打开示例时总带着；打开了数据集时，只有下载还没完成才带。
+/// 读本地数据集时也保留入口，便于补下载其他分集。
 const DOWNLOAD_UI: &str = include_str!("download-ui.html");
+const FONT_CSS: &[u8] = include_bytes!("../../dataset-viewer/scripts/viewer/fonts.css");
 
 /// 示例提示条、下载界面发起请求时带的请求头。跨站页面发不出带自定义头的请求
 /// （预检不会被应答），所以别的网页无法替用户弹出目录选择框、下载数据集。
@@ -56,6 +57,8 @@ pub struct Snapshot {
   pub problem: Option<String>,
 }
 
+type DatasetListener = Arc<dyn Fn(&Snapshot) + Send + Sync>;
+
 pub struct Server {
   port: u16,
   assets: Arc<dyn Assets>,
@@ -69,7 +72,7 @@ pub struct Server {
   /// 最近一次被拒绝的选择，供示例提示条说明原因。
   rejected: RwLock<Option<String>>,
   /// 数据集换成另一个可用目录后的回调（记住目录、刷新菜单等）。
-  changed: RwLock<Option<Arc<dyn Fn(&Snapshot) + Send + Sync>>>,
+  changed: RwLock<Option<DatasetListener>>,
 }
 
 /// 相对路径按当前工作目录补全，符号链接原样保留（给人看的还是他选的那个路径）。
@@ -102,6 +105,18 @@ impl Server {
     *self.changed.write().expect("监听者锁中毒") = Some(Arc::new(listener));
   }
 
+  pub fn download_router(self: &Arc<Self>) -> Router {
+    Router::new()
+      .route("/", get(|| async {
+        let html = format!(r#"<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>康熙字典 · ModelScope 分集下载</title></head><body data-download-only>{DOWNLOAD_UI}</body></html>"#);
+        respond(html.as_bytes(), "text/html; charset=utf-8")
+      }))
+      .route("/__app/download", get(|State(server): State<Arc<Server>>| async move {Json(server.downloader.status())}))
+      .route("/__app/download/start", post(start_in_fixed_dir))
+      .route("/__app/download/pause", post(pause_download))
+      .with_state(self.clone())
+  }
+
   pub fn router(self: &Arc<Self>) -> Router {
     Router::new()
       .route("/", any(serve_index))
@@ -114,7 +129,6 @@ impl Server {
       .route("/__app/download", get(download_status))
       .route("/__app/download/start", post(start_download))
       .route("/__app/download/pause", post(pause_download))
-      .route("/__app/download/cancel", post(cancel_download))
       .route("/__app/download/place", post(place_download))
       .route("/{*path}", any(serve_file))
       .layer(axum::middleware::from_fn(log_requests))
@@ -229,10 +243,7 @@ pub fn directory_json(manifest: &[u8]) -> Option<String> {
   Some(json.replace('<', "\\u003c"))
 }
 
-/// 内嵌的查看器首页：有可用的数据集目录就配它的页目摘要；没有时打开内置
-/// 示例——页目摘要取自示例的清单，并注入示例提示条。下载界面两种情况都可能带：
-/// 打开示例时总带着（提示条上的「下载数据集…」要用），打开了数据集时只有下载
-/// 没完成才带（顶部正中的进度条）。
+/// 首页始终保留分集下载入口，使用内置示例时另加示例提示条。
 async fn serve_index(State(server): State<Arc<Server>>) -> Response {
   let Some(index) = server.assets.get("index.html") else {
     tracing::error!("查看器构建产物里没有 index.html");
@@ -244,7 +255,7 @@ async fn serve_index(State(server): State<Arc<Server>>) -> Response {
     .into_owned()
     .replacen("</head>", "<script>window.__KXZD_DESKTOP__=true;</script></head>", 1);
   let dataset = server.usable_dataset();
-  let download_ui = if dataset.is_none() || server.downloader.status().incomplete() { DOWNLOAD_UI } else { "" };
+  let download_ui = DOWNLOAD_UI;
   match dataset {
     Some(root) => respond(
       with_directory_script(index, directory_script(&root).await)
@@ -313,9 +324,33 @@ async fn serve_file(
   Path(path): Path<String>,
   method: Method,
 ) -> Response {
+  if path.starts_with('.') || path.ends_with(".part") {
+    return StatusCode::NOT_FOUND.into_response();
+  }
   match server.usable_dataset() {
+    Some(root) if path == "fonts.css" && !root.join("fonts.css").is_file() && root.join("fonts").is_dir() => {
+      respond(FONT_CSS, "text/css; charset=utf-8")
+    }
+    Some(root) if path == "data/catalog.json" => {
+      if let Ok(Some(names)) = crate::download::available(&root) {
+        let Ok(bytes) = tokio::fs::read(root.join(&path)).await else { return StatusCode::NOT_FOUND.into_response() };
+        let Ok(mut catalog) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+          return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        };
+        let Some(collections) = catalog["collections"].as_array_mut() else {
+          return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+        };
+        collections.retain(|item| names.iter().any(|name| item["name"] == *name));
+        return respond(catalog.to_string().as_bytes(), "application/json");
+      }
+      send_file(resolve(&root, &path), method == Method::HEAD).await
+    }
     Some(root) => send_file(resolve(&root, &path), method == Method::HEAD).await,
-    None => send_embedded(&*server.sample, &path, method == Method::HEAD),
+    None => match server.downloader.sample_font_root(&path) {
+      Some(_) if path == "fonts.css" => respond(FONT_CSS, "text/css; charset=utf-8"),
+      Some(root) => send_file(resolve(&root, &path), method == Method::HEAD).await,
+      None => send_embedded(&*server.sample, &path, method == Method::HEAD),
+    },
   }
 }
 
@@ -413,7 +448,7 @@ struct Directory {
   dir: Option<String>,
 }
 
-/// 打开一个已知的数据集目录（下好的，或者预览已经齐了的）。不可用时原样回报原因：
+/// 打开一个已知的数据集目录（至少一个完整正文分集）。不可用时原样回报原因：
 /// 说的是这个目录为什么不行，而不是原来打开着的目录有什么毛病。
 async fn open_dataset(
   State(server): State<Arc<Server>>,
@@ -435,7 +470,7 @@ async fn open_dataset(
   Json(snapshot).into_response()
 }
 
-/// 下载数据集的状态。带 `?dir=` 时剩余空间、还要占多少空间按那个目录算——面板里换了保存目录、
+/// 下载数据集的状态。带 `?dir=` 时剩余空间按那个目录算——面板里换了保存目录、
 /// 还没开始下的时候用的；其余字段（到哪一步了、上次的目录）照旧。
 async fn download_status(State(server): State<Arc<Server>>, Query(request): Query<Directory>) -> Json<crate::download::Status> {
   Json(match request.dir {
@@ -444,17 +479,33 @@ async fn download_status(State(server): State<Arc<Server>>, Query(request): Quer
   })
 }
 
-/// 开始下载，或者接着上次的下。目录不可用、空间不够时说明原因。
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Selection {
+  dir: Option<String>,
+  names: Option<Vec<String>>,
+}
+
+async fn start_in_fixed_dir(
+  server: State<Arc<Server>>, headers: HeaderMap, request: Option<Json<Selection>>,
+) -> Response {
+  if request.as_ref().is_some_and(|r| r.dir.is_some()) {
+    return StatusCode::FORBIDDEN.into_response();
+  }
+  start_download(server, headers, request).await
+}
+
+/// 开始下载或继续上次的选择。
 async fn start_download(
   State(server): State<Arc<Server>>,
   headers: HeaderMap,
-  request: Option<Json<Directory>>,
+  request: Option<Json<Selection>>,
 ) -> Response {
   if !from_app_page(&headers, server.port) {
     return StatusCode::FORBIDDEN.into_response();
   }
-  let dir = request.and_then(|Json(request)| request.dir).map(PathBuf::from);
-  match server.downloader.start(dir).await {
+  let selection = request.map(|Json(s)| s).unwrap_or_default();
+  match server.downloader.start(selection.dir.map(PathBuf::from), selection.names).await {
     Ok(status) => Json(status).into_response(),
     Err(message) => problem(StatusCode::BAD_REQUEST, message),
   }
@@ -466,17 +517,6 @@ async fn pause_download(State(server): State<Arc<Server>>, headers: HeaderMap) -
   }
   server.downloader.pause();
   Json(server.downloader.status()).into_response()
-}
-
-/// 取消：删掉没下完的目录。
-async fn cancel_download(State(server): State<Arc<Server>>, headers: HeaderMap) -> Response {
-  if !from_app_page(&headers, server.port) {
-    return StatusCode::FORBIDDEN.into_response();
-  }
-  match server.downloader.cancel().await {
-    Ok(()) => Json(server.downloader.status()).into_response(),
-    Err(error) => problem(StatusCode::INTERNAL_SERVER_ERROR, format!("删不掉下载的目录：{error}")),
-  }
 }
 
 /// 弹出目录选择框，给下载界面挑保存位置；用户取消时 `dir` 为空。
@@ -507,8 +547,8 @@ async fn log_requests(request: Request, next: Next) -> Response {
 mod tests {
   use super::*;
   use crate::download::{
-    testing::{self, interrupted, sample, settle},
-    Downloader, Manifest, State,
+    testing::{self, sample, settle},
+    Downloader, State,
   };
   use axum::body::to_bytes;
   use std::{path::Path, sync::Mutex};
@@ -558,12 +598,12 @@ mod tests {
   /// 下载器的配置目录跟着测试进程活到结束（Server 不负责清理它）。
   static KEPT: Mutex<Vec<tempfile::TempDir>> = Mutex::new(Vec::new());
 
-  /// 一个不连任何来源的下载器：清单是空的，只用来让接口应答。
+  /// 一个不连任何来源的下载器：使用本地测试索引，只用来让接口应答。
   fn idle() -> Arc<Downloader> {
     let home = tempfile::tempdir().unwrap();
     let config = home.path().join("config");
     KEPT.lock().unwrap().push(home);
-    let manifest = Manifest::parse(r#"{"version":"test","pages":0,"start":0,"end":0,"sources":{},"packages":[]}"#).unwrap();
+    let manifest = testing::fixture("http://127.0.0.1:1");
     Arc::new(Downloader::new(manifest, config.clone(), config.join("数据集")).unwrap())
   }
 
@@ -678,10 +718,9 @@ mod tests {
     assert_eq!(response.status(), StatusCode::OK);
     let body = text(response).await;
     assert!(!body.contains("dataset-directory"), "没有 catalog/ 时查看器自己读清单");
-    assert!(!body.contains(DEMO_NOTICE), "有本地数据集时不显示示例提示条");
-    // 没有没下完的下载，也不带下载界面
-    assert!(!body.contains(DOWNLOAD_UI), "有本地数据集、没有下载时不带下载界面");
-    assert!(body.contains("<body>viewer</body>"));
+    assert!(body.contains(DOWNLOAD_UI));
+    assert!(body.contains("<body>viewer"));
+    assert!(!body.contains(DEMO_NOTICE));
   }
 
   #[tokio::test]
@@ -874,7 +913,7 @@ mod tests {
       Some(format!("不是数据集目录，根下没有 data/catalog.json 或已组装的查看器站点：{}", shown(bare.path())))
     );
     assert!(changes.lock().unwrap().is_empty());
-    assert!(text(send(&server.router(), "GET", "/").await).await.contains("<body>viewer</body>"));
+    assert!(text(send(&server.router(), "GET", "/").await).await.contains("<body>viewer"));
   }
 
   #[tokio::test]
@@ -930,52 +969,15 @@ mod tests {
     let server = server(None);
     let response = send(&server.router(), "GET", "/__app/download").await;
     let status: serde_json::Value = serde_json::from_str(&text(response).await).unwrap();
-    assert_eq!(status, serde_json::json!({
-      "state": "none",
-      "dir": null,
-      "defaultDir": server.downloader.status().default_dir,
-      "version": "test",
-      "pages": 0,
-      "start": 0,
-      "end": 0,
-      "bytes": 0,
-      "total": 0,
-      "unpacked": 0,
-      "previewsDone": 0,
-      "previewsTotal": 0,
-      "originalsDone": 0,
-      "originalsTotal": 0,
-      "ready": false,
-      "free": status["free"].clone(),
-      "volume": server.downloader.status().volume,
-      "needed": 0,
-      "error": null,
-    }));
-  }
-
-  #[tokio::test]
-  async fn download_status_judges_the_space_of_the_directory_it_is_asked_about() {
-    let (source, downloader) = live().await;
-    let server = Arc::new(Server::new(39312, None, Arc::new(TestAssets), Arc::new(TestSample), downloader.clone(), picker(None)));
-    let router = server.router();
+    assert_eq!(status["state"], "none");
+    assert_eq!(status["groups"][0]["name"], "字体");
+    assert_eq!(status["groups"][1]["name"], "子集");
+    assert_eq!(status["ready"], false);
     let elsewhere = tempfile::tempdir().unwrap();
-    // 目录里留着这个版本的一部分进度：到那儿去下，只有没下完的包还要占空间
-    std::fs::write(
-      elsewhere.path().join(".kxzd-download.json"),
-      format!(r#"{{"version":"test","created":false,"done":["images.zip"],"paused":true,"error":null}}"#),
-    )
-    .unwrap();
-    let dir = shown(elsewhere.path()).replace('\\', "%5C").replace(':', "%3A");
-    let response = send(&router, "GET", &format!("/__app/download?dir={dir}")).await;
-    let asked: serde_json::Value = serde_json::from_str(&text(response).await).unwrap();
-    let plain: serde_json::Value = serde_json::from_str(&text(send(&router, "GET", "/__app/download").await).await).unwrap();
-    // 状态还是全局的；空间按问的那个目录算：images.zip 已经在那儿了，不再占空间
-    assert_eq!(asked["state"], "none");
-    assert_eq!(asked["dir"], serde_json::Value::Null);
-    assert!(asked["free"].is_u64());
-    let images = source.manifest.packages.iter().find(|package| package.name == "images.zip").unwrap().unpacked;
-    assert_eq!(asked["needed"].as_u64(), Some(plain["needed"].as_u64().unwrap() - images));
-    assert_eq!(asked["volume"], downloader.status_at(elsewhere.path()).volume);
+    let asked = send(&server.router(), "GET", &format!("/__app/download?dir={}", elsewhere.path().display())).await;
+    let value: serde_json::Value = serde_json::from_str(&text(asked).await).unwrap();
+    assert!(value["free"].is_u64());
+    assert_eq!(value["volume"], server.downloader.status_at(elsewhere.path()).volume);
   }
 
   #[tokio::test]
@@ -984,7 +986,6 @@ mod tests {
     for (method, uri) in [
       ("POST", "/__app/download/start"),
       ("POST", "/__app/download/pause"),
-      ("POST", "/__app/download/cancel"),
       ("POST", "/__app/download/place"),
       ("POST", "/__app/open"),
       ("POST", "/__app/pick"),
@@ -1000,9 +1001,8 @@ mod tests {
         .unwrap();
       assert_eq!(router.clone().oneshot(request).await.unwrap().status(), StatusCode::FORBIDDEN, "{uri} Host 不是回环地址");
     }
-    // 没有下载时暂停、取消都不出错
+    // 没有下载时暂停也不出错
     assert_eq!(send_from_app(&router, "POST", "/__app/download/pause").await.status(), StatusCode::OK);
-    assert_eq!(send_from_app(&router, "POST", "/__app/download/cancel").await.status(), StatusCode::OK);
   }
 
   #[tokio::test]
@@ -1027,12 +1027,12 @@ mod tests {
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     let error: serde_json::Value = serde_json::from_str(&text(response).await).unwrap();
     assert!(error["error"].as_str().unwrap().contains("已经有文件"), "{error}");
-    assert_eq!(downloader.status().state, State::Absent);
+    assert_eq!(downloader.status().record.state, State::Absent);
 
     // 不给目录就下到默认目录
     let response = server.router().oneshot(app_request("POST", "/__app/download/start", None)).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(settle(&downloader).await.state, State::Done);
+    assert_eq!(settle(&downloader).await.record.state, State::Done);
   }
 
   #[tokio::test]
@@ -1062,11 +1062,11 @@ mod tests {
     let router = server.router();
     assert!(text(send(&router, "GET", "/").await).await.contains(DOWNLOAD_UI), "打开示例时带着下载界面");
 
-    let response = router.clone().oneshot(app_request("POST", "/__app/download/start", None)).await.unwrap();
+    let response = router.clone().oneshot(app_request("POST", "/__app/download/start", Some(serde_json::json!({"names":["子集"]})))).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(downloader.status().state, State::Running);
+    assert_eq!(downloader.status().record.state, State::Running);
     let status = settle(&downloader).await;
-    assert_eq!(status.state, State::Done, "{status:?}");
+    assert_eq!(status.record.state, State::Done, "{status:?}");
     let dir = Path::new(status.dir.as_deref().unwrap());
 
     // 换成下好的数据集：服务层照选目录的路走，记目录、刷新菜单都由监听做
@@ -1084,31 +1084,33 @@ mod tests {
     assert_eq!(snapshot, Snapshot { dataset_dir: Some(shown(dir)), problem: None });
     assert_eq!(opened.lock().unwrap().as_slice(), [Some(shown(dir))]);
     let body = text(send(&router, "GET", "/").await).await;
-    assert!(body.contains("id=\"dataset-directory\""), "下好的目录带 catalog/，页目摘要注入首页");
-    assert!(!body.contains(DEMO_NOTICE) && !body.contains(DOWNLOAD_UI), "下完之后首页既没有提示条也没有下载界面");
-    let catalog = text(send(&router, "GET", "/catalog/3.json").await).await;
-    assert!(catalog.contains("./images/original/003/kwyd-00312.jpg"), "{catalog}");
-    let scan = send(&router, "GET", "/images/original/003/kwyd-00312.jpg").await;
-    assert_eq!(to_bytes(scan.into_body(), usize::MAX).await.unwrap().as_ref(), b"\xff\xd8\xff\xe0jpg 312");
+    assert!(!body.contains(DEMO_NOTICE) && body.contains(DOWNLOAD_UI));
+    let catalog = text(send(&router, "GET", "/data/catalog.json").await).await;
+    assert!(catalog.contains("子集") && !catalog.contains("丑集"), "{catalog}");
+    assert!(std::fs::read_to_string(dir.join("data/catalog.json")).unwrap().contains("丑集"));
+    assert!(text(send(&router,"GET","/fonts.css").await).await.contains("GujiLarge"));
+    let scan = send(&router, "GET", "/data/%E5%AD%90%E9%9B%86/images/1.jpg").await;
+    assert_eq!(text(scan).await, "scan");
+    downloader.start(None,Some(vec!["丑集".into()])).await.unwrap();
+    let done = settle(&downloader).await;
+    assert_eq!(done.record.state, State::Done);
+    let catalog = text(send(&router, "GET", "/data/catalog.json").await).await;
+    assert!(catalog.contains("子集") && catalog.contains("丑集"));
+    std::fs::remove_file(dir.join("data/子集/labels/coverage.json")).unwrap();
+    let catalog = text(send(&router, "GET", "/data/catalog.json").await).await;
+    assert!(!catalog.contains("子集") && catalog.contains("丑集"));
+    assert_eq!(send(&router, "GET", "/.kxzd-modelscope.json").await.status(), StatusCode::NOT_FOUND);
   }
 
   #[tokio::test]
-  async fn an_unfinished_download_shows_in_the_corner_of_an_open_dataset() {
-    let (_source, downloader) = live().await;
-    let default = downloader.status().default_dir;
-    interrupted(&downloader, Path::new(&default));
-    let current = dataset(false);
-    let server = Arc::new(Server::new(39312, Some(current.path().to_path_buf()), Arc::new(TestAssets), Arc::new(TestSample), downloader.clone(), picker(None)));
-    let router = server.router();
-    let body = text(send(&router, "GET", "/").await).await;
-    assert!(body.contains(DOWNLOAD_UI), "有没下完的下载时带着下载界面（角落里的进度条）");
-    assert!(!body.contains(DEMO_NOTICE));
-
-    // 不下载了：清掉之后就不带
-    let response = send_from_app(&router, "POST", "/__app/download/cancel").await;
-    let status: serde_json::Value = serde_json::from_str(&text(response).await).unwrap();
-    assert_eq!(status["state"], "none");
-    assert!(!text(send(&router, "GET", "/").await).await.contains(DOWNLOAD_UI));
+  async fn browser_ui_cannot_pick_open_or_redirect_downloads() {
+    let router = server(None).download_router();
+    assert!(text(send(&router, "GET", "/").await).await.contains("data-download-only"));
+    for path in ["/__app/open","/__app/pick","/__app/download/place"] {
+      assert_eq!(send_from_app(&router, "POST",path).await.status(),StatusCode::NOT_FOUND);
+    }
+    let request = app_request("POST", "/__app/download/start",Some(serde_json::json!({"dir":"elsewhere"})));
+    assert_eq!(router.oneshot(request).await.unwrap().status(),StatusCode::FORBIDDEN);
   }
 
   #[tokio::test]
@@ -1145,5 +1147,25 @@ mod tests {
     let second = bind(Some(port)).await.unwrap();
     assert_ne!(second.local_addr().unwrap().port(), port);
     assert!(second.local_addr().unwrap().ip().is_loopback());
+  }
+  #[tokio::test]
+  async fn fonts_alone_are_not_a_readable_book() {
+    let (_source, d) = live().await;
+    let host = Arc::new(Server::new(39312, None, Arc::new(TestAssets), Arc::new(TestSample), d.clone(), picker(None)));
+    let response = host.router().oneshot(app_request("POST", "/__app/download/start", Some(serde_json::json!({"names":[]})))).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let status = crate::download::testing::settle(&d).await;
+    let root = std::path::Path::new(status.dir.as_deref().unwrap());
+    assert!(root.join("fonts/font.ttf").is_file());
+    assert!(!root.join("data").exists());
+    assert!(!status.ready);
+    assert!(host.usable_dataset().is_none());
+    std::fs::write(root.join("fonts/font.ttf.part"), "partial").unwrap();
+    std::fs::write(root.join("fonts/other.ttf"), "extra").unwrap();
+    std::fs::write(root.join("fonts.css"), "extra").unwrap();
+    assert_eq!(text(send(&host.router(), "GET", "/fonts/font.ttf").await).await, "abcdefghij");
+    assert!(text(send(&host.router(), "GET", "/fonts.css").await).await.contains("GujiLarge"));
+    assert_eq!(send(&host.router(), "GET", "/fonts/font.ttf.part").await.status(), StatusCode::NOT_FOUND);
+    assert_eq!(send(&host.router(), "GET", "/fonts/other.ttf").await.status(), StatusCode::NOT_FOUND);
   }
 }

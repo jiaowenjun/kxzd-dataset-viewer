@@ -18,6 +18,8 @@ kxzd-dataset-viewer/
 
 ## 开发
 
+[Rust 分集下载器](apps/dataset-desktop/README.md#下载数据集)可从桌面端或本地网页使用。字体排在首位且必选，可单独下载。13 个正文分集可分批勾选，支持进度跟踪、暂停续传和逐文件校验。
+
 从工作区中的数据仓库读取本地清单、标注、原图和字体。默认路径为 `../kxzd-ocr-dataset`，也可以设置 `DATASET_DIR`。查看器直接读取 `data/catalog.json` 和各集的 `data/<集名>/manifest.json`，并按数据清单中的路径访问原图与标注。本地联调可使用当前数据 checkout，正式构建则需准备锁文件指定的提交。
 
 ```sh
@@ -25,6 +27,7 @@ export KXZD_WORK=/Volumes/GujiOCR-Work/kxzd-dataset-viewer
 df -h /Volumes/GujiOCR-Work
 mkdir -p "$KXZD_WORK/var/generated" "$KXZD_WORK/tmp/viewer"
 export DATASET_GENERATED_DIR="$KXZD_WORK/var/generated"
+export CARGO_TARGET_DIR="$KXZD_WORK/var/dataset-desktop-target"
 export TMPDIR="$KXZD_WORK/tmp/viewer"
 export TMP="$TMPDIR" TEMP="$TMPDIR"
 pnpm --dir apps/dataset-viewer install --frozen-lockfile

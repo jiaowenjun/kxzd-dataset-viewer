@@ -12,6 +12,11 @@ pub fn dataset_problem(path: Option<&Path>) -> Option<String> {
   if !path.is_dir() {
     return Some(format!("不是目录：{shown}"));
   }
+  match crate::download::available(path) {
+    Ok(Some(names)) if names.is_empty() => return Some(format!("尚未下载完整正文分集 {shown}")),
+    Err(error) => return Some(format!("下载记录不可用 {error}")),
+    _ => (),
+  }
   let source = path.join("data/catalog.json").is_file();
   let site = path.join("manifest.json").is_file() && path.join("catalog").is_dir();
   if !source && !site {

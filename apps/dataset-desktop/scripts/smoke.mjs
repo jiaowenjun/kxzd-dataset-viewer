@@ -57,91 +57,22 @@ await writeFile(join(dataset, 'data/catalog.json'), '{"collections":[]}')
 await writeFile(join(dataset, 'images', '00.总目', '00_0004_L.jpg'), 'ok')
 
 // ---- 本地的假下载来源 ----
-// 几个小包放在内存里，按区间应答。images.zip 的前两次请求拖着不回，等 release() 放行，
-// 用来把下载卡在预览这一档的中间。
-
-// 一个只存不压的最小 zip 写入器：假包不必依赖平台上的 zip 命令
-const crcTable = Array.from({ length: 256 }, (_, n) => {
-  let c = n
-  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
-  return c >>> 0
-})
-const crc32 = (bytes) => {
-  let c = 0xffffffff
-  for (const byte of bytes) c = crcTable[(c ^ byte) & 0xff] ^ (c >>> 8)
-  return (c ^ 0xffffffff) >>> 0
-}
-const zip = (entries) => {
-  const parts = []
-  const directory = []
-  let offset = 0
-  for (const [name, content] of entries) {
-    const nameBytes = Buffer.from(name)
-    const data = Buffer.from(content)
-    const crc = crc32(data)
-    const local = Buffer.alloc(30)
-    local.writeUInt32LE(0x04034b50, 0)
-    local.writeUInt16LE(20, 4)
-    // 文件名按 UTF-8 记
-    local.writeUInt16LE(0x0800, 6)
-    local.writeUInt32LE(crc, 14)
-    local.writeUInt32LE(data.length, 18)
-    local.writeUInt32LE(data.length, 22)
-    local.writeUInt16LE(nameBytes.length, 26)
-    const entry = Buffer.alloc(46)
-    entry.writeUInt32LE(0x02014b50, 0)
-    entry.writeUInt16LE(20, 4)
-    entry.writeUInt16LE(20, 6)
-    entry.writeUInt16LE(0x0800, 8)
-    entry.writeUInt32LE(crc, 16)
-    entry.writeUInt32LE(data.length, 20)
-    entry.writeUInt32LE(data.length, 24)
-    entry.writeUInt16LE(nameBytes.length, 28)
-    entry.writeUInt32LE(offset, 42)
-    parts.push(local, nameBytes, data)
-    directory.push(entry, nameBytes)
-    offset += local.length + nameBytes.length + data.length
-  }
-  const central = Buffer.concat(directory)
-  const end = Buffer.alloc(22)
-  end.writeUInt32LE(0x06054b50, 0)
-  end.writeUInt16LE(entries.length, 8)
-  end.writeUInt16LE(entries.length, 10)
-  end.writeUInt32LE(central.length, 12)
-  end.writeUInt32LE(offset, 16)
-  return Buffer.concat([...parts, central, end])
-}
-
+// 挂起原图的前两次请求，等进程重启并确认恢复后再放行。
 const startSource = async () => {
-  const site = JSON.stringify({
-    version: 'smoke',
-    pages: [
-      { page: 312, image: 'images/003/kwyd-00312.webp', preview: { width: 830, height: 1441 }, annotation: 'annotations/kwyd-00312.json.gz' },
-      { page: 313, image: 'images/003/kwyd-00313.webp', preview: { width: 830, height: 1419 }, annotation: 'annotations/kwyd-00313.json.gz' },
-    ],
-  })
-  const packages = [
-    ['previews', 'annotations.zip', [['annotations/kwyd-00312.json.gz', 'gzip 312'], ['annotations/kwyd-00313.json.gz', 'gzip 313']]],
-    ['previews', 'images.zip', [['images/003/kwyd-00312.webp', 'webp 312'], ['images/003/kwyd-00313.webp', 'webp 313']]],
-    ['previews', 'web.zip', [['manifest.json', site], ['fonts.css', '@font-face {}']]],
-    ['originals', 'originals.zip', [['images/original/003/kwyd-00312.jpg', 'jpg 312']]],
-  ].map(([tier, name, entries]) => {
-    const bytes = zip(entries)
-    return {
-      name,
-      source: tier === 'previews' ? 'release' : 'huggingface',
-      tier,
-      size: bytes.length,
-      unpacked: entries.reduce((sum, [, content]) => sum + Buffer.byteLength(content), 0),
-      sha256: createHash('sha256').update(bytes).digest('hex'),
-      bytes,
-    }
-  })
+  const files = [
+    ['fonts/font.ttf', 'font'],
+    ['data/catalog.json', JSON.stringify({ collections: [{name:'子集',manifest:'子集/manifest.json'},{name:'丑集',manifest:'丑集/manifest.json'}] })],
+    ['data/子集/manifest.json', JSON.stringify({pages:[{page:312,page_id:'kwyd-00312',image_status:'available',image:{path:'images/1.jpg',width:830,height:1441}}]})],
+    ['data/子集/labels/coverage.json', '{"pages":[]}'],
+    ['data/子集/images/1.jpg', 'jpg 312'],
+    ['data/子集/labels/annotations/kwyd-00312.json', '{}'],
+    ['data/丑集/manifest.json', '{"pages":[]}'],
+  ].map(([name, value]) => ({ name, bytes:Buffer.from(value) }))
   const waiting = []
   let held = 0
   const server = http.createServer((request, response) => {
-    const name = request.url.slice(1)
-    const item = packages.find(item => item.name === name)
+    const name = decodeURIComponent(request.url.slice(1))
+    const item = files.find(item => item.name === name)
     if (!item) {
       response.writeHead(404).end()
       return
@@ -150,13 +81,13 @@ const startSource = async () => {
       const range = /^bytes=(\d+)-$/.exec(request.headers.range ?? '')
       const start = range ? Number(range[1]) : 0
       response.writeHead(range ? 206 : 200, {
-        'Content-Type': 'application/zip',
+        'Content-Type': 'application/octet-stream',
         'Content-Length': item.bytes.length - start,
         ...(range ? { 'Content-Range': `bytes ${start}-${item.bytes.length - 1}/${item.bytes.length}` } : {}),
       })
       response.end(item.bytes.subarray(start))
     }
-    if (name === 'images.zip' && held < 2) {
+    if (name === 'data/子集/images/1.jpg' && held < 2) {
       held++
       waiting.push(respond)
       return
@@ -167,12 +98,8 @@ const startSource = async () => {
   const base = `http://127.0.0.1:${server.address().port}/`
   const manifest = join(scratch, '下载清单.json')
   await writeFile(manifest, JSON.stringify({
-    version: 'smoke',
-    pages: 2,
-    start: 312,
-    end: 313,
-    sources: { release: base, huggingface: base },
-    packages: packages.map(({ bytes, ...item }) => item),
+    revision: 'a'.repeat(40), base,
+    files: files.map(({name,bytes}) => [name, bytes.length, createHash('sha256').update(bytes).digest('hex')]),
   }))
   return {
     manifest,
@@ -186,7 +113,7 @@ const startSource = async () => {
 // 不受这台机器上记住的目录影响。
 const launch = async (args, env = {}) => {
   const port = await freePort()
-  const instance = { app: spawn(exe, args, { env: { ...process.env, KXZD_PORT: String(port), ...env }, stdio: ['ignore', 'pipe', 'pipe'] }), origin: `http://127.0.0.1:${port}`, exited: false, output: '' }
+  const instance = { app: spawn(exe, args, { env: { ...process.env, KXZD_CONFIG_DIR: join(scratch,'config'), KXZD_DOWNLOAD_DIR: join(scratch,'下载 目录'), KXZD_PORT: String(port), ...env }, stdio: ['ignore', 'pipe', 'pipe'] }), origin: `http://127.0.0.1:${port}`, exited: false, output: '' }
   const note = (chunk) => {
     instance.output = (instance.output + chunk).slice(-8000)
   }
@@ -206,7 +133,9 @@ const get = async (instance, path) => {
 }
 const getJson = async (instance, path) => (await fetch(instance.origin + path)).json()
 // 示例提示条、下载界面发出的请求：带自定义头
-const post = async (instance, path) => (await fetch(instance.origin + path, { method: 'POST', headers: { 'x-kxzd-app': '1' } })).json()
+const post = async (instance, path, body) => (await fetch(instance.origin + path, {
+  method: 'POST', headers: { 'x-kxzd-app': '1', 'content-type': 'application/json' }, body: JSON.stringify(body)
+})).json()
 const startsWith = (bytes, ...codes) => codes.every((code, at) => bytes[at] === code)
 
 // 等本地服务应答，给出当前状态
@@ -275,8 +204,8 @@ try {
     expect(image.status === 200 && image.text === 'ok', `中文路径的文件没读到：${image.status} ${image.text.slice(0, 80)}`)
     const index = await get(local, '/')
     expect(index.status === 200 && index.text.includes('id="root"'), `查看器首页没送出：${index.status}`)
-    expect(!index.text.includes('kxzd-demo'), '有本地数据集时不应出现示例提示条')
-    expect(!index.text.includes('kxzd-dl'), '有本地数据集、没有下载时不应出现下载界面')
+    expect(!index.text.includes('class="kxzd-demo"'), '有本地数据集时不应出现示例提示条')
+    expect(index.text.includes('class="kxzd-dl"'), '已有本地数据集时也要能下载其他集')
     expect((await get(local, '/catalog/3.json')).status === 404, '有本地数据集时示例的页目不应出现')
     const escape = await get(local, '/C:/Windows/win.ini')
     expect(escape.status === 404, `带盘符的请求应该被拒绝，实际返回 ${escape.status}`)
@@ -321,8 +250,8 @@ try {
     expect((await getJson(downloading, '/__app/download')).state === 'none', '还没下载时状态应是 none')
     // 别的网页发不出带自定义头的请求
     expect((await fetch(`${downloading.origin}/__app/download/start`, { method: 'POST' })).status === 403, '不带自定义头的请求应该被拒绝')
-    expect((await post(downloading, '/__app/download/start')).state === 'running', '开始下载后状态应是 running')
-    await waitUntil(() => source.held() >= 1, '拖住的那个包一直没有被请求')
+    expect((await post(downloading, '/__app/download/start', { names: ['子集'] })).state === 'running', '开始下载后状态应是 running')
+    await waitUntil(() => source.held() >= 1, '挂起的原图一直没有被请求')
   } finally {
     // 关窗：下载还在进行
     await stop(downloading)
@@ -334,22 +263,21 @@ try {
   try {
     await stateOf(resumed)
     const status = await downloadStatus(resumed, status => status.state === 'running' && status.dir, '重新启动后没有接着下')
-    expect(status.previewsTotal === 3 && status.originalsTotal === 1, `清单不对：${JSON.stringify(status)}`)
-    await waitUntil(() => source.held() >= 2, '接着下时没有再来要拖住的那个包')
+    expect(status.files === 6 && status.names.join() === '子集', `清单不对：${JSON.stringify(status)}`)
+    await waitUntil(() => source.held() >= 2, '接着下时没有再来要挂起的原图')
     const before = await get(resumed, '/')
     expect(before.text.includes('kxzd-demo') && before.text.includes('class="kxzd-dl"'), '下载还没完成时首页应是示例加下载界面')
 
     source.release()
     const done = await downloadStatus(resumed, status => status.state === 'done', '下载没有完成')
-    expect(done.bytes === done.total && done.previewsDone === 3 && done.originalsDone === 1, `下载的结果不对：${JSON.stringify(done)}`)
+    expect(done.bytes === done.total && done.finished === 6 && done.ready && done.reused >= 2, `下载的结果不对：${JSON.stringify(done)}`)
 
     // 窗口里还没有可用的数据集：下完直接换成它
     const after = await get(resumed, '/')
-    expect(after.text.includes('id="dataset-directory"'), '下完之后首页没有换成下好的数据集')
-    expect(!after.text.includes('kxzd-demo') && !after.text.includes('class="kxzd-dl"'), '下完之后首页不该再有提示条和下载界面')
-    const catalog = await get(resumed, '/catalog/3.json')
-    expect(catalog.status === 200 && catalog.text.includes('./images/original/003/kwyd-00312.jpg'), `下好的目录里页目没指向原图：${catalog.status}`)
-    const scan = await get(resumed, '/images/original/003/kwyd-00312.jpg')
+    expect(!after.text.includes('class="kxzd-demo"') && after.text.includes('class="kxzd-dl"'), '下载后应保留分集入口并关闭示例')
+    const catalog = await getJson(resumed, '/data/catalog.json')
+    expect(catalog.collections.map(c => c.name).join() === '子集', '目录应只包含下好的子集')
+    const scan = await get(resumed, '/data/子集/images/1.jpg')
     expect(scan.status === 200 && scan.text === 'jpg 312', `下好的原图读不到：${scan.status} ${scan.text}`)
     // 目录记住了，下次启动直接进这个数据集
     const settings = JSON.parse(await readFile(join(config, 'settings.json'), 'utf8'))

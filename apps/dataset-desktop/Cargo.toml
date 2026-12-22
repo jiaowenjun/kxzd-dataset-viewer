@@ -27,10 +27,6 @@ tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt", "sy
 tokio-util = { version = "0.7", features = ["io"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
-# 只开 deflate：高清包里的明文 JSON 用 deflate，其余条目都是存储式。zip 不替 flate2 选解压后端
-# （macOS 上是别的依赖碰巧选上了，Windows 上没有），这里定成纯 Rust 的 miniz_oxide，依赖树里已经有。
-flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
-zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 
 [dev-dependencies]
 tempfile = "3"

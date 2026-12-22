@@ -2,7 +2,7 @@
 
 启动、目录选择、资源时序和缓存策略见[页面加载流程与时序规范](../../docs/page-load-sequence.md#桌面-app)。
 
-用 Rust + Tauri 2 把 [Web 查看器](../dataset-viewer/README.md)做成 macOS 与 Windows 应用，离线查看本地数据集。查看器随 App 内嵌，清单、标注、扫描图和字体从所选的目录读取；数据集本身不随 App 打包，也不分发。本地还没有数据集时，App 先显示内置的第 312、313 页示例；也可以用内置的下载器把整个数据集（预览、标注、字体和高清原图，约 13 GB）从 GitHub Release 和 Hugging Face 下下来。
+用 Rust 和 Tauri 2 把 [Web 查看器](../dataset-viewer/README.md)做成 macOS 与 Windows 应用，离线查看本地数据集。首次打开显示第 312、313 页示例。可选本地数据目录，也可以从 ModelScope 下载字体和正文分集。
 
 ## 架构
 
@@ -12,11 +12,11 @@
 桌面 App（单进程）
 ├─ Tauri 2（系统 WebView 的窗口壳：macOS 用 WKWebView，Windows 用 WebView2；不用 Tauri IPC）
 ├─ axum 回环静态服务（仅监听 127.0.0.1，固定优先端口 39312–39314）
-│   ├─ /、/index.html        内嵌的查看器首页，站点带 catalog/ 时注入页目摘要；打开示例时另注入示例提示条和下载界面
+│   ├─ /、/index.html        内嵌查看器与分集下载面板，使用示例时额外注入提示条
 │   ├─ /assets/*             内嵌的查看器脚本与样式
 │   ├─ /annotations/*        已组装查看器站点的压缩标注；数据仓库标注通过 /data/<集名>/labels/annotations/ 读取
 │   ├─ 其余路径               数据仓库的分集清单、扫描图、标注和字体，或站点里的预览与原图；打开示例时取示例里的
-│   └─ /__app/*              示例提示条与下载界面的接口：读状态、选目录、切到指定的目录，下载的状态、开始、暂停、取消、选保存位置
+│   └─ /__app/*              示例提示条与下载界面的接口：读状态、选目录、切到指定的目录，下载的状态、开始、暂停、选保存位置
 └─ 窗口加载 http://127.0.0.1:<端口>/
 ```
 
@@ -26,12 +26,12 @@
 - **固定优先端口。** 线框勾选、缩放方式等设置存在 localStorage，按源隔离且端口属于源。端口 39312–39314 依次尝试，全被占才回退随机端口。39312 取全书的起始页第 312 页。
 - **符号链接原样跟随**，与 Nginx 的 `root`、`python3 -m http.server` 一致，`pnpm build:local` 生成的 `local/` 可以直接打开。请求路径拒绝绝对路径、`..`、空段和反斜杠，另外拒绝带盘符、备用数据流和设备名（`CON`、`NUL` 这类）的段——它们在 Windows 上会指向根目录之外，只能落在数据集根目录之内。
 - **一律 `no-store`。** 本机磁盘够快，换了数据集目录之后同一路径不会读到上一个目录的旧缓存。
-- **`/__app/*` 只应答 App 自己的页面。** 请求要带 `x-kxzd-app: 1` 头（跨站页面发不出带自定义头的请求），`Host` 还必须是 `127.0.0.1:<端口>`：别的网站把域名解析到回环地址（DNS 重绑定）也过不了这一关，替用户弹不了目录选择框，也开不了下载。
-- **内置下载器。** `src/downloads.json` 记着 85 个包的名字、大小、解压后的大小和 SHA-256：GitHub Release v0.0.1 的 10 个（预览图、标注、字体与站点清单）和 Hugging Face `jiaowenjun/kxzd` 钉在固定 revision 上的 75 个高清原图包，由 `scripts/fetch-downloads.ts` 生成后编进二进制。三路并行，先预览与标注、后高清原图，带站点清单的包压轴，免得半成品被当成数据集打开。每个包下完先核对 SHA-256 再解开，并照 `viewer/prepare.ts` 的 `viewerCatalog` 生成 `catalog/`——Hugging Face 的包里没有它，查看器靠它才把下到原图的页换成高清。断了按 Range 接着下，服务端不按区间应答就整包重下；进度记在目录里的 `.kxzd-download.json`，下载到哪个目录记在应用配置目录的 `download.json`。
+- **`/__app/*` 的写操作只应答本地页面。** 请求要带 `x-kxzd-app: 1` 头（跨站页面发不出带自定义头的请求），`Host` 还必须是 `127.0.0.1:<端口>`：别的网站把域名解析到回环地址（DNS 重绑定）也过不了这一关，替用户弹不了目录选择框，也开不了下载。
+- 内置下载器按 [ModelScope 文件索引](src/modelscope.json)逐文件拉取。索引随程序发布，打开面板无需联网列举目录。下载器与 Web 站点构建各自固定版本。
 
 ## 使用
 
-第一次启动、本地还没有数据集时，App 打开内置示例（第 312、313 页），顶部、两条工具栏之间有一条提示「内置示例：第 312、313 页 ［下载数据集…］［打开数据集目录…］」，和工具栏一起在阅读态收起。打开自己的数据集后提示条消失，之后启动直接进入本地数据集。
+第一次启动、本地还没有数据集时，App 打开内置示例（第 312、313 页），顶部、两条工具栏之间有一条提示「内置示例：第 312、313 页 ［下载分集…］［打开数据集目录…］」，和工具栏一起在阅读态收起。打开自己的数据集后提示条消失，之后启动直接进入本地数据集。
 
 打开数据集目录有三条路，打开过的目录会被记住，下次启动直接进入：
 
@@ -55,13 +55,51 @@
 
 ### 下载数据集
 
-打开着示例时，提示条上的「下载数据集…」打开下载面板：第 312–7731 页共 6,772 页的预览、标注、字体和高清原图，下载约 13 GB，解压后约 15 GB，开始前要留出约 16 GB。默认存到应用数据目录下的 `dataset-0.0.1`（macOS 是 `~/Library/Application Support/ink.weimo.kxzd-dataset/dataset-0.0.1`，Windows 是 `%LOCALAPPDATA%\ink.weimo.kxzd-dataset\data\dataset-0.0.1`），面板里可以「更改…」另选一个空目录。剩余空间按「保存到」那个目录所在的盘检查，换到哪里就查哪里，提示里带着盘名（Windows 上是盘符，如「C: 只剩 6.7 GB」）；空间不够时「开始下载」是灰的。
+打开顶部的「下载分集」。默认只勾选首项「字体」，它是每批的必选项。选择任意正文集后点击「开始下载」，也可以「全选」或「仅选字体」。面板显示本批总量、进度、速度、活动文件和复用、续传、重下计数。总量含可复用的文件。开始前按目标磁盘核对剩余空间。
 
-- 先下预览与标注（约 1 GB），再下高清原图（约 12 GB）。预览与标注齐了，面板里出现「先浏览预览」：窗口先换成这个数据集，原图在后台接着下，下到哪一页哪一页变清晰。顶部、两条工具栏之间的进度条显示进度，点它回到面板。
-- 「暂停」随时可停，已经下载的部分不丢。下载只在窗口开着时进行，关窗即停：没暂停就关掉的，下次启动自动接着下；自己暂停的，点「继续下载」再下。网络不通会自己重试，试够次数（约四分钟）才停下来并说明原因，之后点「重试」从断点接着下。
-- 「取消下载」要点两下确认，随后删掉已经下载的文件。
-- 下完之后：打开着的是示例时直接换成下好的数据集，并记住这个目录；打开着的是别的数据集时，进度条变成「数据集已下好」。以后回到示例，提示条上给的是「打开数据集」；目录被挪走或删掉则提示「下载目录不可用…」，面板里说明原因，可以接回磁盘、「重新下载」，或者「取消下载」忘掉它。
-- 下好的目录就是一个普通的数据集目录，可以挪到别处，用「打开数据集目录…」打开。
+数据来自 [jiaowenjun/kxzd-ocr 的固定提交 65d464d8](https://www.modelscope.cn/datasets/jiaowenjun/kxzd-ocr/commit/65d464d801aa18b6dad066b70574be8d9b7ee1f4)。全选共 14,543 个文件，约 15.25 GiB。每批按以下顺序处理，最多同时传输三个文件。
+
+1. `fonts/` 包含七款 TTF、说明和校验表，共 9 个文件，约 212.4 MiB。只下字体时到此结束，查看器保持当前页面。重新载入内置示例后可使用已下载的字体。
+2. 有正文时下载一份 `data/catalog.json`，随后按书序完整下载每个 `data/<集名>/`，保留原图、标注、清单和元数据的原始路径。酉集第 5781 页上游仅提供标注。
+3. 每集通过校验后即可打开。磁盘上的总目录保持原样，桌面服务只向查看器列出已完成的集。下载结束时示例窗口自动切换，已打开其他数据集时可点击「打开已下载分集」。
+
+桌面默认目录为应用数据目录中的 `modelscope/65d464d8/`。可用「更改…」选择空目录或同版本下载目录。旧 Python 目录的 `.index.json` 与内嵌索引一致时也可继续使用。文件先写到同目录的 `<原文件名>.part`，长度和 SHA-256 都正确后再改名。Range 返回正确的 206 时追加，收到完整 200 时只重下该文件。已有成品也会校验。网络中断会有限重试。
+
+「暂停下载」保留文件和断点。退出时仍在运行的任务会在下次启动时自动恢复，暂停过的任务点「继续下载」即可。选择新的批次会保留已有文件。进度记录在 `.kxzd-modelscope.json`，桌面配置目录的 `modelscope-download.json` 记住下载位置。同一个目录同时只允许一个 Rust 下载任务写入。复用旧目录前请先停止 Python 下载器。
+
+#### 独立浏览器入口
+
+完成桌面可执行文件构建后，可直接用它运行下载服务。开发机先核对外置盘，确认两个卷均挂载且空间充足。
+
+```sh
+df -h /Volumes/GujiOCR-Work /Volumes/WD-2T
+export WORK=/Volumes/GujiOCR-Work/kxzd-dataset-viewer
+export TMPDIR="$WORK/tmp" TMP="$WORK/tmp" TEMP="$WORK/tmp"
+export KXZD_DOWNLOAD_DIR="$WORK/var/modelscope/65d464d8"
+"$WORK/var/dataset-desktop-target/release/kxzd-dataset-desktop" --download-ui
+```
+
+打开 [本地下载面板](http://127.0.0.1:8766/)。仅监听回环地址，端口可用 `KXZD_PORT` 更改。浏览器不能改变下载目录。关闭网页后任务继续，终端按 Ctrl+C 停止服务。
+
+#### 正文分集容量
+
+以下统计不含总目录和共享字体。
+
+| 分集 | 原图 | 单页标注 | 文件数 | 大小（MiB） |
+|---|---:|---:|---:|---:|
+| 子集 | 774 | 471 | 1,249 | 1,420.8 |
+| 丑集 | 510 | 466 | 980 | 1,040.7 |
+| 寅集 | 480 | 430 | 914 | 967.6 |
+| 卯集 | 532 | 491 | 1,027 | 1,114.1 |
+| 辰集 | 544 | 498 | 1,046 | 1,125.3 |
+| 巳集 | 576 | 535 | 1,115 | 1,214.4 |
+| 午集 | 720 | 674 | 1,398 | 1,452.6 |
+| 未集 | 674 | 628 | 1,306 | 1,375.1 |
+| 申集 | 546 | 502 | 1,052 | 1,102.3 |
+| 酉集 | 773 | 727 | 1,504 | 1,561.0 |
+| 戌集 | 650 | 602 | 1,256 | 1,319.1 |
+| 亥集 | 526 | 473 | 1,003 | 1,063.0 |
+| 補遺 | 352 | 327 | 683 | 648.0 |
 
 ## 构建与运行
 
@@ -69,6 +107,7 @@ macOS 上需要 Rust 工具链、Xcode 命令行工具，以及查看器要求�
 
 ```sh
 export DATASET_DIR=/path/to/kxzd-ocr-dataset
+export CARGO_TARGET_DIR="$KXZD_WORK/var/dataset-desktop-target"
 pnpm --dir apps/dataset-viewer install --frozen-lockfile
 pnpm --dir apps/dataset-desktop install --frozen-lockfile
 make app-dev   # 构建查看器、打包示例，再编译并运行开发版
@@ -79,9 +118,9 @@ make app       # 构建查看器、打包示例，再产出 .app 与 .dmg
 - 内置示例打包要求数据根目录有 `fonts.css` 且七份 TTF 齐全。锁定快照 `cda87d18` 有 TTF 但缺少根样式表，因此示例跳过字体裁剪。完整 Web 站点可从 TTF 生成自己的样式表。
 - 改了查看器源码要重新 `make app` 或 `make app-dev`；日常前端开发仍走 `make dev`，在浏览器里看。
 - `make app` 构建的是当时工作副本里的查看器，包括尚未提交的改动；示例同样取当时工作副本里的标注、原图和字体。
-- 测试：`pnpm --dir apps/dataset-desktop test` 先构建查看器再运行 `cargo test`。测试用的是替身资源和替身示例，本身不依赖构建产物。下载器的用例连的是测试里现起的假来源（本机的原始 TCP 服务，能掐断线、拖住不应答、回错状态码、发错内容），不联网；对着真实来源完整下一遍（13.3 GB）的用例平时跳过，给出一个剩余空间够的目录才跑：`KXZD_REAL_DOWNLOAD_DIR=/Volumes/外置盘/kxzd cargo test real_sources -- --ignored --nocapture`。
+- 测试用 `pnpm --dir apps/dataset-desktop test`。Rust 测试用本地 HTTP 服务模拟断线、暂停、Range 应答、错误长度、摘要损坏与重复下载。
 - 启动检查：`node apps/dataset-desktop/scripts/smoke.mjs <可执行文件>` 把构建好的 App 启动三次——带着路径含中文和空格的数据集目录，确认本地数据集优先、本地服务应答、中文路径的文件读得到、带盘符的请求被拒绝；指向一个不是数据集的目录，确认打开的是内置示例，页目、预览、标注、原图读得到，首页带提示条；从本机的假来源下载数据集，下到一半让 App 退出，再启动时自己接着下，下完窗口直接换成下好的数据集。App 只能有一个实例在运行，跑它之前先退出已经开着的。
-- 下载清单 `src/downloads.json` 由 `node apps/dataset-desktop/scripts/fetch-downloads.ts` 生成（要联网；GitHub 的附件整包下下来算摘要，不到 1 GB）。发行的附件一变就要重新生成并提交，否则 App 下完核对不过。
+- 发布新数据时，在仓库根目录执行 `node apps/dataset-desktop/scripts/index-modelscope.mjs <40位提交号>`。核对 `src/modelscope.json` 与上游文件树，更新容量及校验测试后随代码提交。
 - 最低系统版本 macOS 13.3（查看器用到 `DecompressionStream`）。`make app` 默认做 ad-hoc 签名（`codesign --verify` 可通过），本机可直接运行；设置环境变量 `APPLE_SIGNING_IDENTITY` 改用开发者证书。分发给他人的 dmg 还需要 Developer ID 签名与公证。
 
 ### Windows 版
@@ -128,6 +167,7 @@ python3 apps/dataset-desktop/scripts/pack-installer-ico.py
 | `KXZD_DATASET_DIR` | 无 | 启动时打开的数据集目录，优先于上次记住的目录；启动参数又优先于它 |
 | `KXZD_PORT` | 39312 | 回环服务的首选端口 |
 | `KXZD_CONFIG_DIR` | 系统给的应用配置目录 | 把配置目录（记住的目录、下载的记录）和下载的默认位置一并指到别处，联调用 |
+| `KXZD_DOWNLOAD_DIR` | 见下载说明 | 指定默认的下载目录，使用绝对路径 |
 | `KXZD_DOWNLOAD_MANIFEST` | 内嵌的清单 | 换一份下载清单（JSON），启动检查用它指向本机的假来源 |
 | `RUST_LOG` | `kxzd_dataset_desktop=info` | 日志过滤。设为 `kxzd_dataset_desktop=debug` 可看到窗口发出的每个请求 |
 
@@ -135,7 +175,7 @@ python3 apps/dataset-desktop/scripts/pack-installer-ico.py
 
 ```text
 apps/dataset-desktop/
-├── Cargo.toml            # tauri 2、axum、rust-embed、tokio；下载器用 reqwest（native-tls）、zip、sha2
+├── Cargo.toml            # tauri 2、axum、rust-embed、tokio；下载器用 reqwest（native-tls）、sha2
 ├── build.rs
 ├── tauri.conf.json       # 窗口在 main.rs 里创建；frontendDist 填回环地址，资源由 rust-embed 单独内嵌
 ├── package.json          # @tauri-apps/cli；viewer 脚本把查看器构建到 dist-viewer/，sample 脚本把示例打包到 dist-sample/
@@ -144,16 +184,17 @@ apps/dataset-desktop/
 ├── icons/                # 由 tauri icon 生成；icon-installer.ico 由 scripts/pack-installer-ico.py 生成
 ├── scripts/
 │   ├── pack-sample.ts    # 打包内置的两页示例（站点形态，不带查看器）
-│   ├── fetch-downloads.ts  # 生成下载清单 src/downloads.json：85 个包的大小、解压后的大小与 SHA-256
+│   ├── index-modelscope.mjs  # 从固定提交生成文件索引
 │   ├── pack-installer-ico.py  # NSIS 安装器图标：未压缩 BMP 条目的 ico
 │   └── smoke.mjs         # 启动检查，macOS 与 Windows 共用
 └── src/
     ├── main.rs           # Tauri 装配：窗口、菜单、拖放、单实例、启动参数；启动时接着上次没下完的下载
     ├── server.rs         # 回环服务：路由、选目录、端口候选、页目摘要，没有可用数据集时回退到示例
     ├── site.rs           # 数据集目录的定位、校验与路径安全
-    ├── download.rs       # 下载器：清单、进度记录、续传、核对摘要、解包、生成 catalog/，以及测试用的假来源
+    ├── download.rs       # 分批下载、进度记录与恢复
+    ├── download/         # 解析索引、文件传输、校验与测试
     ├── settings.rs       # 记住上次打开的目录
-    ├── downloads.json    # 下载清单，由 scripts/fetch-downloads.ts 生成
+    ├── modelscope.json   # 上游原始路径、大小、SHA-256
     ├── demo-notice.html  # 打开示例时注入首页的提示条
     └── download-ui.html  # 注入首页的下载面板与进度条
 ```
@@ -162,7 +203,6 @@ apps/dataset-desktop/
 
 - Linux 未支持。
 - Windows 版的界面（窗口、菜单、目录选择框、拖放）只能在 Windows 上人工验证。自动化覆盖到的是服务层用例（`cargo test`，在 Windows 上由 `app-windows` 工作流重跑）和启动检查（`scripts/smoke.mjs`）；macOS 上另有 `cargo check --target x86_64-pc-windows-msvc` 能提前发现只在 Windows 分支里的编译错误。
-- 没有托盘、后台任务和自动更新；下载因此只在窗口开着时进行。
-- 下载器取包的两处来源（GitHub Release、Hugging Face）在国内网络下能否连上没有验证过，App 里也没有镜像或换源的设置；连不上时面板里会说明原因。
-- 数据集与字体的许可以仓库的说明为准。下载器只是把历史 GitHub Release 与 Hugging Face 来源拼成一个可用的数据集目录，不带授权检查；新数据仓库的[字体来源与许可记录](https://github.com/jiaowenjun/kxzd-ocr-dataset/tree/main/fonts)仍需迁移和核验，对外分发安装包前要先确认。
+- 桌面窗口关闭时应用退出。独立下载服务可在关闭浏览器后继续运行。
+- 数据集和字体的使用与分发遵循[上游许可说明](https://www.modelscope.cn/datasets/jiaowenjun/kxzd-ocr)。
 - 目录选择框、拖放和原生菜单只能在 App 里手动验证；自动化覆盖的是服务层（`cargo test`）。
