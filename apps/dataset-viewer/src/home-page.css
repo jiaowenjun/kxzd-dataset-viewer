@@ -280,8 +280,10 @@
   .home-hero { margin-top: 68px; }
   .home-hero h1 { letter-spacing: -.045em; }
   .home-preview { --preview-scale: 1; border-radius: 15px; padding: 7px; }
-  /* 窄屏放不下并排：红绿灯一行，按钮组另起一行居中。 */
+  /* 窄屏水平空间有限：收起说明和红绿灯，把宽度留给按钮组，让它排成一行居中。 */
   .home-preview__bar { grid-template-columns: 1fr; justify-items: center; }
+  .home-preview__lights,
+  .home-preview__label { display: none; }
   .home-preview__controls { gap: 6px 14px; }
   .home-preview__control-group button { min-width: 52px; }
 }
