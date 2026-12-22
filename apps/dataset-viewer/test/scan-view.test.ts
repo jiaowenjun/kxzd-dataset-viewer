@@ -5,8 +5,8 @@ import { applyPosition, readPosition, revealScroll, steppedZoom, ZOOM_MAX, ZOOM_
 
 const scan = { scrollWidth: 2000, clientWidth: 500, scrollHeight: 3000, clientHeight: 600, scrollLeft: 750, scrollTop: 600 }
 const sheet = { scrollWidth: 1500, clientWidth: 500, scrollHeight: 1800, clientHeight: 300, scrollLeft: 0, scrollTop: 0 }
-// 窄屏开着 OCR 时原图与排版图上下堆叠、各占半高：面板比书页矮胖，整页适配会被高度卡住。
-const stacked = { width: 391, height: 410 }
+// 窄屏显示 OCR 时排版面板独占阅读区，整页适配会被高度卡住。
+const narrow = { width: 391, height: 410 }
 const leaf = { width: 1891, height: 3284 }
 // 宽屏上两栏各 681 × 880：整页适配受高度限制，原图（第 1207 页）与渲染纸面都只有五百多像素宽，其余成了两侧留白。
 const pane = { width: 681, height: 880 }
@@ -77,27 +77,27 @@ test('frame fit centers the two thick rules instead of the full scan, including 
   }
 })
 
-test('width fit fills a stacked pane edge to edge instead of shrinking to its half height', () => {
-  ok(pageScale(stacked, leaf, 1).scale < stacked.width / leaf.width)
+test('width fit fills the narrow OCR pane instead of shrinking to its height', () => {
+  ok(pageScale(narrow, leaf, 1).scale < narrow.width / leaf.width)
   for (const zoom of [0.5, 1, 2]) {
-    const { scale } = pageScale(stacked, leaf, zoom, 'width')
-    ok(Math.abs(leaf.width * scale - stacked.width * zoom) < 1e-9)
-    equal(leaf.height * scale > stacked.height, zoom >= 1)
+    const { scale } = pageScale(narrow, leaf, zoom, 'width')
+    ok(Math.abs(leaf.width * scale - narrow.width * zoom) < 1e-9)
+    equal(leaf.height * scale > narrow.height, zoom >= 1)
   }
 })
 
 test('width fit leaves frame mode on the full-page basis', () => {
-  deepEqual(pageScale(stacked, leaf, 'frame', 'width'), pageScale(stacked, leaf, 'frame'))
+  deepEqual(pageScale(narrow, leaf, 'frame', 'width'), pageScale(narrow, leaf, 'frame'))
 })
 
 test('a page taller than its pane opens from the top while one that fits stays centered', () => {
-  const { scale } = pageScale(stacked, leaf, 1, 'width')
+  const { scale } = pageScale(narrow, leaf, 1, 'width')
   const paper = { width: leaf.width * scale, height: leaf.height * scale }
-  const area = { ...scan, clientWidth: stacked.width, clientHeight: stacked.height, scrollWidth: paper.width, scrollHeight: paper.height }
-  applyPosition(area, restingPosition(stacked, paper))
+  const area = { ...scan, clientWidth: narrow.width, clientHeight: narrow.height, scrollWidth: paper.width, scrollHeight: paper.height }
+  applyPosition(area, restingPosition(narrow, paper))
   equal(area.scrollLeft, 0)
   equal(area.scrollTop, 0)
-  deepEqual(restingPosition(stacked, { width: paper.width, height: stacked.height }), { x: 0.5, y: 0.5 })
+  deepEqual(restingPosition(narrow, { width: paper.width, height: narrow.height }), { x: 0.5, y: 0.5 })
 })
 
 test('width fit can be chosen explicitly: the page spans the pane and opens from the top', () => {
@@ -106,19 +106,19 @@ test('width fit can be chosen explicitly: the page spans the pane and opens from
   ok(leaf.height * scale > wide.height)
   ok(zoom > 2)
   deepEqual(restingPosition(wide, { width: leaf.width * scale, height: leaf.height * scale }), { x: 0.5, y: 0 })
-  // 窄屏堆叠时基准本来就是宽度：与 100% 同一个比例，不重复显示一个更大的百分数。
-  deepEqual(pageScale(stacked, leaf, 'width', 'width'), pageScale(stacked, leaf, 1, 'width'))
+  // 窄屏显示 OCR 时基准本来就是宽度：与 100% 同一个比例，不重复显示一个更大的百分数。
+  deepEqual(pageScale(narrow, leaf, 'width', 'width'), pageScale(narrow, leaf, 1, 'width'))
 })
 
 test('actual size shows one image pixel per CSS pixel on any pane, on the full-page basis', () => {
-  for (const [viewport, fit] of [[wide, 'contain'], [stacked, 'width']] as const) {
+  for (const [viewport, fit] of [[wide, 'contain'], [narrow, 'width']] as const) {
     const { scale, zoom } = pageScale(viewport, leaf, 'actual', fit)
     ok(Math.abs(scale - 1) < 1e-12)
     // 百分比仍相对整页适配：面板越小，实际尺寸对应的百分比越大，可能远超手动档位的上限。
     const whole = Math.min(viewport.width / leaf.width, viewport.height / leaf.height)
     ok(Math.abs(zoom * whole - 1) < 1e-9)
   }
-  deepEqual(pageScale(stacked, leaf, 'actual', 'width'), pageScale(stacked, leaf, 'actual'))
+  deepEqual(pageScale(narrow, leaf, 'actual', 'width'), pageScale(narrow, leaf, 'actual'))
 })
 
 test('zoom buttons move between fixed levels, taking the neighbouring one from any ratio in between', () => {

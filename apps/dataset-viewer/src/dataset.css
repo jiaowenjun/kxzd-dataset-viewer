@@ -418,10 +418,17 @@ button { color: inherit; }
 }
 @media (max-width: 720px) {
   /* 紧凑样式。窄屏里这一行改成弹性布局：顶栏靠左、标注栏靠右各占一端，顶栏不被挤压，不再另设断点。 */
-  .dataset-shell { --pane-gap: 8px; --bar-inset: 12px; grid-auto-flow: row; padding: max(9px, env(safe-area-inset-top)) 6px 10px; }
+  .dataset-shell { --bar-inset: 12px; padding: max(9px, env(safe-area-inset-top)) 6px 10px; }
   .dataset-shell[data-sidebar="immersive"] { padding: 4px; }
-  /* 开着 OCR 时单栏：原图在上、渲染图在下各占一行，平分整个高度。 */
-  .dataset-shell:has(> .ocr-pane) { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); grid-template-areas: "scan" "ocr"; }
+  /* 两个面板共用一个网格区域。保留隐藏原图的尺寸，供排版图测量视口和同步滚动。 */
+  .dataset-shell:has(> .ocr-pane) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "scan"; }
+  .scan-pane { padding: 9px 10px; }
+  .scan-pane:has(+ .ocr-pane) { visibility: hidden; max-width: none; padding: 4px; }
+  .ocr-pane { grid-area: scan; max-width: none; padding: 4px; }
+  /* 让纯文本的滚动区避开顶栏和底部页码，行首行尾避开翻页键。 */
+  .ocr-pane:has(.ocr-text) { padding-block: 56px 36px; }
+  .ocr-text { font-size: 16px; line-height: 1.6; padding: 10px 42px; border-radius: 13px; }
+
   .dataset-toprow { display: flex; inset-block-start: max(12px, env(safe-area-inset-top)); }
   /* 有居中栏时仍用宽屏的三列网格：居中栏要落在视口正中，两侧就得平分余宽。 */
   .dataset-toprow:has(> [data-side="center"]) { display: grid; }
@@ -437,15 +444,11 @@ button { color: inherit; }
   /* 右侧空间有限：图标按钮和比例按钮各收窄，整组仍放得下。 */
   .zoom-group > button:not(.zoom-percent) { width: 24px; }
   .zoom-percent { min-width: 3rem; }
-
-  .scan-pane:has(+ .ocr-pane) { padding: 4px; }
-  .ocr-pane { padding: 4px; }
-  .ocr-text { font-size: 16px; line-height: 1.6; padding: 10px; border-radius: 13px; }
-  .scan-pane { padding: 9px 10px; }
 }
 @media (max-width: 390px) {
   /* 并排放不下：缩放按钮组改排在页码上方，整组仍一起居中；阅读态改为纵向收起。 */
   .page-bottom { flex-direction: column-reverse; }
+  .ocr-pane:has(.ocr-text) { padding-bottom: 74px; }
   /* column-reverse 下缩放按钮组在上、页码在下，两者的间距是缩放坞的 margin-bottom。 */
   .zoom-dock {
     grid-template-columns: none; grid-template-rows: 1fr; margin-left: 0; margin-bottom: 8px;
@@ -459,4 +462,8 @@ button { color: inherit; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}
+@media (max-width: 720px) and (prefers-reduced-motion: reduce) {
+  /* 即使是极短的过渡，继承的 visibility 也会逐层延迟，切换时会短暂露出原图。 */
+  .scan-pane, .scan-pane * { transition-property: none; }
 }

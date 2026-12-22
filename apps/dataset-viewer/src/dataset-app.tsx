@@ -19,8 +19,8 @@ import { ZoomControls } from './zoom-controls'
 
 const DEFAULT_PAGE = 312
 const PAGE_KEY = 'kangxi-dataset-page'
-// 与 dataset.css 里原图、OCR 面板上下堆叠的断点保持一致。
-const STACKED_QUERY = '(max-width: 720px)'
+// 与 dataset.css 里窄屏切换单面板的断点保持一致。
+const NARROW_QUERY = '(max-width: 720px)'
 // 控制态／阅读态：鼠标进入视口边缘这一圈或悬在控件上时进入控制态，离开 2 秒后回到阅读态。
 const CONTROL_EDGE = 60
 const READING_DELAY = 2000
@@ -130,19 +130,18 @@ export function DatasetApp() {
   const annotations = useScanAnnotations(entry)
   useWarmFonts(index, fontEntry, !!entry && !!annotations.image, showOcr ? ocrMode : undefined)
   const ocr = annotations.data?.ocr
-  // 先占好 OCR 面板的位置，等标注载入后再用正文替换，避免原图从单栏跳到双栏。
+  const narrow = useMediaQuery(NARROW_QUERY)
+  // OCR 开启时预留面板。宽屏占好第二栏，窄屏用单面板占位覆盖扫描图，等正文就绪后替换。
   const reserveOcr = showOcr && (!!ocr || (!!index && !entry && !pageError) || annotations.loading)
   const size = entry?.preview ? null : annotations.image
-  // 窄屏开着 OCR 时上下堆叠，原图面板只剩半高：整页适配会把书页压得很窄、两侧大片留白，改为按宽度适配。
-  const stacked = useMediaQuery(STACKED_QUERY) && reserveOcr
   const pageSize = size ?? { width: entry?.width ?? 1, height: entry?.height ?? 1 }
-  const sizing = useScanZoom(pageSize, stacked ? 'width' : 'contain')
+  const sizing = useScanZoom(pageSize, narrow && showOcr && ocr ? 'width' : 'contain')
   const { zoom, percent } = sizing
   const previous = index && indexAt > 0 ? index.pages[indexAt - 1] : undefined
   const next = index && indexAt >= 0 ? index.pages[indexAt + 1] : undefined
   // 原图与右侧面板内容之间的水平间隙不超过 100px：两栏比纸面宽出太多时收窄两栏（dataset.css 的 --pane-max），
   // 纸面按高度适配，大小不变。纯文本卡片铺满面板、不留白，额度全给原图一侧。
-  const paneMax = !stacked && sizing.viewport.height > 0
+  const paneMax = !narrow && sizing.viewport.height > 0
     ? paneMaxWidth((ocrMode === 'layout' ? [pageSize, sheetScan] : [pageSize])
       .map(page => heightLimitedWidth(sizing.viewport.height, page, zoom, sizing.fit)), zoom, PANE_GAP_MAX - PANE_GAP_FIXED)
     : Infinity

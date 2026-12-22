@@ -115,7 +115,7 @@ test('when the frame fits but the sheet overflows, both the spine and outer rule
   }
 })
 
-test('width fit keeps the OCR sheet as wide as a stacked pane with the thin rules aligned', () => {
+test('width fit keeps the OCR sheet as wide as the narrow viewport with the thin rules aligned', () => {
   const size = { width: 391, height: 410 }
   const scale = size.width / reference.image.width
   for (const page of [312, 314, 349]) {
