@@ -2,23 +2,26 @@ import { ArrowRight, BookMarked } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ButtonGroup } from '@/components/ui/button-group'
+import huggingFaceIcon from './assets/huggingface.png'
+import modelScopeIcon from './assets/modelscope.png'
 import {
   readOcrStateMessage, readOutlineStateMessage, SELECT_PREVIEW_OCR, SELECT_PREVIEW_OUTLINE,
   type PreviewOcrState, type PreviewOutlineState,
 } from './preview-bridge'
 import './home-page.css'
 
-const DATASET_REPOSITORY = 'https://github.com/jiaowenjun/kxzd-ocr-dataset'
+const VIEWER_REPOSITORY = 'https://github.com/jiaowenjun/kxzd-dataset-viewer'
 const READER_URL = '?page=312'
 const OCR_MODES = [['layout', '排版'], ['text', '纯文本']] as const
 const OUTLINE_MODES = [['largeGlyph', '大字'], ['smallGlyph', '小字'], ['bookTitle', '书名']] as const
 
 type DownloadPlatform = 'mac' | 'windows' | 'other'
+type DownloadTarget = { href: string; site?: string; icon?: string }
 type ReleaseSource = 'github' | 'gitee'
 type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 
 const RELEASE_PAGES: Record<ReleaseSource, string> = {
-  github: 'https://github.com/jiaowenjun/kxzd-dataset-viewer/releases/latest',
+  github: `${VIEWER_REPOSITORY}/releases/latest`,
   gitee: 'https://gitee.com/jiaowenjun/kxzd-dataset-viewer/releases/latest',
 }
 const RELEASE_APIS: Record<ReleaseSource, string> = {
@@ -32,10 +35,6 @@ export function detectDownloadPlatform(userAgent = '', maxTouchPoints = 0): Down
   // iPad 请求桌面网站时也会自报 Macintosh，用多点触控区分。
   if (/\bMacintosh\b/i.test(userAgent) && maxTouchPoints <= 1) return 'mac'
   return 'other'
-}
-
-export function releaseSourceForCountry(country: string | undefined): ReleaseSource {
-  return !country || country.toUpperCase() === 'CN' ? 'gitee' : 'github'
 }
 
 export function releaseAssetUrl(platform: Exclude<DownloadPlatform, 'other'>, release: { assets?: unknown }): string | undefined {
@@ -58,17 +57,26 @@ async function fetchJson(url: string, fetcher: FetchLike): Promise<unknown> {
   return response.json()
 }
 
-export async function latestDownloadUrl(
-  platform: Exclude<DownloadPlatform, 'other'>,
+export async function resolveDownload(
+  platform: DownloadPlatform,
   fetcher: FetchLike = globalThis.fetch,
-): Promise<string> {
+): Promise<DownloadTarget> {
   const location = await fetchJson(COUNTRY_API, fetcher).catch(() => null) as { country?: unknown } | null
-  const source = releaseSourceForCountry(typeof location?.country === 'string' ? location.country : undefined)
+  const country = typeof location?.country === 'string' ? location.country.toUpperCase() : undefined
+  // 地区查询失败时，客户端和数据集都优先使用国内站点。
+  const mainland = !country || country === 'CN'
+  if (platform === 'other') {
+    return mainland
+      ? { href: 'https://www.modelscope.cn/datasets/jiaowenjun/kxzd-ocr', site: 'ModelScope', icon: modelScopeIcon }
+      : { href: 'https://huggingface.co/datasets/jiaowenjun/kxzd-ocr', site: 'Hugging Face', icon: huggingFaceIcon }
+  }
+
+  const source = mainland ? 'gitee' : 'github'
   try {
     const release = await fetchJson(RELEASE_APIS[source], fetcher) as { assets?: unknown }
-    return releaseAssetUrl(platform, release) ?? RELEASE_PAGES[source]
+    return { href: releaseAssetUrl(platform, release) ?? RELEASE_PAGES[source] }
   } catch {
-    return RELEASE_PAGES[source]
+    return { href: RELEASE_PAGES[source] }
   }
 }
 
@@ -80,50 +88,51 @@ function GitHubMark({ size = 21 }: { size?: number }) {
   )
 }
 
-function ClientLink() {
+function DownloadLink() {
   const browser = typeof navigator === 'undefined' ? undefined : navigator
   const platform = detectDownloadPlatform(browser?.userAgent, browser?.maxTouchPoints)
-  const [href, setHref] = useState<string>()
+  const [download, setDownload] = useState<DownloadTarget>()
   const [waiting, setWaiting] = useState(false)
-  const className = 'home-button home-button--secondary'
+  const href = download?.href
 
   useEffect(() => {
-    if (platform === 'other') return
     let cancelled = false
-    latestDownloadUrl(platform).then(url => {
-      if (!cancelled) setHref(url)
+    resolveDownload(platform).then(target => {
+      if (!cancelled) setDownload(target)
     })
     return () => { cancelled = true }
   }, [platform])
 
-  // 用户在查询完成前点击时，等安装包地址就绪后再跳转。
+  // 用户在查询完成前点击时，等下载地址就绪后再跳转。
   useEffect(() => {
     if (waiting && href) window.location.assign(href)
   }, [waiting, href])
 
-  if (platform === 'other') {
-    return (
-      <a className={className} href={DATASET_REPOSITORY} target="_blank" rel="noreferrer">
-        <GitHubMark size={16} />
-        数据集仓库
-      </a>
-    )
-  }
-
-  const windows = platform === 'windows'
+  const dataset = platform === 'other'
+  const title = {
+    other: download?.site && `在 ${download.site} 下载数据集`,
+    windows: 'Windows x64 安装包（NSIS）',
+    mac: '仅适用于 Apple Silicon，需 macOS 13.3 或更高版本（DMG）',
+  }[platform]
   return (
     <a
-      className={className}
+      className="home-button home-button--secondary"
       href={href ?? '#'}
+      target={dataset ? '_blank' : undefined}
+      rel={dataset ? 'noreferrer' : undefined}
       aria-busy={!href}
       onClick={event => {
         if (href) return
         event.preventDefault()
         setWaiting(true)
       }}
-      title={windows ? 'Windows x64 安装包（NSIS）' : '仅适用于 Apple Silicon，需 macOS 13.3 或更高版本（DMG）'}
+      title={title}
     >
-      {windows ? (
+      {dataset ? (
+        <span className="size-[18px]" aria-hidden>
+          {download?.icon && <img src={download.icon} width="18" height="18" alt="" />}
+        </span>
+      ) : platform === 'windows' ? (
         <svg aria-hidden fill="currentColor" width="16" height="16" viewBox="0 0 17 17">
           <path d="M0 0h8v8H0zM9 0h8v8H9zM0 9h8v8H0zM9 9h8v8H9z" />
         </svg>
@@ -132,7 +141,7 @@ function ClientLink() {
           <path d="M788.1 340.9c-5.8 4.5-108.2 62.2-108.2 190.5 0 148.4 130.3 200.9 134.2 202.2-.6 3.2-20.7 71.9-68.7 141.9-42.8 61.6-87.5 123.1-155.5 123.1s-85.5-39.5-164-39.5c-76.5 0-103.7 40.8-165.9 40.8s-105.6-57-155.5-127C46.7 790.7 0 663 0 541.8c0-194.4 126.4-297.5 250.8-297.5 66.1 0 121.2 43.4 162.7 43.4 39.5 0 101.1-46 176.3-46 28.5 0 130.9 2.6 198.3 99.2zm-234-181.5c31.1-36.9 53.1-88.1 53.1-139.3 0-7.1-.6-14.3-1.9-20.1-50.6 1.9-110.8 33.7-147.1 75.8-28.5 32.4-55.1 83.6-55.1 135.5 0 7.8 1.3 15.6 1.9 18.1 3.2.6 8.4 1.3 13.6 1.3 45.4 0 102.5-30.4 135.5-71.3z" />
         </svg>
       )}
-      {waiting && !href ? '正在获取下载链接…' : '下载客户端'}
+      {waiting && !href ? '正在获取下载链接…' : dataset ? '下载数据集' : '下载客户端'}
     </a>
   )
 }
@@ -229,7 +238,7 @@ export function HomePage() {
           <span className="home-brand__mark" aria-hidden><BookMarked size={18} strokeWidth={2.1} /></span>
           <span>康熙字典 · 数据集</span>
         </a>
-        <a className="home-github" href={DATASET_REPOSITORY} target="_blank" rel="noreferrer" aria-label="打开数据集 GitHub 仓库" title="数据集 GitHub 仓库">
+        <a className="home-github" href={VIEWER_REPOSITORY} target="_blank" rel="noreferrer" aria-label="打开查看器 GitHub 仓库" title="查看器 GitHub 仓库">
           <GitHubMark />
         </a>
       </header>
@@ -242,7 +251,7 @@ export function HomePage() {
             在线预览
             <ArrowRight aria-hidden size={17} />
           </a>
-          <ClientLink />
+          <DownloadLink />
         </div>
       </section>
 

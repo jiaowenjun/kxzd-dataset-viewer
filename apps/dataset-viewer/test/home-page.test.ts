@@ -14,7 +14,7 @@ const server = await createServer({
   server: { middlewareMode: true, watch: null, ws: false }, optimizeDeps: { noDiscovery: true },
 })
 after(() => server.close())
-const { HomePage, detectDownloadPlatform, latestDownloadUrl, releaseAssetUrl, releaseSourceForCountry } = await server.ssrLoadModule('/src/home-page.tsx')
+const { HomePage, detectDownloadPlatform, resolveDownload, releaseAssetUrl } = await server.ssrLoadModule('/src/home-page.tsx')
 
 test('the home preview embeds the reader on the same page and deployment path as the browse link', () => {
   const html = renderToStaticMarkup(createElement(HomePage))
@@ -58,39 +58,62 @@ test('the home footer shows the viewer version injected at build time', () => {
     '<span>v9.9.9</span><span aria-hidden="true">·</span><span>康熙字典 OCR 数据集</span>')
 })
 
-const repository = 'https://github.com/jiaowenjun/kxzd-ocr-dataset'
+test('the top bar links to the viewer repository', () => {
+  const html = renderToStaticMarkup(createElement(HomePage))
+  const link = html.match(/<a [^>]*home-github[^>]*>/)?.[0]
+  ok(link)
+  equal(link.match(/href="([^"]+)"/)?.[1], 'https://github.com/jiaowenjun/kxzd-dataset-viewer')
+  match(link, /aria-label="打开查看器 GitHub 仓库"/)
+  doesNotMatch(html, /github\.com\/jiaowenjun\/kxzd-ocr-dataset/)
+})
+
 const giteePage = 'https://gitee.com/jiaowenjun/kxzd-dataset-viewer/releases/latest'
 const githubPage = 'https://github.com/jiaowenjun/kxzd-dataset-viewer/releases/latest'
 const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15'
 
-for (const [device, userAgent, maxTouchPoints, href, label] of [
-  ['Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 10, '#', /下载客户端/],
-  ['macOS', mac, 0, '#', /下载客户端/],
-  ['Linux', 'Mozilla/5.0 (X11; Linux x86_64)', 0, repository, /数据集仓库/],
-  ['iPad in desktop mode', mac, 5, repository, /数据集仓库/],
-  ['iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 5, repository, /数据集仓库/],
-  ['Android', 'Mozilla/5.0 (Linux; Android 15)', 5, repository, /数据集仓库/],
-  ['unknown platform', '', 0, repository, /数据集仓库/],
+for (const [device, userAgent, maxTouchPoints, label] of [
+  ['Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 10, /下载客户端/],
+  ['macOS', mac, 0, /下载客户端/],
+  ['Linux', 'Mozilla/5.0 (X11; Linux x86_64)', 0, /下载数据集/],
+  ['iPad in desktop mode', mac, 5, /下载数据集/],
+  ['iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 5, /下载数据集/],
+  ['Android', 'Mozilla/5.0 (Linux; Android 15)', 5, /下载数据集/],
+  ['unknown platform', '', 0, /下载数据集/],
 ] as const) {
   test(`the home action offers the appropriate link on ${device}`, t => {
     t.mock.getter(globalThis, 'navigator', () => ({ userAgent, maxTouchPoints }))
     const html = renderToStaticMarkup(createElement(HomePage))
     const action = html.match(/<a [^>]*home-button--secondary[^>]*>.*?<\/a>/s)?.[0]
     ok(action)
-    equal(action.match(/href="([^"]+)"/)?.[1], href)
-    if (href === '#') match(action, /aria-busy="true"/)
+    match(action, /href="#"/)
+    match(action, /aria-busy="true"/)
     match(action.replace(/<[^>]+>/g, ''), label)
-    equal(html.match(/<a [^>]*home-github[^>]*href="([^"]+)"/)?.[1], repository)
   })
 }
 
-test('latest release routing uses Gitee for mainland China and GitHub elsewhere', () => {
-  equal(releaseSourceForCountry('CN'), 'gitee')
-  equal(releaseSourceForCountry('US'), 'github')
-  equal(releaseSourceForCountry(undefined), 'gitee')
+for (const [country, site, href, icon] of [
+  ['CN', 'ModelScope', 'https://www.modelscope.cn/datasets/jiaowenjun/kxzd-ocr', 'modelscope.png'],
+  ['US', 'Hugging Face', 'https://huggingface.co/datasets/jiaowenjun/kxzd-ocr', 'huggingface.png'],
+] as const) {
+  test(`unsupported platforms link directly to ${site} without querying releases`, async () => {
+    const requests: string[] = []
+    const target = await resolveDownload('other', async (input: RequestInfo | URL) => {
+      requests.push(String(input))
+      return Response.json({ country })
+    })
+    deepEqual(requests, ['https://api.country.is/'])
+    equal(target.href, href)
+    equal(target.site, site)
+    ok(target.icon.endsWith('/' + icon))
+  })
+}
+
+test('unsupported platforms fall back to ModelScope when the country lookup fails', async () => {
+  const target = await resolveDownload('other', async () => { throw new Error('offline') })
+  equal(target.href, 'https://www.modelscope.cn/datasets/jiaowenjun/kxzd-ocr')
 })
 
-test('platform detection keeps Linux and touch Macintosh devices on the repository link', () => {
+test('platform detection keeps Linux and touch Macintosh devices on the dataset download link', () => {
   equal(detectDownloadPlatform('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 0), 'windows')
   equal(detectDownloadPlatform(mac, 0), 'mac')
   equal(detectDownloadPlatform(mac, 5), 'other')
@@ -117,7 +140,7 @@ test('latest download URL queries country and the selected release API', async (
     if (url.includes('country.is')) return new Response(JSON.stringify({ country: 'CN' }), { status: 200 })
     return new Response(JSON.stringify({ assets: [{ name: 'kxzd-dataset-viewer_0.2.0_x64-setup.exe', browser_download_url: 'https://gitee.example/latest.exe' }] }), { status: 200 })
   }
-  equal(await latestDownloadUrl('windows', fetcher), 'https://gitee.example/latest.exe')
+  equal((await resolveDownload('windows', fetcher)).href, 'https://gitee.example/latest.exe')
   equal(requested[0], 'https://api.country.is/')
   equal(requested[1], 'https://gitee.com/api/v5/repos/jiaowenjun/kxzd-dataset-viewer/releases/latest')
 })
@@ -130,26 +153,26 @@ test('latest download URL uses GitHub for a non-mainland country', async () => {
     if (url.includes('country.is')) return new Response(JSON.stringify({ country: 'US' }), { status: 200 })
     return new Response(JSON.stringify({ assets: [{ name: 'kxzd-dataset-viewer_0.2.0_macos-aarch64.dmg', browser_download_url: 'https://github.example/latest.dmg' }] }), { status: 200 })
   }
-  equal(await latestDownloadUrl('mac', fetcher), 'https://github.example/latest.dmg')
+  equal((await resolveDownload('mac', fetcher)).href, 'https://github.example/latest.dmg')
   equal(requested[1], 'https://api.github.com/repos/jiaowenjun/kxzd-dataset-viewer/releases/latest')
 })
 
 test('a country lookup timeout defaults to Gitee and a release failure opens its latest page', async () => {
   const requests: { url: string; signal?: AbortSignal | null }[] = []
-  const result = await latestDownloadUrl('mac', async (input: RequestInfo | URL, init?: RequestInit) => {
+  const result = await resolveDownload('mac', async (input: RequestInfo | URL, init?: RequestInit) => {
     requests.push({ url: String(input), signal: init?.signal })
     if (requests.length === 1) throw new DOMException('Timeout', 'TimeoutError')
     return new Response(null, { status: 503 })
   })
   equal(requests[1].url, 'https://gitee.com/api/v5/repos/jiaowenjun/kxzd-dataset-viewer/releases/latest')
   ok(requests.every(request => request.signal instanceof AbortSignal))
-  equal(result, giteePage)
+  equal(result.href, giteePage)
 })
 
 test('a missing installer opens the selected release page instead of downloading a ZIP', async () => {
-  const result = await latestDownloadUrl('mac', async (input: RequestInfo | URL) =>
+  const result = await resolveDownload('mac', async (input: RequestInfo | URL) =>
     String(input).includes('country.is')
       ? Response.json({ country: 'JP' })
       : Response.json({ assets: [{ name: 'kxzd-dataset_0.1.0_macos-aarch64.app.zip', browser_download_url: 'https://example.org/app.zip' }] }))
-  equal(result, githubPage)
+  equal(result.href, githubPage)
 })
