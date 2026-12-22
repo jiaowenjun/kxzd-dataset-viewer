@@ -244,8 +244,8 @@ export function HomePage() {
       </header>
 
       <section className="home-hero" aria-labelledby="home-title">
-        <h1 id="home-title">让古籍原页，重新可读</h1>
-        <p className="home-subtitle">逐页扫描图、OCR 转写和版面标注，一起打开、一起核对。</p>
+        <h1 id="home-title">古籍识别，不止于文本</h1>
+        <p className="home-subtitle">古书之美，在于它的宽大、雅静、尊严。</p>
         <div className="home-actions">
           <a className="home-button home-button--primary" href={READER_URL}>
             在线预览
