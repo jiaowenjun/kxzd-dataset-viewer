@@ -56,7 +56,7 @@ export function ProgressiveScan({ entry, directory, next, previewReady, previewF
     }
   }, [entry, original, previewReady, previewFailed, attempt])
 
-  // Warm only the immediate successor in the manifest, including across blank pages.
+  // Warm only the immediate successor in the visible page directory.
   useEffect(() => {
     if (!next || (!previewReady && !ready) || savingData()) return
     const controller = new AbortController()

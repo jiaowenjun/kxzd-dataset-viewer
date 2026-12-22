@@ -28,8 +28,14 @@ test('collection manifests contain ordered page identities and dataset-relative 
 test('every page has a label or an explicit coverage status, even without a scan checkout', () => {
   equal(annotated.length + dataset.pages.filter(page => page.coverageStatus).length, dataset.pages.length)
   for (const page of dataset.pages.filter(page => page.coverageStatus))
-    ok(['pending', 'unannotated'].includes(page.coverageStatus!))
+    ok(['pending', 'unannotated', 'blank'].includes(page.coverageStatus!))
   for (const page of annotated) ok(page.image && pages.has(page.page))
+})
+
+test('pages after 312 without labels are recorded as confirmed blank pages', () => {
+  const blank = dataset.pages.filter(page => page.coverageStatus === 'blank').map(page => page.page)
+  equal(blank.length, 655)
+  ok(blank.every(page => page > 312))
 })
 
 function index(items) {

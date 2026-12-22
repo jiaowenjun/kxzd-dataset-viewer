@@ -84,7 +84,13 @@ function IconButton({
   )
 }
 
-export function DatasetApp({ mode }: { mode: 'web' | 'desktop' | 'preview' }) {
+export type DatasetAppOptions = {
+  mode: 'web' | 'desktop' | 'preview'
+  /** Keep confirmed blank pages out of navigation. Defaults to true. */
+  skipBlankPages?: boolean
+}
+
+export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
   // 同源 iframe 与完整阅读器共享 localStorage，试读时把进度和偏好留在当前组件内。
   const preview = mode === 'preview'
   const [index, setIndex] = useState<PageDirectory | null>(null)
@@ -117,7 +123,7 @@ export function DatasetApp({ mode }: { mode: 'web' | 'desktop' | 'preview' }) {
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
-    loadDirectory(signal)
+    loadDirectory(signal, { skipBlankPages })
       .then((data) => {
         if (signal.aborted) return
         if (!Array.isArray(data.pages) || !data.pages.length) throw new Error('页面清单为空')
@@ -131,7 +137,7 @@ export function DatasetApp({ mode }: { mode: 'web' | 'desktop' | 'preview' }) {
         if (!signal.aborted) setLoadError(error instanceof Error ? error.message : '无法读取页面清单')
       })
     return () => controller.abort()
-  }, [])
+  }, [skipBlankPages])
 
   const indexAt = index?.pages.indexOf(pageNo) ?? -1
   const { entry, fontEntry, error: pageError } = usePageEntry(index, pageNo)

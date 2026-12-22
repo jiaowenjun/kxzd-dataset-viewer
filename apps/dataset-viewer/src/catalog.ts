@@ -11,7 +11,15 @@ export interface PageEntry {
   fontCss?: string
 }
 
-export type DatasetIndex = { pages: PageEntry[]; version?: string; fontFormat?: 'woff2'; blank?: number[] }
+export type DatasetIndex = {
+  pages: PageEntry[]
+  version?: string
+  fontFormat?: 'woff2'
+  /** Pages confirmed to be physically blank and therefore hidden by default. */
+  blank?: number[]
+  /** Pages without a formal annotation whose paper has not been confirmed blank. */
+  unannotated?: number[]
+}
 
 export function scanMatchesSize(entry: PageEntry, size: { width: number; height: number }) {
   const expected = entry.preview ?? entry
@@ -36,11 +44,24 @@ export type PageDirectory = Omit<DatasetIndex, 'pages'> & {
   lookup: (page: number) => Promise<PageEntry>
 }
 
+export type PageDirectoryOptions = { skipBlankPages?: boolean }
+
+export const DEFAULT_PAGE_DIRECTORY_OPTIONS: Readonly<PageDirectoryOptions> = Object.freeze({ skipBlankPages: true })
+
+export function visiblePageDirectory(info: Omit<PageDirectory, 'lookup'>,
+  options: PageDirectoryOptions = DEFAULT_PAGE_DIRECTORY_OPTIONS): Omit<PageDirectory, 'lookup'> {
+  if (options.skipBlankPages === false || !info.blank?.length) return info
+  const blank = new Set(info.blank)
+  return { ...info, pages: info.pages.filter(page => !blank.has(page)) }
+}
+
 // Fetch a hundred-page bucket on demand.
 export function pageDirectory(info: Omit<PageDirectory, 'lookup'>,
   readBucket: (bucket: number) => Promise<PageEntry[]>): PageDirectory {
   const cache = new Map<number, Promise<PageEntry[]>>()
+  const allowed = new Set(info.pages)
   return { ...info, async lookup(page) {
+    if (!allowed.has(page)) throw new Error(`第 ${page} 页不在当前页目`)
     const bucket = Math.floor(page / 100)
     let pending = cache.get(bucket)
     if (!pending) {

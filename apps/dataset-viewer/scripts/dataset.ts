@@ -10,7 +10,7 @@ type ManifestPage = {
   image_status: 'available' | 'not_available'
   image: SourceImage | null
 }
-type CoveragePage = { page: number; status: 'pending' | 'unannotated'; reason: string }
+type CoveragePage = { page: number; status: 'pending' | 'unannotated' | 'blank'; reason: string }
 
 export type DatasetPage = {
   page: number
@@ -116,7 +116,8 @@ export function datasetIndex(dataset: DatasetSource): DatasetIndex {
       annotation: page.coverageStatus ? undefined : page.annotationUrl,
       original: page.imageUrl ?? undefined,
     })),
-    blank: dataset.pages.filter(page => page.coverageStatus === 'unannotated').map(page => page.page),
+    blank: dataset.pages.filter(page => page.coverageStatus === 'blank').map(page => page.page),
+    unannotated: dataset.pages.filter(page => page.coverageStatus === 'unannotated').map(page => page.page),
   }
 }
 

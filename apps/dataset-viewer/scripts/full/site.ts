@@ -43,9 +43,9 @@ if (phase === '--install-only') {
     const bucket = String(Math.floor(entry.page / 100)).padStart(3, '0')
     return { ...entry, original: `images/original/${bucket}/${name}.jpg`, annotation }
   })
-  const { start, end, blank, pending, covers, glyphs, cells } = audit
+  const { start, end, blank, unannotated, pending, covers, glyphs, cells } = audit
   const manifest = { version: process.env.VIEWER_VERSION, datasetVersion: audit.datasetVersion,
-    fontFormat: 'woff2', start, end, blank, pending, covers, glyphs, cells, pages }
+    fontFormat: 'woff2', start, end, blank, unannotated, pending, covers, glyphs, cells, pages }
   writeFileSync(join(outDir, 'manifest.json'), JSON.stringify(manifest) + '\n')
   copyFileSync(join(app, 'node_modules/@fontsource-variable/geist/LICENSE'), join(outDir, 'LICENSE-Geist.txt'))
   await build({ root: app, build: { outDir, emptyOutDir: false, copyPublicDir: false } })

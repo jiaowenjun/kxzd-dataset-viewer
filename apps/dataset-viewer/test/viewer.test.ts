@@ -1,6 +1,6 @@
 import { deepEqual, equal, rejects, throws } from 'node:assert/strict'
 import { test } from 'node:test'
-import { pageDirectory, scanPath, type PageEntry } from '../src/catalog.ts'
+import { pageDirectory, scanPath, visiblePageDirectory, type PageEntry } from '../src/catalog.ts'
 import { originalQueue, checkedJpeg } from '../src/originals.ts'
 import { viewerCatalog } from '../scripts/viewer/prepare.ts'
 
@@ -60,6 +60,14 @@ test('catalog requests are deduplicated by hundred and a failed request can be r
   const result = await Promise.all([dir.lookup(312), dir.lookup(313), dir.lookup(400)])
   deepEqual(result.map(p => p.page), dir.pages)
   deepEqual(calls, [3, 3, 4])
+})
+
+test('blank pages are hidden by default but can be retained through the directory options', async () => {
+  const info = { pages: [312, 329, 330], blank: [329], unannotated: [1] }
+  deepEqual(visiblePageDirectory(info), { pages: [312, 330], blank: [329], unannotated: [1] })
+  deepEqual(visiblePageDirectory(info, { skipBlankPages: false }), info)
+  const directory = pageDirectory(visiblePageDirectory(info), async () => [scan])
+  await rejects(directory.lookup(329), /不在当前页目/)
 })
 
 test('one speculative transfer is reused when turning and cancelled when skipping', async () => {

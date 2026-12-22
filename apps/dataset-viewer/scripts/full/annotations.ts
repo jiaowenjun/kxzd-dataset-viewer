@@ -12,11 +12,12 @@ const source = readDataset(datasetRoot)
 const index = datasetIndex(source)
 const entries = new Map(index.pages.map(entry => [entry.page, entry]))
 const pages = source.pages
-const blank = pages.filter(page => page.coverageStatus === 'unannotated').map(page => page.page)
+const blank = pages.filter(page => page.coverageStatus === 'blank').map(page => page.page)
+const unannotated = pages.filter(page => page.coverageStatus === 'unannotated').map(page => page.page)
 const pending = pages.filter(page => page.coverageStatus === 'pending').map(page => page.page)
 const covers: number[] = []
-const skip = new Set([...blank, ...pending])
-const stats = { start: pages[0].page, end: pages.at(-1)!.page, pages: [] as number[], blank, pending,
+const skip = new Set([...blank, ...unannotated, ...pending])
+const stats = { start: pages[0].page, end: pages.at(-1)!.page, pages: [] as number[], blank, unannotated, pending,
   sourceImages: {} as Record<number, { path: string; width: number; height: number; sha256: string }>,
   covers, glyphs: 0, cells: 0, missingFrame: [] as number[], missingLayout: [] as number[],
   missingOCR: [] as number[], missingGeometry: [] as number[] }

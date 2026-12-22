@@ -226,6 +226,8 @@ pub fn directory_json(manifest: &[u8]) -> Option<String> {
     font_format: Option<&'a serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     blank: Option<&'a serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unannotated: Option<&'a serde_json::Value>,
     pages: Vec<u64>,
   }
   let manifest: serde_json::Value = serde_json::from_slice(manifest).ok()?;
@@ -234,6 +236,7 @@ pub fn directory_json(manifest: &[u8]) -> Option<String> {
     version: manifest.get("version"),
     font_format: manifest.get("fontFormat"),
     blank: manifest.get("blank"),
+    unannotated: manifest.get("unannotated"),
     pages: pages
       .iter()
       .map(|entry| entry.get("page")?.as_u64())

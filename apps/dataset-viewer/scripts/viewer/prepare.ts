@@ -18,8 +18,8 @@ export function originalPath(item: PageEntry) {
 }
 
 export function viewerCatalog(index: DatasetIndex, sources: Sources) {
-  const { version, fontFormat, blank, pages } = index
-  const info = { version, fontFormat, blank, pages: pages.map(e => e.page) }
+  const { version, fontFormat, blank, unannotated, pages } = index
+  const info = { version, fontFormat, blank, unannotated, pages: pages.map(e => e.page) }
   const scans = new Map(sources.previews?.pages.map(e => [e.page, e]))
   const buckets = new Map<number, PageEntry[]>()
   let grouped = false

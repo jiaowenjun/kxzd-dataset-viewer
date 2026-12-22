@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { nextFontGroup, savingData, scheduleBackground, warmFonts, type FontMode } from './page-fonts'
-import { pageDirectory, type PageDirectory, type PageEntry } from './catalog'
+import {
+  pageDirectory, visiblePageDirectory,
+  type DatasetIndex, type PageDirectory, type PageDirectoryOptions, type PageEntry,
+} from './catalog'
 
 async function readJson(path: string, signal?: AbortSignal) {
   const response = await fetch(import.meta.env.BASE_URL + path, { signal })
@@ -8,18 +11,22 @@ async function readJson(path: string, signal?: AbortSignal) {
   return response.json()
 }
 
-export async function loadDirectory(signal: AbortSignal): Promise<PageDirectory> {
+export async function loadDirectory(signal: AbortSignal,
+  options: PageDirectoryOptions = {}): Promise<PageDirectory> {
   const embedded = document.getElementById('dataset-directory') as (HTMLElement & {
     initialBucket?: { bucket: number; entries: Promise<PageEntry[] | undefined> }
   }) | null
-  if (embedded?.textContent) return pageDirectory(JSON.parse(embedded.textContent), async bucket => {
-    const initial = embedded.initialBucket
-    if (initial?.bucket === bucket) {
-      const entries = await initial.entries
-      if (entries) return entries
-    }
-    return readJson(`catalog/${bucket}.json`)
-  })
+  if (embedded?.textContent) {
+    const info = visiblePageDirectory(JSON.parse(embedded.textContent) as Omit<DatasetIndex, 'pages'> & { pages: number[] }, options)
+    return pageDirectory(info, async bucket => {
+      const initial = embedded.initialBucket
+      if (initial?.bucket === bucket) {
+        const entries = await initial.entries
+        if (entries) return entries
+      }
+      return readJson(`catalog/${bucket}.json`)
+    })
+  }
 
   const catalog: { collections: { name: string; manifest: string }[] } = await readJson('data/catalog.json', signal)
   const collections = await Promise.all(catalog.collections.map(async collection => {
@@ -30,14 +37,15 @@ export async function loadDirectory(signal: AbortSignal): Promise<PageDirectory>
         image_status: 'available' | 'not_available'
         image: { path: string; width: number; height: number; sha256: string } | null
       }[] },
-      { pages: { page: number; status: 'pending' | 'unannotated' }[] },
+      { pages: { page: number; status: 'pending' | 'unannotated' | 'blank' }[] },
     ] = await Promise.all([
       readJson(`data/${collection.manifest}`, signal),
       readJson(`data/${collection.name}/labels/coverage.json`, signal),
     ])
     const coverageByPage = new Map(coverage.pages.map(item => [item.page, item.status]))
     return {
-      blank: coverage.pages.filter(item => item.status === 'unannotated').map(item => item.page),
+      blank: coverage.pages.filter(item => item.status === 'blank').map(item => item.page),
+      unannotated: coverage.pages.filter(item => item.status === 'unannotated').map(item => item.page),
       pages: manifest.pages.map(item => {
         const image = item.image_status === 'available' && item.image
           ? `data/${collection.name}/${item.image.path}` : null
@@ -56,9 +64,12 @@ export async function loadDirectory(signal: AbortSignal): Promise<PageDirectory>
   }))
   const pages = collections.flatMap(collection => collection.pages).sort((a, b) => a.page - b.page)
   const directoryInfo: Omit<PageDirectory, 'lookup'> = {
-    pages: pages.map(item => item.page), blank: collections.flatMap(collection => collection.blank),
+    pages: pages.map(item => item.page),
+    blank: collections.flatMap(collection => collection.blank),
+    unannotated: collections.flatMap(collection => collection.unannotated),
   }
-  return pageDirectory(directoryInfo, async bucket => pages.filter(item => Math.floor(item.page / 100) === bucket))
+  return pageDirectory(visiblePageDirectory(directoryInfo, options), async bucket =>
+    pages.filter(item => Math.floor(item.page / 100) === bucket))
 }
 
 export function usePageEntry(index: PageDirectory | null, page: number) {
