@@ -70,23 +70,21 @@ make release-web OUT="$KXZD_WORK/var/releases/$VIEWER_VERSION"
 
 十页静态示例使用 `pnpm build:demo` 生成 `dist-demo/kxzd/`。它读取数据仓库的原图、标签和字体，验证页面资源后再输出；样例数据只放构建目录，不复制进此仓库。
 
-#### txy 发布与回滚
+## txy 发布与回滚
 
-部署配置在 [deploy/kxzd.conf](deploy/kxzd.conf)。在独立版本目录组装 Web、预览、标注和逐页字体，接上与清单一致的高清原图目录，核对摘要后原子切换入口。上线后检查首页、末页、跨册跳转、原图、OCR 和字体。保留上一版供回滚。GitHub Releases 和未来 Gitee Releases 应从同一套已核验产物上传。
-
-常规的查看器修复使用快速部署，保留线上清单、标注、原图和逐页字体：
+与数据无关的界面和交互修复默认走 [txy 快速部署流程](../../docs/deploy-txy.md)。只验证受影响的功能，跳过全量测试和数据集校验。按规范确认外置工作卷与提交范围后，在仓库根目录执行以下命令，复用线上资源和本地索引缓存。
 
 ```sh
-scripts/deploy-txy.sh --fast
+env -u DATASET_GENERATED_DIR -u VIEWER_VERSION scripts/deploy-txy.sh --fast --remote txy
 ```
 
-完整发布需要新版本号，并从锁文件指定的数据 checkout 重建站点与字体包：
+重建预览或字体包时，按[完整站点发布与回滚流程](../../docs/page-load-sequence.md#发布与回滚)准备新版本号。线上数据与锁定提交一致时，可在仓库根目录执行完整发布。以下版本号仅为示例。
 
 ```sh
 scripts/deploy-txy.sh --full --version 0.1.4
 ```
 
-脚本默认使用 `/Volumes/GujiOCR-Work/checkouts/` 下与 `dataset.lock.json` 提交一致的数据 checkout，构建缓存和临时文件均写到该工作卷。快速部署按数据提交复用生成的检索和目录缓存，缓存缺失时才重建。它会先校验数据提交与线上数据版本，再将新版本上传到独立目录并原子切换入口，检查第 7431 页使用的标注、预览和修复后的查看器 bundle。线上检查失败时会自动切回此前版本。可用 `--data-dir`、`--remote`、`--out` 或 `KXZD_WORK`、`KXZD_WORK_MOUNT`、`DATASET_CHECKOUTS_DIR` 等环境变量覆盖路径和主机配置。
+部署配置见 [deploy/kxzd.conf](deploy/kxzd.conf)。运行 `scripts/deploy-txy.sh --help` 查看路径、主机和环境变量选项。两种模式都会在切换前比对线上数据版本与锁定提交。若需升级数据版本，先安排数据迁移。发布后保留上一版供回滚。GitHub Releases 和未来 Gitee Releases 应从同一套已核验产物上传。
 
 ## 排版数据
 
