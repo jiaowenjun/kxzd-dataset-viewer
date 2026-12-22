@@ -11,7 +11,8 @@ remote_root=${DEPLOY_REMOTE_ROOT:-/var/www/guji-ocr}
 site_name=${DEPLOY_SITE_NAME:-kxzd-dataset}
 base_url=${DEPLOY_BASE_URL:-https://weimo.ink/kxzd-dataset}
 dataset_dir=${DATASET_DIR:-}
-generated_dir=${DATASET_GENERATED_DIR:-}
+generated_override=${DATASET_GENERATED_DIR:-}
+generated_dir=$generated_override
 font_python=${FONT_PYTHON:-"$work_root/var/venvs/dataset-web/bin/python"}
 viewer_version=${VIEWER_VERSION:-}
 mode=fast
@@ -131,7 +132,7 @@ console.log(`线上清单校验：查看器 ${manifest.version}，数据 ${manif
 NODE
   viewer_build="$tmpdir/viewer"
   export VIEWER_BUILD_DIR="$viewer_build"
-  if [[ -n ${DATASET_GENERATED_DIR:-} || ! -s $generated_dir/search-data.json || ! -s $generated_dir/toc-data.json ]]; then
+  if [[ -n $generated_override || ! -s $generated_dir/search-data.json || ! -s $generated_dir/toc-data.json ]]; then
     pnpm --dir "$root/apps/dataset-viewer" generate:data
   else
     echo "复用锁定数据生成缓存：$generated_dir"
