@@ -487,11 +487,11 @@ textarea.ocr-text { max-width: var(--ocr-text-max, none); }
 .proof-panel button:hover { background: var(--accent); color: var(--float-accent); }
 .proof-panel button:focus-visible { outline: 2px solid var(--float-accent); }
 .proof-body {
-  display: flex; align-items: flex-start; gap: 14px; border-top: 1px solid var(--dataset-glass-border);
+  display: flex; align-items: flex-start; gap: 28px; border-top: 1px solid var(--dataset-glass-border);
   margin-top: 8px; padding-top: 10px; user-select: none; -webkit-user-select: none;
 }
 .proof-body > p { flex: 1; }
-.proof-pair { display: flex; justify-content: center; gap: 16px; }
+.proof-pair { display: flex; justify-content: center; gap: 28px; }
 .proof-pair figure { display: flex; align-items: center; flex-direction: column; }
 .proof-location {
   flex: none; align-self: stretch; display: flex; align-items: center; justify-content: center; order: -1;

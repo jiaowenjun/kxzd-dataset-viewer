@@ -164,8 +164,8 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
     const b = render.bounds
     const resize = () => {
       // 对齐两张裁片的上下沿，各自保留宽高比。短选区放大，长选区完整放进视口。
-      // 左侧竖排的位置栏连同间隙共 42px，不参与裁片宽度。
-      const width = Math.min(1080, window.innerWidth - 80) - 42
+      // 左侧竖排的位置栏宽 28px，栏间距和裁片间距也各 28px；裁片宽度预算为窗口宽度减 140px。
+      const width = Math.min(1080, window.innerWidth - 80) - 60
       setHeight(Math.max(1, Math.min(b.height * 1.35, window.innerHeight - 146,
         width / (a.width / a.height + b.width / b.height))))
     }
