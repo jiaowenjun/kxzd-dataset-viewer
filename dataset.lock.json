@@ -2,8 +2,8 @@
   "schemaVersion": 2,
   "dataset": {
     "repository": "https://github.com/jiaowenjun/kxzd-ocr-dataset",
-    "sourceCommit": "cda87d18a3ae8a700805d4708cd5082fadaf40a8",
-    "releaseVersion": null,
+    "sourceCommit": "e8de1cb7f4e1ee7eb3da59bfca0b11f091d21f77",
+    "releaseVersion": "v0.0.3",
     "annotationFormat": "kangxi-page-annotation/2.0",
     "catalogSha256": "7ad49f34870b13c0a059643a13bf549c521d7c0516252cb2b47e30aa642af4c5",
     "collections": [
@@ -11,79 +11,79 @@
         "id": "zi",
         "name": "子集",
         "manifest": "子集/manifest.json",
-        "manifestSha256": "3ab48f574c9f967b175e1df75da7f8a4bddc765c4c796c4d9fa58df4619da575"
+        "manifestSha256": "6131402143d8cd9a4fd3b8a29a61348508084c644ee45441c6bd50328a697edf"
       },
       {
         "id": "chou",
         "name": "丑集",
         "manifest": "丑集/manifest.json",
-        "manifestSha256": "1537771b643d253d5d4c0901dfd44c8e01dc55e96ae225bfcfdcacc9fb5bf284"
+        "manifestSha256": "e8d27c599ec3f60d02d3578a3dc4c0fca8489ffb2a03e02401071cea0868f36d"
       },
       {
         "id": "yin",
         "name": "寅集",
         "manifest": "寅集/manifest.json",
-        "manifestSha256": "0553d29eeb146290066f093f77e57d8b775bcf641b04d38a69c735531e948b13"
+        "manifestSha256": "bbb060093f5b4c53b614d444856e11932f2ef3003c0fa31d34588f829f63f855"
       },
       {
         "id": "mao",
         "name": "卯集",
         "manifest": "卯集/manifest.json",
-        "manifestSha256": "234d2d43e2021419bbd5bf366392d38e12c27a7e31e78857b6cc9fed482a20c5"
+        "manifestSha256": "5c48517d2d18e583d5193cd5a4b3064883721f2a3b8cc3cb8f8249392ba42654"
       },
       {
         "id": "chen",
         "name": "辰集",
         "manifest": "辰集/manifest.json",
-        "manifestSha256": "d90608ac6950edda2209e1cf8b43fbc06e4c2b572c5cfa0a15bdaa5415ed986e"
+        "manifestSha256": "934e7f929af6e918713c1a98a386a4f95d145acde7b05033593cdddef26c03be"
       },
       {
         "id": "si",
         "name": "巳集",
         "manifest": "巳集/manifest.json",
-        "manifestSha256": "7dde4582c47df1375c667771bf7c6fcd732046cf86cd13aaef33032bc4fc5ad0"
+        "manifestSha256": "c94d74aae44d9611f6064857896faf6fcbb6d16f8429c95bd1f4ae7b432d8762"
       },
       {
         "id": "wu",
         "name": "午集",
         "manifest": "午集/manifest.json",
-        "manifestSha256": "e5e478c41e9ed0e3a8ea703203d44dcd371ca5c7feb7272c83820c5c3254f46d"
+        "manifestSha256": "da25b707980d063c29574bef0ba765c2491b48381c3f3595af420cbee63b34a1"
       },
       {
         "id": "wei",
         "name": "未集",
         "manifest": "未集/manifest.json",
-        "manifestSha256": "416b23c42c622034b33737f45f60c24afbae4238ced5d75b43c5f7af6a4b123c"
+        "manifestSha256": "f253aa22b306755ea9aa224c69541abf599c611c76d88670d2b5dc21bc09d1fb"
       },
       {
         "id": "shen",
         "name": "申集",
         "manifest": "申集/manifest.json",
-        "manifestSha256": "05e5fb0a82c4bb3db02c03a800eb72b7012c299786a0cfd5f7b3cb10a5d36af0"
+        "manifestSha256": "d96049ff41c8db580a9843f035c9600fb661b172c26d269ae45de7d33e051aca"
       },
       {
         "id": "you",
         "name": "酉集",
         "manifest": "酉集/manifest.json",
-        "manifestSha256": "033090da0e504066a3fa6c11eadcf8c8500d57cfd1321850ae5abd7feaeabb99"
+        "manifestSha256": "e89d3c54ac1dd4c1f6d5675cddb67f668b0e77aba68c5f7247c0f6036f5bbb44"
       },
       {
         "id": "xu",
         "name": "戌集",
         "manifest": "戌集/manifest.json",
-        "manifestSha256": "dd16d42aeb6c56f334a909175088ce224cd16a86f3fe5c849af461303c287483"
+        "manifestSha256": "63ea150a2b59be9806069488122e2335880fc5c79bfb644224afe4b902b1975f"
       },
       {
         "id": "hai",
         "name": "亥集",
         "manifest": "亥集/manifest.json",
-        "manifestSha256": "645026b25befbaa17fc417cb3f72287b3047e49c5c56b8dd9b16fdb605b224c8"
+        "manifestSha256": "644a5fb0fea8c640a8248ddcd9acda92e2ef4745489bd4ae2ca1aab14dcaa06b"
       },
       {
         "id": "buyi",
         "name": "補遺",
         "manifest": "補遺/manifest.json",
-        "manifestSha256": "96984af730268b422802de39ec5be155686d66a3ba2895aa3786104583c065d7"
+        "manifestSha256": "520475edab5e64ba5472b88d5febd3b4b59a7506958197c4b7d1679c56201014"
       }
     ],
     "published": {
