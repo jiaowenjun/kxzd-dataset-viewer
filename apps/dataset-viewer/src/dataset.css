@@ -88,16 +88,19 @@ button { color: inherit; }
   transition: translate 180ms ease, opacity 180ms ease, visibility 180ms;
 }
 .dataset-topbar, .menu-surface {
-  border: 1px solid var(--float-line); background: var(--float-glass);
+  border: 1px solid var(--float-line);
+  box-shadow: 0 12px 36px rgb(14 31 27 / 7%), 0 2px 5px rgb(14 31 27 / 4%);
+}
+.dataset-topbar, .menu-surface:not(.selection-menu), .selection-menu::before {
+  background: var(--float-glass);
   /* 磨砂声明一律带前缀的在前、无前缀的在后（下面几处同一写法）：构建时 Lightning CSS 把紧随其后的带前缀声明当成
      对前一条的覆盖，只留下 -webkit- 那条，而 Chromium（Edge、WebView2、Chrome）只认无前缀的 backdrop-filter，
      WebKit 两条都认——顺序反了，Windows 版和线上站的磨砂就整个消失，macOS 版却看不出来。 */
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
-  box-shadow: 0 12px 36px rgb(14 31 27 / 7%), 0 2px 5px rgb(14 31 27 / 4%);
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .dataset-topbar, .menu-surface { background: var(--popover); }
+  .dataset-topbar, .menu-surface:not(.selection-menu), .selection-menu::before { background: var(--popover); }
 }
 .dark .dataset-topbar {
   --bar-accent: #86d9c4;
@@ -433,21 +436,29 @@ textarea.ocr-text { max-width: var(--ocr-text-max, none); }
 .selection-handles [data-handle="end"]::before { bottom: 50%; }
 .selection-handles [data-handle]::after { top: 50%; width: 16px; height: 16px; transform: translate(-50%, -50%); }
 
-/* 尖角只画露在外侧的半个方块。它在面板模糊范围外，底色稍实以免被下方笔画淹没。 */
-.selection-menu { position: fixed; z-index: 20; display: flex; }
-.selection-menu::before {
-  content: ""; position: absolute; width: 12px; height: 12px;
-  background: color-mix(in srgb, var(--popover) 75%, var(--float-glass));
-  border-right: inherit; border-bottom: inherit;
-  clip-path: polygon(100% 0, 100% 100%, 0 100%);
-  transform: translate(-50%, -50%) rotate(var(--arrow-angle));
+/* 菜单本身保留尺寸和阴影。圆角面板和尖角在同一层上取景、模糊，接缝处不重复叠色。 */
+.selection-menu { position: fixed; z-index: 20; display: flex; border-color: transparent; }
+.selection-menu[data-side="top"] { --tip: from -45deg at 50% 100%; --edge: left var(--arrow) bottom; }
+.selection-menu[data-side="bottom"] { --tip: from 135deg at 50% 0%; --edge: left var(--arrow) top; }
+.selection-menu[data-side="right"] { --tip: from 45deg at 0% 50%; --edge: top var(--arrow) left; }
+.selection-menu[data-side="left"] { --tip: from 225deg at 100% 50%; --edge: top var(--arrow) right; }
+.selection-menu::before, .selection-menu::after {
+  /* 透明边框留出 8px 高的尖角。padding-box 是面板外沿，content-box 是去掉 1px 描边的内沿。 */
+  content: ""; position: absolute; inset: -9px; z-index: -1; pointer-events: none;
+  border: 8px solid transparent; padding: 1px; border-radius: calc(var(--menu-radius) + 8px);
+  --panel: linear-gradient(#000 0 0);
+  --triangle: conic-gradient(var(--tip), transparent 0, #000 5deg 85deg, transparent 90deg) var(--edge);
+  --menu-shape: var(--panel) padding-box, var(--triangle) 0px / var(--arrow-size) no-repeat;
 }
-.selection-menu[data-side="top"]::before { left: var(--arrow); top: 100%; --arrow-angle: 45deg; }
-.selection-menu[data-side="bottom"]::before { left: var(--arrow); top: 0; --arrow-angle: 225deg; }
-.selection-menu[data-side="right"]::before { left: 0; top: var(--arrow); --arrow-angle: 135deg; }
-.selection-menu[data-side="left"]::before { left: 100%; top: var(--arrow); --arrow-angle: -45deg; }
-.selection-menu[aria-orientation="vertical"] { flex-direction: column; }
-.selection-menu[aria-orientation="horizontal"] { width: min(284px, 100vw - 16px); }
+.selection-menu::before { mask: var(--menu-shape); }
+.selection-menu::after {
+  /* 去掉内轮廓，只描外沿。45° 斜边向内缩 1px，尖端沿中线后退 √2px。 */
+  background: var(--float-line);
+  mask: var(--menu-shape), var(--panel) content-box, var(--triangle) 1.414px / var(--arrow-size) no-repeat;
+  mask-composite: exclude, exclude, add;
+}
+.selection-menu[aria-orientation="vertical"] { --arrow-size: 8px 16px; flex-direction: column; }
+.selection-menu[aria-orientation="horizontal"] { --arrow-size: 16px 8px; width: min(284px, 100vw - 16px); }
 .selection-menu[aria-orientation="horizontal"] button {
   flex: 1; flex-direction: column; justify-content: center; padding-inline: 0; white-space: nowrap;
 }

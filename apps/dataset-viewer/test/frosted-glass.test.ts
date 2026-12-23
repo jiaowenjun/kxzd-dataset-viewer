@@ -35,11 +35,14 @@ function viewerRules(...selectors: string[]) {
     .map(match => match[2])
 }
 
-test('menu panels share the top bar glass, including its border and blur', () => {
-  const shared = viewerRules('.dataset-topbar', '.menu-surface').join('\n')
+test('the selection arrow and panel use one masked layer with the same glass as the other menus', () => {
+  const shared = viewerRules('.dataset-topbar', '.menu-surface:not(.selection-menu)', '.selection-menu::before').join('\n')
   ok(shared.includes('var(--float-glass)'))
-  ok(shared.includes('var(--float-line)'))
   ok(/backdrop-filter:\s*blur\(/.test(shared))
+  ok(viewerRules('.dataset-topbar', '.menu-surface').join('\n').includes('var(--float-line)'))
+  const surface = viewerRules('.selection-menu::before').join('\n')
+  ok(/mask:\s*var\(--menu-shape\)/.test(surface))
+  ok(!surface.includes('color-mix('))
 })
 
 test('the disabled page button dims its tint, border and icon, never the frosted layer itself', () => {

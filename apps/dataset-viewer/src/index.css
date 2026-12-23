@@ -90,9 +90,10 @@
 /* 顶栏、缩放和选区菜单共用外观。磨砂与顶栏共用 dataset.css 的规则，定位和滚动由各自的容器处理。 */
 .menu-surface {
   --menu-small: 13px;
+  --menu-radius: 14px;
   @apply p-1 text-popover-foreground;
   min-width: 9rem;
-  border-radius: 14px;
+  border-radius: var(--menu-radius);
   font-size: 15px;
 }
 .menu-item {
