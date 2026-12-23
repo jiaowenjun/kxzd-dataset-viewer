@@ -116,6 +116,7 @@ type ProofreadProps = {
 }
 
 // 当前页没有选中文字以前的字头时，沿可读页往前找最近的一个字头：续文页的正文接在上一页的词条里。
+// 遇到目录页就停：目录之前的字头不属于目录之后的正文。
 async function previousPageHeadword(directory: PageDirectory, page: number, signal: AbortSignal) {
   let at = directory.pages.indexOf(page)
   while (--at >= 0) {
@@ -125,6 +126,7 @@ async function previousPageHeadword(directory: PageDirectory, page: number, sign
       const result = await loadAnnotations(entry, path => import.meta.env.BASE_URL + path, signal)
       if (signal.aborted) return
       if (!result.data?.ocr || !result.data.layout) continue
+      if (isDirectoryPage(result.data.ocr, result.data.layout)) return
       const headwords = pageHeadwords(result.data.ocr, result.data.layout)
       if (headwords.length) return headwords.at(-1)!.text
     } catch {
