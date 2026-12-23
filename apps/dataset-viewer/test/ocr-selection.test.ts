@@ -2,7 +2,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict'
 import { test } from 'node:test'
 import { annotations, example } from './examples.ts'
 import { parseAnnotations } from '../src/page-document.ts'
-import { cellAt, cellRange, projectSelection, rangeFromCells, type OcrText } from '../src/ocr-selection.ts'
+import { beginLayoutSelection, cellAt, cellRange, projectSelection, rangeFromCells, type OcrText } from '../src/ocr-selection.ts'
 
 // Expectations for hit testing come from the source boxes in the page JSON, not from the polygons under test.
 type Box = [number, number, number, number]
@@ -34,6 +34,27 @@ test('every rendered cell maps to its own text and back, independent of document
       equal(polygons.length, 1)
     }
   }
+})
+
+test('a mouse press replaces the selection with a caret and keeps the scan on the pressed cell', () => {
+  const { ocr } = annotations(312)
+  const id = 'cell-p0312-b1-l0-e1-g0'
+  const press = beginLayoutSelection(ocr, id, { start: 0, end: 4 }, { pointerType: 'mouse', shiftKey: false })
+  deepEqual(press.range, { start: 8, end: 8 })
+  const { cellIds, polygons } = projectSelection(ocr, press.range)
+  deepEqual([...cellIds], [id])
+  deepEqual(polygons.map(p => p[0]), [[1228.327, 882.035]])
+  deepEqual(rangeFromCells(ocr, press.anchor, 'cell-p0312-b0-l0-e3-g0'),
+    { start: 3, end: 8, direction: 'backward' })
+})
+
+test('Shift-click extends from the caret and retains the anchor of a backward selection', () => {
+  const { ocr } = annotations(312)
+  const shift = { pointerType: 'mouse', shiftKey: true }
+  const fromCaret = beginLayoutSelection(ocr, 'cell-p0312-b0-l0-e3-g0', { start: 8, end: 8 }, shift)
+  deepEqual(fromCaret.range, { start: 3, end: 8, direction: 'backward' })
+  const extended = beginLayoutSelection(ocr, 'cell-p0312-b0-l0-e0-g0', fromCaret.range, shift)
+  deepEqual(extended.range, { start: 0, end: 8, direction: 'backward' })
 })
 
 test('backward drag across columns preserves the anchor, line breaks and explicit spaces', () => {
@@ -152,7 +173,7 @@ test('the range for a double-clicked cell keeps every view on that cell', () => 
       const { cellIds, polygons } = projectSelection(ocr, caret)
       deepEqual([...cellIds], [id])
       equal(polygons.length, cell.points ? 1 : 0)
-      // Otherwise it is the whole cell, the same range as clicking the cell in the layout.
+      // Double-clicking the scan still selects the whole cell outside plain text mode.
       deepEqual(cellRange(ocr, id), rangeFromCells(ocr, id, id))
       equal(ocr.text.slice(cellRange(ocr, id)!.start, cellRange(ocr, id)!.end), ocr.text.slice(cell.start, cell.end))
     }

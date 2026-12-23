@@ -449,7 +449,10 @@ textarea.ocr-text { max-width: var(--ocr-text-max, none); }
 }
 /* 外描边会被滚动视口裁切，也可能被内部定位内容盖住；在纸张内层叠绘制。 */
 /* 纸质背景在 sheet 层：覆盖整张纸（含版框外留白），亮 ≈ #e6e6e5／暗 ≈ #171717 */
-.ocr-sheet { position: relative; isolation: isolate; background: color-mix(in srgb, var(--dataset-bg) 86%, #888 14%); }
+.ocr-sheet {
+  --paper-color: color-mix(in srgb, var(--dataset-bg) 86%, #888 14%);
+  position: relative; isolation: isolate; background: var(--paper-color);
+}
 .ocr-sheet::after {
   content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none;
   border: 1px solid color-mix(in srgb, var(--dataset-ink) 32%, transparent);
@@ -460,12 +463,19 @@ textarea.ocr-text { max-width: var(--ocr-text-max, none); }
 /* 测量和定位需在同一帧完成，避免全局过渡让光标读到旧宽度。 */
 .ocr-mirror, .ocr-caret { transition-property: none; }
 .ocr-mirror { position: absolute; inset: 0; box-sizing: content-box; height: auto; visibility: hidden; pointer-events: none; user-select: none; }
+/* 和选区一样用背景图盖住线框的半透明底色，确保方块反转的是纸色。抬头字格已有绝对定位。 */
+.ocr-pane:focus [data-caret] { background-image: linear-gradient(var(--paper-color), var(--paper-color)); }
+.ocr-pane:focus [data-caret]:not(.m-raised-cell) { position: relative; }
+.ocr-pane:focus [data-caret]::after { content: ""; inset: 0; pointer-events: none; }
 /* 反转字与底色，亮暗主题下都能读到方块内的字。 */
-.ocr-caret { position: absolute; top: 0; left: 0; background: white; mix-blend-mode: difference; }
+.ocr-caret, .ocr-pane:focus [data-caret]::after {
+  position: absolute; top: 0; left: 0; background: white; mix-blend-mode: difference;
+}
 .ocr-text:focus + .ocr-mirror .ocr-caret:not([hidden]) { visibility: visible; }
 @keyframes ocr-caret-blink { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) {
-  .ocr-text:focus + .ocr-mirror .ocr-caret:not([hidden]) { animation: ocr-caret-blink 1.1s step-end infinite; }
+  .ocr-text:focus + .ocr-mirror .ocr-caret:not([hidden]),
+  .ocr-pane:focus [data-caret]::after { animation: ocr-caret-blink 1.1s step-end infinite; }
 }
 @media (max-width: 720px) {
   /* 紧凑样式。窄屏里这一行改成弹性布局：顶栏靠左、标注栏靠右各占一端，顶栏不被挤压，不再另设断点。 */

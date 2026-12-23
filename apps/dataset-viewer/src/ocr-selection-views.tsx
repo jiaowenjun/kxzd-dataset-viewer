@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { SelectionMenu } from './selection-menu'
-import { projectSelection, rangeFromCells, type OcrRange, type OcrText } from './ocr-selection'
+import { beginLayoutSelection, cellRange, rangeFromCells, type OcrRange, type OcrText } from './ocr-selection'
 import { attachReadonlyCaret } from './readonly-caret'
 import { TOUCH_LONG_PRESS_MS, touchCellRange, touchLongPressStill } from './touch-selection'
 
@@ -96,7 +96,7 @@ type TouchPress = { pointer: number; id: string; x: number; y: number; timer: nu
 // 只在有字的格子上接管手势。触控屏长按只选一个字，短按和移动交给内层滚动容器；鼠标仍支持拖选。
 export function LayoutSelection({ paneProps, ocr, range, onChange, children }: SelectionProps & { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false)
-  const drag = useRef<{ pointer: number; anchor: string; head: string } | null>(null)
+  const drag = useRef<{ pointer: number; anchor: string; head: string; selecting: boolean } | null>(null)
   const touch = useRef<TouchPress | null>(null)
   const suppressContextMenu = useRef(false)
   const contextMenuTimer = useRef<number | null>(null)
@@ -148,11 +148,9 @@ export function LayoutSelection({ paneProps, ocr, range, onChange, children }: S
     event.preventDefault()
     event.currentTarget.focus({ preventScroll: true })
     cell.setPointerCapture(event.pointerId)
-    // 放大后可先滚到终点，再 Shift 点击。反选时锚点是读序末格。
-    const selected = event.shiftKey ? [...projectSelection(ocr, range).cellIds] : []
-    const anchor = selected.at(range?.direction === 'backward' ? -1 : 0) ?? id
-    drag.current = { pointer: event.pointerId, anchor, head: id }
-    onChange(rangeFromCells(ocr, anchor, id))
+    const { anchor, range: next } = beginLayoutSelection(ocr, id, range, event)
+    drag.current = { pointer: event.pointerId, anchor, head: id, selecting: next?.start !== next?.end }
+    onChange(next)
   }
 
   function extend(event: PointerEvent<HTMLElement>) {
@@ -170,15 +168,17 @@ export function LayoutSelection({ paneProps, ocr, range, onChange, children }: S
     const next = rangeFromCells(ocr, active.anchor, id)
     if (!next) return
     active.head = id
+    active.selecting = true
     onChange(next)
   }
 
   function finish(event: PointerEvent<HTMLElement>) {
     if (touch.current?.pointer === event.pointerId) clearTouch()
-    if (drag.current?.pointer !== event.pointerId) return
+    const active = drag.current
+    if (active?.pointer !== event.pointerId) return
     drag.current = null
     // 拖动时不能挡住 elementFromPoint 要命中的字格。
-    setMenuOpen(event.type === 'pointerup')
+    setMenuOpen(active.selecting && event.type === 'pointerup')
   }
 
   return (
@@ -191,6 +191,14 @@ export function LayoutSelection({ paneProps, ocr, range, onChange, children }: S
         // 空格与纸面空白一样视为非选区目标，点击即清除。
         const cell = gridCell(event.target)
         if (!event.altKey && (!cell || cell.hasAttribute('data-empty'))) onChange(null)
+      }}
+      onDoubleClick={event => {
+        // 只把刚放下的光标扩成整格，避免覆盖拖选或 Shift 扩选。
+        const cell = gridCell(event.target)
+        const id = cell?.dataset.cellId
+        if (event.button !== 0 || event.altKey || event.shiftKey || !id || !cell.hasAttribute('data-caret')) return
+        onChange(cellRange(ocr, id))
+        setMenuOpen(true)
       }}
       onKeyDown={event => {
         if (event.key === 'Escape') onChange(null)

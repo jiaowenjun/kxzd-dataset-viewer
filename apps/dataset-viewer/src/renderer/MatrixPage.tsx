@@ -16,25 +16,30 @@ function position([x, y, right, bottom]: Item['box'], origin = 0): CSSProperties
   }
 }
 
-type SelectionProps = { selected: ReadonlySet<string> }
+type SelectionProps = { selected: ReadonlySet<string>; caret?: boolean }
 
-function cellAttributes(cellId: string, selected: ReadonlySet<string>) {
-  return { 'data-cell-id': cellId, 'data-selected': selected.has(cellId) || undefined }
+function cellAttributes(cellId: string, { selected, caret }: SelectionProps) {
+  const active = selected.has(cellId)
+  return {
+    'data-cell-id': cellId,
+    'data-selected': active && !caret || undefined,
+    'data-caret': active && caret || undefined,
+  }
 }
 
-function TextItem({ item, left, selected }: { item: Item; left: number } & SelectionProps) {
+function TextItem({ item, left, ...selection }: { item: Item; left: number } & SelectionProps) {
   const style = position(item.box, left)
   if (item.kind === 'small') {
     return (
       <div className="m-run" style={style}>
         {item.cells.map(({ cellId, text, empty }) => (
           <div key={cellId} className="m-cell" data-empty={empty ? '' : undefined}
-            {...cellAttributes(cellId, selected)}>{text}</div>
+            {...cellAttributes(cellId, selection)}>{text}</div>
         ))}
       </div>
     )
   }
-  const attrs = cellAttributes(item.cellId, selected)
+  const attrs = cellAttributes(item.cellId, selection)
   const count = [...item.text].length
   const text = item.ligature && count > 1
     ? <span className="stack" style={{ '--guji-stack': 1 / count } as CSSProperties}>{item.text}</span>
@@ -49,20 +54,20 @@ const columns = `repeat(${grid.cols}, var(--guji-unit))`
 const rows = `repeat(${grid.rows}, var(--guji-unit-v))`
 
 // 缩放时只改变纸面上的 CSS 变量，字格与书名框共用同一份逻辑网格。
-const Matrix = memo(function Matrix({ layout, selected }: { layout: PageLayout } & SelectionProps) {
+const Matrix = memo(function Matrix({ layout, ...selection }: { layout: PageLayout } & SelectionProps) {
   return <>
     {layout.raised.map(({ box, cellId, text, circled, empty }) => (
       <div key={box[0]} className="m-frame-extension m-frame-extension-thick"
         style={{ left: `calc(1px + var(--guji-unit) * ${box[0]})` }}>
         <div className="m-large m-raised-cell" data-circled={circled ? "" : undefined} data-empty={empty ? "" : undefined}
-          {...cellAttributes(cellId, selected)}>{[...text].map((ch, i) => <span key={i}>{ch}</span>)}</div>
+          {...cellAttributes(cellId, selection)}>{[...text].map((ch, i) => <span key={i}>{ch}</span>)}</div>
       </div>
     ))}
     <div className="lines m-lines" style={{ gridTemplateColumns: columns, gridTemplateRows: rows }}>
       <div className="m-content" style={{ gridTemplateColumns: columns }}>
         {layout.bands.map(({ left, items }) => (
           <div key={left} className="m-band" style={{ gridColumn: `${left + 1} / span 2`, gridRow: '1 / -1' }}>
-            {items.map((item, i) => <TextItem key={i} item={item} left={left} selected={selected} />)}
+            {items.map((item, i) => <TextItem key={i} item={item} left={left} {...selection} />)}
           </div>
         ))}
         {layout.titles.map(({ box, openEdges }, i) => (
@@ -74,7 +79,7 @@ const Matrix = memo(function Matrix({ layout, selected }: { layout: PageLayout }
   </>
 })
 
-export function MatrixPage({ page, layout, viewport, zoom, fit, selected, layers }: SelectionProps & {
+export function MatrixPage({ page, layout, viewport, zoom, fit, layers, ...selection }: SelectionProps & {
   page: number
   layout: PageLayout
   viewport: { width: number; height: number }
@@ -85,7 +90,7 @@ export function MatrixPage({ page, layout, viewport, zoom, fit, selected, layers
   const paper = ocrPaper(viewport, page, grid, layout.register, zoom, fit)
   return paper && (
     <div className="ocr-sheet" data-layers={layers.length ? layers.join(' ') : undefined} style={paper.sheet}>
-      <PagePaper layout={paper.paper}><Matrix layout={layout} selected={selected} /></PagePaper>
+      <PagePaper layout={paper.paper}><Matrix layout={layout} {...selection} /></PagePaper>
     </div>
   )
 }

@@ -248,8 +248,8 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, ...props }: ScanProps &
     props.onLocated?.()
   }, [ocr, props.locate, props.entry.page])
 
-  // 双击原图选中字格：命中的格交给同一个换算，与当时显示的 OCR 视围观同一段选区——排版里如同点击该格，
-  // 纯文本里如同把方块光标移到这个字。纸面按标注尺寸等比显示，屏幕坐标按纸面比例换算回原图坐标。
+  // 双击原图在排版里选中整格，在纯文本里移动方块光标。
+  // 纸面按标注尺寸等比显示，屏幕坐标按纸面比例换算回原图坐标。
   function pick(event: MouseEvent<HTMLElement>) {
     const data = props.annotations.data
     const paper = event.currentTarget.querySelector('.scan-paper')
@@ -273,6 +273,7 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, ...props }: ScanProps &
           <div className="ocr-render" {...view.render}>
             {layout
               ? <MatrixPage page={props.entry.page} layout={layout} selected={selection.cellIds}
+                caret={!!range && range.start === range.end}
                 // 画哪几层与原图侧是同一份：勾选的层，或悬停预览的那一行。
                 layers={layers.filter(key => props.visible[key])}
                 viewport={viewport} zoom={zoom} fit={fit} />

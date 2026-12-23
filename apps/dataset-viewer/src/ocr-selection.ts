@@ -56,11 +56,20 @@ export function cellAt(ocr: OcrText, x: number, y: number): string | null {
   return null
 }
 
-// 双击原图字格得到的选区，与在显示中的 OCR 视图里选中这个字一致：排版与关闭 OCR 时是整格选区（同点击排版字格）；
-// 纯文本时要的是光标——方块跟随插入点前一个字，插入点收在格尾正好盖住本格最后一个字。
+// 方块跟随插入点前一个字，插入点收在格尾正好盖住本格最后一个字。
 export function cellRange(ocr: OcrText, id: string | null, caret = false): OcrRange | null {
   const range = id ? rangeFromCells(ocr, id, id) : null
   return range && caret ? { start: range.end, end: range.end } : range
+}
+
+export function beginLayoutSelection(ocr: OcrText, id: string, range: OcrRange | null,
+  { pointerType, shiftKey }: Pick<PointerEvent, 'pointerType' | 'shiftKey'>) {
+  // 鼠标按下先定位光标，跨格拖动时仍从按下的整格开始选取。
+  if (pointerType === 'mouse' && !shiftKey) return { anchor: id, range: cellRange(ocr, id, true) }
+  // 放大后可先滚到终点，再 Shift 点击。反选时锚点是读序末格。
+  const selected = shiftKey ? [...projectSelection(ocr, range).cellIds] : []
+  const anchor = selected.at(range?.direction === 'backward' ? -1 : 0) ?? id
+  return { anchor, range: rangeFromCells(ocr, anchor, id) }
 }
 
 // 单次投影同时得到排版字格与原图多边形。换行无格，缺坐标只影响原图一侧。
