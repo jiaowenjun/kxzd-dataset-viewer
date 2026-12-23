@@ -91,6 +91,12 @@ function gridCell(target: EventTarget | null) {
   return target instanceof Element ? target.closest<HTMLElement>('[data-cell-id]') : null
 }
 
+// 空格和纸面留白都不能放置光标或开始选取。拖选终点仍用 gridCell，允许选到空格。
+function textCell(target: EventTarget | null) {
+  const cell = gridCell(target)
+  return cell?.hasAttribute('data-empty') ? null : cell
+}
+
 type TouchPress = { pointer: number; id: string; x: number; y: number; timer: number; longPressed: boolean }
 
 // 只在有字的格子上接管手势。触控屏长按只选一个字，短按和移动交给内层滚动容器；鼠标仍支持拖选。
@@ -125,9 +131,9 @@ export function LayoutSelection({ paneProps, ocr, range, onChange, children }: S
 
   function start(event: PointerEvent<HTMLElement>) {
     if (event.button !== 0 || !event.isPrimary || event.altKey) return
-    const cell = gridCell(event.target)
+    const cell = textCell(event.target)
     const id = cell?.dataset.cellId
-    if (!cell || !id || cell.hasAttribute('data-empty') || !ocr.cells.has(id)) return
+    if (!cell || !id || !ocr.cells.has(id)) return
     setMenuOpen(false)
     if (event.pointerType === 'touch') {
       if (touch.current) window.clearTimeout(touch.current.timer)
@@ -188,13 +194,11 @@ export function LayoutSelection({ paneProps, ocr, range, onChange, children }: S
       onPointerUp={finish} onPointerCancel={finish}
       onContextMenu={event => { if (suppressContextMenu.current) event.preventDefault() }}
       onClick={event => {
-        // 空格与纸面空白一样视为非选区目标，点击即清除。
-        const cell = gridCell(event.target)
-        if (!event.altKey && (!cell || cell.hasAttribute('data-empty'))) onChange(null)
+        if (!event.altKey && !textCell(event.target)) onChange(null)
       }}
       onDoubleClick={event => {
         // 只把刚放下的光标扩成整格，避免覆盖拖选或 Shift 扩选。
-        const cell = gridCell(event.target)
+        const cell = textCell(event.target)
         const id = cell?.dataset.cellId
         if (event.button !== 0 || event.altKey || event.shiftKey || !id || !cell.hasAttribute('data-caret')) return
         onChange(cellRange(ocr, id))

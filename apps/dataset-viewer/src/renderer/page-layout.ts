@@ -4,7 +4,7 @@ import { parseRegisterLine, type RegisterLine } from './register-line.ts'
 // 武英殿本一版八大列，每列十二大字，每个大字占 2 × 2 个小格。
 export const grid = { cols: 16, rows: 24 }
 type Box = [number, number, number, number]
-type LayoutCell = { cellId: string; text: string; empty: boolean }
+export type LayoutCell = { cellId: string; text: string; empty: boolean }
 type Large = LayoutCell & { kind: 'large'; box: Box; circled: boolean; ligature: boolean }
 type Run = { kind: 'small'; box: Box; cells: LayoutCell[] }
 export type Item = Large | Run

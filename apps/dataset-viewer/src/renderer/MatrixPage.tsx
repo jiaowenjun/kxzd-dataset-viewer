@@ -2,7 +2,7 @@ import { memo, type CSSProperties } from 'react'
 import { ocrPaper } from '../ocr-paper'
 import type { ScanFit, ScanZoom } from '../scan-zoom'
 import { PagePaper } from './PagePaper'
-import { grid, type Item, type PageLayout } from './page-layout'
+import { grid, type Item, type LayoutCell, type PageLayout } from './page-layout'
 import './matrix.css'
 
 const radicalForms = new Set([...'尣⺑\u{F1F64}㣺忄扌⺩⺫⺵\u{2F817}⺱罓⺿'])
@@ -18,10 +18,11 @@ function position([x, y, right, bottom]: Item['box'], origin = 0): CSSProperties
 
 type SelectionProps = { selected: ReadonlySet<string>; caret?: boolean }
 
-function cellAttributes(cellId: string, { selected, caret }: SelectionProps) {
+function cellAttributes({ cellId, empty }: LayoutCell, { selected, caret }: SelectionProps) {
   const active = selected.has(cellId)
   return {
     'data-cell-id': cellId,
+    'data-empty': empty ? '' : undefined,
     'data-selected': active && !caret || undefined,
     'data-caret': active && caret || undefined,
   }
@@ -32,22 +33,19 @@ function TextItem({ item, left, ...selection }: { item: Item; left: number } & S
   if (item.kind === 'small') {
     return (
       <div className="m-run" style={style}>
-        {item.cells.map(({ cellId, text, empty }) => (
-          <div key={cellId} className="m-cell" data-empty={empty ? '' : undefined}
-            {...cellAttributes(cellId, selection)}>{text}</div>
+        {item.cells.map(cell => (
+          <div key={cell.cellId} className="m-cell" {...cellAttributes(cell, selection)}>{cell.text}</div>
         ))}
       </div>
     )
   }
-  const attrs = cellAttributes(item.cellId, selection)
+  const attrs = cellAttributes(item, selection)
   const count = [...item.text].length
   const text = item.ligature && count > 1
     ? <span className="stack" style={{ '--guji-stack': 1 / count } as CSSProperties}>{item.text}</span>
     : item.text
   if (item.circled) return <div className="m-circle" style={style} {...attrs}><div className="m-ring">{text}</div></div>
-  // 空格不是字形，渲染图的「大字」预览跳过它，与原图只框有字的格子一致。
-  return <div className={radicalForms.has(item.text) ? 'm-large m-large-radical' : 'm-large'} style={style}
-    data-empty={item.empty ? '' : undefined} {...attrs}>{text}</div>
+  return <div className={radicalForms.has(item.text) ? 'm-large m-large-radical' : 'm-large'} style={style} {...attrs}>{text}</div>
 }
 
 const columns = `repeat(${grid.cols}, var(--guji-unit))`
@@ -56,11 +54,11 @@ const rows = `repeat(${grid.rows}, var(--guji-unit-v))`
 // 缩放时只改变纸面上的 CSS 变量，字格与书名框共用同一份逻辑网格。
 const Matrix = memo(function Matrix({ layout, ...selection }: { layout: PageLayout } & SelectionProps) {
   return <>
-    {layout.raised.map(({ box, cellId, text, circled, empty }) => (
-      <div key={box[0]} className="m-frame-extension m-frame-extension-thick"
-        style={{ left: `calc(1px + var(--guji-unit) * ${box[0]})` }}>
-        <div className="m-large m-raised-cell" data-circled={circled ? "" : undefined} data-empty={empty ? "" : undefined}
-          {...cellAttributes(cellId, selection)}>{[...text].map((ch, i) => <span key={i}>{ch}</span>)}</div>
+    {layout.raised.map(cell => (
+      <div key={cell.box[0]} className="m-frame-extension m-frame-extension-thick"
+        style={{ left: `calc(1px + var(--guji-unit) * ${cell.box[0]})` }}>
+        <div className="m-large m-raised-cell" data-circled={cell.circled ? "" : undefined}
+          {...cellAttributes(cell, selection)}>{[...cell.text].map((ch, i) => <span key={i}>{ch}</span>)}</div>
       </div>
     ))}
     <div className="lines m-lines" style={{ gridTemplateColumns: columns, gridTemplateRows: rows }}>
