@@ -492,14 +492,13 @@ textarea.ocr-text { max-width: var(--ocr-text-max, none); }
 }
 .proof-body > p { flex: 1; }
 .proof-pair { display: flex; justify-content: center; gap: 16px; }
-.proof-pair figure { display: flex; align-items: center; flex-direction: column; min-width: 52px; }
-.proof-pair figcaption { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 13px; font-weight: 500; }
+.proof-pair figure { display: flex; align-items: center; flex-direction: column; }
 .proof-location {
-  flex: none; align-self: stretch; display: flex; align-items: center; justify-content: center;
-  padding: 2px 0 2px 16px; border-left: 1px solid var(--dataset-glass-border);
+  flex: none; align-self: stretch; display: flex; align-items: center; justify-content: center; order: -1;
+  padding: 2px 0;
   writing-mode: vertical-rl; text-orientation: upright; white-space: nowrap;
   font-family: "GujiLarge", "GujiPlane0", "GujiPlane2", "GujiPlaneF", "康熙傳承版 KangXiZiDian.com", "HanaMinA", serif;
-  font-size: 18px; font-weight: 500; line-height: 1.4; letter-spacing: 0.06em;
+  font-size: 20px; font-weight: 500; line-height: 1.4; letter-spacing: 0.06em;
 }
 .proof-location-sep { color: var(--muted-foreground); }
 .proof-crop {
