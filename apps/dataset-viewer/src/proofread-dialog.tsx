@@ -53,9 +53,9 @@ function makeScanCrop(polygons: Polygon[], page: Size) {
     ctx.putImageData(pixels, 0, 0)
     return { image: `url(${canvas.toDataURL()})`, radius: unit * blur }
   })
-  for (let i = 0; i < distances.length; i++) pixels.data[i * 4 + 3] = distances[i] > 0 ? 128 : 0
+  for (let i = 0; i < distances.length; i++) pixels.data[i * 4 + 3] = distances[i] > 0 ? 255 : 0
   ctx.putImageData(pixels, 0, 0)
-  return { bounds, masks, dimImage: `url(${canvas.toDataURL()})` }
+  return { bounds, masks, dim: { image: `url(${canvas.toDataURL()})`, radius: unit * 0.03 } }
 }
 
 type ProofCrop = NonNullable<ReturnType<typeof makeScanCrop>>
@@ -99,7 +99,13 @@ function ScanCrop({ scan, page, crop, height, mode }: { scan: ScanRef; page: Siz
             <canvas />
           </div>
         ))}
-        {mode === 'dimmed' && <div className="proof-dim" style={{ maskImage: crop.dimImage }} />}
+        {/* 变暗：选区外先垫一层轻微模糊，再压暗。 */}
+        {mode === 'dimmed' && <>
+          <div className="proof-mask" style={{ maskImage: crop.dim.image, filter: `blur(${crop.dim.radius * scale}px)` }}>
+            <canvas />
+          </div>
+          <div className="proof-dim" style={{ maskImage: crop.dim.image }} />
+        </>}
       </div>
   )
 }

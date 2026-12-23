@@ -511,7 +511,7 @@ textarea.ocr-text { max-width: var(--ocr-text-max, none); }
   color: var(--dataset-ink); background-color: transparent; background-image: none;
 }
 .proof-mask { position: absolute; inset: 0; overflow: hidden; mask-size: 100% 100%; mask-repeat: no-repeat; }
-.proof-dim { position: absolute; inset: 0; background: rgb(0 0 0 / 42%); mask-size: 100% 100%; mask-repeat: no-repeat; }
+.proof-dim { position: absolute; inset: 0; background: rgb(0 0 0 / 50%); mask-size: 100% 100%; mask-repeat: no-repeat; }
 
 /* OCR 文本切武英殿体：三个平面之后仍回退到原宋体栈，未覆盖的码位不缺字 */
 [data-render-small-font="wuyingdian"] .ocr-text {
