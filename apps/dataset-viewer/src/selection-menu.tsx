@@ -2,7 +2,7 @@ import { Copy, PencilLine, Search, Share2 } from 'lucide-react'
 import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { selectionText, type OcrRange, type OcrText } from './ocr-selection'
-import { menuPosition, visibleSelection } from './selection-menu-position'
+import { handlePosition, menuPosition, visibleSelection } from './selection-menu-position'
 
 async function copyText(text: string) {
   if (navigator.clipboard?.writeText) {
@@ -30,7 +30,9 @@ async function copyText(text: string) {
   }
 }
 
-type SelectionMenuProps = {
+type SelectionOverlayProps = {
+  menuOpen: boolean
+  touch: boolean
   pane: RefObject<HTMLElement | null>
   ocr: OcrText
   range: OcrRange
@@ -40,26 +42,49 @@ type SelectionMenuProps = {
   onProofread?: () => void
 }
 
-export function SelectionMenu({ pane, ocr, range, caret, onClose, onSearch, onProofread }: SelectionMenuProps) {
+export function SelectionOverlay({ menuOpen, touch, pane, ocr, range, caret, onClose, onSearch, onProofread }: SelectionOverlayProps) {
   const menu = useRef<HTMLDivElement>(null)
-  const [copyFailed, setCopyFailed] = useState(false)
+  const handles = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState<ReturnType<typeof menuPosition> | null>(null)
   const orientation = caret ? 'horizontal' : 'vertical'
 
   useLayoutEffect(() => {
-    const toolbar = menu.current!
-    const area = pane.current?.querySelector<HTMLElement>(caret ? 'textarea' : '.ocr-render')
-    if (!area) return
-    const cells = caret ? [] : [...area.querySelectorAll('[data-cell-id][data-selected]')]
+    const toolbar = menu.current
+    const host = pane.current
+    const area = host?.querySelector<HTMLElement>(caret ? 'textarea' : '.ocr-render')
+    if (!host || !area) return
+    const cells = caret ? [] : [...area.querySelectorAll<HTMLElement>('[data-cell-id][data-selected]')]
+    if (touch) {
+      const order = (cell: HTMLElement) => ocr.cells.get(cell.dataset.cellId!)!.start
+      cells.sort((a, b) => order(a) - order(b))
+    }
     const update = () => {
       const rects = caret?.current?.selectionRects() ?? cells.map(cell => cell.getBoundingClientRect())
-      const anchor = visibleSelection(rects, area.getBoundingClientRect())
+      const clip = area.getBoundingClientRect()
+      const targets = []
+      if (handles.current) {
+        const origin = host.getBoundingClientRect()
+        const lines = rects.filter(rect => rect.width && rect.height)
+        for (const handle of handles.current.querySelectorAll<HTMLElement>('[data-handle]')) {
+          const start = handle.dataset.handle === 'start'
+          const rect = lines.at(start ? 0 : -1)
+          const pos = rect && handlePosition(rect, clip, orientation, start)
+          handle.hidden = !pos
+          if (!pos) continue
+          targets.push(pos)
+          handle.style.left = `${pos.x - origin.left}px`
+          handle.style.top = `${pos.y - origin.top}px`
+          handle.style.setProperty('--length', `${pos.length}px`)
+        }
+      }
+      if (!toolbar) return
+      const anchor = visibleSelection(rects, clip)
       setPosition(anchor && menuPosition(anchor, toolbar.getBoundingClientRect(),
-        { width: window.innerWidth, height: window.innerHeight }, orientation))
+        { width: window.innerWidth, height: window.innerHeight }, orientation, targets))
     }
     update()
     const observer = new ResizeObserver(update)
-    observer.observe(toolbar)
+    if (toolbar) observer.observe(toolbar)
     observer.observe(area)
     const sheet = area.querySelector('.ocr-sheet')
     if (sheet) observer.observe(sheet)
@@ -72,7 +97,24 @@ export function SelectionMenu({ pane, ocr, range, caret, onClose, onSearch, onPr
       window.removeEventListener('resize', update)
       document.fonts.removeEventListener('loadingdone', update)
     }
-  }, [pane, range, caret, orientation])
+  }, [pane, range, caret, orientation, ocr, menuOpen, touch])
+
+  return <>
+    {touch && <div className="selection-handles" ref={handles} data-orientation={orientation} aria-hidden="true">
+      <span data-handle="start" />
+      <span data-handle="end" />
+    </div>}
+    {menuOpen && <SelectionMenu {...{ menu, position, orientation, ocr, range, onClose, onSearch, onProofread }} />}
+  </>
+}
+
+function SelectionMenu({ menu, position, orientation, ocr, range, onClose, onSearch, onProofread }:
+  Pick<SelectionOverlayProps, 'ocr' | 'range' | 'onClose' | 'onSearch' | 'onProofread'> & {
+    menu: RefObject<HTMLDivElement | null>
+    position: ReturnType<typeof menuPosition> | null
+    orientation: 'horizontal' | 'vertical'
+  }) {
+  const [copyFailed, setCopyFailed] = useState(false)
 
   const text = selectionText(ocr, range)
   const copy = async () => {

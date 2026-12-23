@@ -1,4 +1,5 @@
-import { caretRange } from './ocr-selection.ts'
+import { caretRange, graphemes } from './ocr-selection.ts'
+import type { TouchUnit } from './touch-selection.ts'
 
 // Keep selection and copying native. Measure the block in a hidden sibling
 // with the same wrapping and font metrics as the readonly textarea.
@@ -43,16 +44,44 @@ export function attachReadonlyCaret(input: HTMLTextAreaElement) {
     caret.style.height = `${rect.height}px`
   }
 
-  // 原生 textarea 不提供选区坐标。复用光标的测量层，按实际换行取出每一段的视口坐标。
-  function selectionRects() {
-    const range = new Range()
-    range.setStart(text, input.selectionStart)
-    range.setEnd(text, input.selectionEnd)
+  // 原生 textarea 不提供选区坐标。复用光标的测量层，按实际换行换算到视口坐标。
+  function viewportRect() {
     const origin = mirror.getBoundingClientRect()
     const box = input.getBoundingClientRect()
     const dx = box.left - origin.left - input.scrollLeft
     const dy = box.top - origin.top - input.scrollTop
-    return [...range.getClientRects()].map(rect => new DOMRect(rect.left + dx, rect.top + dy, rect.width, rect.height))
+    return (rect: DOMRect) => new DOMRect(rect.left + dx, rect.top + dy, rect.width, rect.height)
+  }
+
+  function selectionRects() {
+    const range = new Range()
+    range.setStart(text, input.selectionStart)
+    range.setEnd(text, input.selectionEnd)
+    return [...range.getClientRects()].map(viewportRect())
+  }
+
+  // 按每一行的高亮范围命中，跨行选区的首尾留白仍在选区外。
+  function selectionContains(x: number, y: number) {
+    const lineHeight = parseFloat(getComputedStyle(input).lineHeight)
+    return selectionRects().some(rect => {
+      const top = (rect.top + rect.bottom - lineHeight) / 2
+      return rect.left <= x && x < rect.right && top <= y && y < top + lineHeight
+    })
+  }
+
+  // 仅在长按生效或按下手柄时测量一次，保留合字内可单独选取的字素。
+  function touchUnits() {
+    const units: TouchUnit[] = []
+    const measure = viewportRect()
+    const range = new Range()
+    for (const { index: start, segment } of graphemes.segment(input.value)) {
+      if (segment === '\n') continue
+      const end = start + segment.length
+      range.setStart(text, start)
+      range.setEnd(text, end)
+      units.push({ start, end, box: measure(range.getBoundingClientRect()) })
+    }
+    return units
   }
 
   function move(event: KeyboardEvent) {
@@ -107,5 +136,5 @@ export function attachReadonlyCaret(input: HTMLTextAreaElement) {
     document.fonts.removeEventListener('loadingdone', update)
     mirror.remove()
   }
-  return { detach, reveal: () => position(true), selectionRects }
+  return { detach, reveal: () => position(true), selectionRects, selectionContains, touchUnits }
 }

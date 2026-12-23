@@ -8,7 +8,7 @@ import { ProgressiveScan, previewUrl } from './progressive-scan'
 import type { DesktopPage } from './desktop-pages'
 import { loadAnnotations, type AnnotationResult } from './load-annotations'
 import { MatrixPage } from './renderer/MatrixPage'
-import { cellAt, cellRange, projectSelection, type OcrRange } from './ocr-selection'
+import { cellAt, cellRange, containsPoint, projectSelection, type OcrRange } from './ocr-selection'
 import { LayoutSelection, PlainText } from './ocr-selection-views'
 import { ProofreadDialog } from './proofread-dialog'
 import { bookTitlePath, type Polygon, type ScanAnnotations } from './scan-annotations'
@@ -225,6 +225,7 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, cssFonts, ...
   const { mounted, paneProps } = useOcrPane(showOcr)
   const panel = mounted ? ocr : null
   const [range, setRange] = useState<OcrRange | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
   // 对话框归还焦点时，浏览器可能先折叠纯文本选区。保留打开时的范围和方向，关闭后重新同步。
   const [proof, setProof] = useState<OcrRange | null>(null)
   const active = proof ?? range
@@ -236,6 +237,7 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, cssFonts, ...
   const view = useScanView(props.sizing, props.entry.page, !!panel && ocrMode === 'layout' && !!layout)
 
   useEffect(() => { setRange(null); setProof(null) }, [ocr])
+  useLayoutEffect(() => { setMenuOpen(false) }, [showOcr, ocrMode, ocr])
 
   // 从搜索结果跳到这一页：正文就绪后选中命中的字词，走的是手动选取同一条路——原图、排版、纯文本一起高亮，
   // 纯文本面板自己会把选区滚到可见处。放大后命中处可能在面板外，原图面板把它滚进来，排版面板随之同步。
@@ -256,28 +258,42 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, cssFonts, ...
     props.onLocated?.()
   }, [ocr, props.locate, props.entry.page])
 
-  // 双击原图在排版里选中整格，在纯文本里移动方块光标。
   // 纸面按标注尺寸等比显示，屏幕坐标按纸面比例换算回原图坐标。
   function pick(event: MouseEvent<HTMLElement>) {
+    const single = event.type === 'click'
+    if (single) {
+      view.scan.onClick(event)
+      if (event.isPropagationStopped() || !range || range.start === range.end || event.altKey) return
+    }
     const data = props.annotations.data
     const paper = event.currentTarget.querySelector('.scan-paper')
     if (event.button !== 0 || !data?.ocr || !paper) return
     const box = paper.getBoundingClientRect()
-    const hit = cellAt(data.ocr,
-      (event.clientX - box.left) * data.width / box.width, (event.clientY - box.top) * data.height / box.height)
+    const x = (event.clientX - box.left) * data.width / box.width
+    const y = (event.clientY - box.top) * data.height / box.height
+    if (single) {
+      // 选区内的显式空格也有高亮，单击时按实际高亮的多边形命中。
+      if (selection?.polygons.some(points => containsPoint(points, x, y))) setMenuOpen(open => !open)
+      else { setMenuOpen(false); setRange(null) }
+      return
+    }
+    const hit = cellAt(data.ocr, x, y)
+    setMenuOpen(false)
     // 纯文本正显示时选区是光标，双击空白无从清除，保持不动；其余情况双击空白清除选区，与点击排版纸面留白一致。
     const caret = showOcr && ocrMode === 'text'
     if (hit || !caret) setRange(cellRange(data.ocr, hit, caret))
   }
 
+  const selectionProps = { paneProps, range, onChange: setRange, menuOpen, setMenuOpen, onSearch, onProofread }
   return (
     <>
-      <section className="scan-pane" aria-label="原始扫描图" {...view.scan} onDoubleClick={pick}>
+      <section className="scan-pane" aria-label="原始扫描图" {...view.scan} onClick={pick} onDoubleClick={pick}
+        onMouseDown={event => { if (event.button === 0 && range && range.start !== range.end) event.preventDefault() }}>
         <ScanPage {...props} proofreading={!!proof} highlight={selection?.polygons} />
       </section>
       {panel && selection && (ocrMode === 'text'
-        ? <PlainText paneProps={paneProps} ocr={panel} range={range} onChange={setRange} onSearch={onSearch} onProofread={onProofread} />
-        : <LayoutSelection paneProps={paneProps} ocr={panel} range={range} onChange={setRange} onSearch={onSearch} onProofread={onProofread}>
+        ? <PlainText ocr={panel} {...selectionProps} />
+        : <LayoutSelection ocr={panel} {...selectionProps}>
           <div className="ocr-render" {...view.render}>
             {layout
               ? <MatrixPage page={props.entry.page} layout={layout} selected={selection.cellIds}

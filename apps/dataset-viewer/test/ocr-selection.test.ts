@@ -36,16 +36,31 @@ test('every rendered cell maps to its own text and back, independent of document
   }
 })
 
-test('a mouse press replaces the selection with a caret and keeps the scan on the pressed cell', () => {
+test('a mouse press without a selection places the caret and highlights the pressed cell', () => {
   const { ocr } = annotations(312)
   const id = 'cell-p0312-b1-l0-e1-g0'
-  const press = beginLayoutSelection(ocr, id, { start: 0, end: 4 }, { pointerType: 'mouse', shiftKey: false })
+  const press = beginLayoutSelection(ocr, id, null, { pointerType: 'mouse', shiftKey: false })
   deepEqual(press.range, { start: 8, end: 8 })
   const { cellIds, polygons } = projectSelection(ocr, press.range)
   deepEqual([...cellIds], [id])
   deepEqual(polygons.map(p => p[0]), [[1228.327, 882.035]])
   deepEqual(rangeFromCells(ocr, press.anchor, 'cell-p0312-b0-l0-e3-g0'),
     { start: 3, end: 8, direction: 'backward' })
+})
+
+test('a click keeps the exact backward selection inside, clears outside and still anchors a new drag', () => {
+  const { ocr } = annotations(312)
+  const first = 'cell-p0312-b0-l0-e3-g0'
+  const last = 'cell-p0312-b1-l0-e1-g0'
+  const outside = 'cell-p0312-b0-l0-e2-g0'
+  const selection = rangeFromCells(ocr, last, first)!
+  const press = (id: string) => beginLayoutSelection(ocr, id, selection, { pointerType: 'mouse', shiftKey: false })
+  equal(press(first).range, selection)
+  equal(press(last).range, selection)
+  equal(press(outside).range, null)
+  deepEqual(rangeFromCells(ocr, press(first).anchor, outside), { start: 2, end: 4, direction: 'backward' })
+  deepEqual(beginLayoutSelection(ocr, first, { start: 4, end: 4 }, { pointerType: 'mouse', shiftKey: false }).range,
+    { start: 4, end: 4 })
 })
 
 test('Shift-click extends from the caret and retains the anchor of a backward selection', () => {

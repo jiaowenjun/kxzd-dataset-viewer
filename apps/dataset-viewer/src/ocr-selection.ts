@@ -26,7 +26,7 @@ export function selectionText(ocr: OcrText, { start, end }: OcrRange) {
   return { copy, search: copy.replaceAll('\n', '') }
 }
 
-const graphemes = new Intl.Segmenter('zh', { granularity: 'grapheme' })
+export const graphemes = new Intl.Segmenter('zh', { granularity: 'grapheme' })
 
 // The block and the scan follow the preceding character, or the first at a line start.
 // Measure the entire grapheme even when one glyph takes several UTF-16 code units.
@@ -41,14 +41,18 @@ export function caretRange(text: string, head: number): [number, number] {
 export function rangeFromCells(ocr: OcrText, anchorId: string, headId: string): OcrRange | null {
   const anchor = ocr.cells.get(anchorId)
   const head = ocr.cells.get(headId)
-  if (!anchor || !head) return null
+  return anchor && head ? rangeFromSpans(anchor, head) : null
+}
+
+// 触控调整端点和鼠标拖选都包含首尾两个完整的字格或字素。
+export function rangeFromSpans(anchor: OcrRange, head: OcrRange): OcrRange {
   return anchor.start <= head.start
     ? { start: anchor.start, end: head.end, direction: 'forward' }
     : { start: head.start, end: anchor.end, direction: 'backward' }
 }
 
 // 奇偶规则判断点是否在多边形内。上、左边缘算在本格，下、右边缘归邻格：相邻字格铺满版框时不重不漏。
-function contains(points: Polygon, x: number, y: number) {
+export function containsPoint(points: Polygon, x: number, y: number) {
   let inside = false
   for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
     const [xi, yi] = points[i]
@@ -62,7 +66,7 @@ function contains(points: Polygon, x: number, y: number) {
 // 纸面空白、缺扫描坐标的格子都返回 null。
 export function cellAt(ocr: OcrText, x: number, y: number): string | null {
   for (const [id, cell] of ocr.cells) {
-    if (cell.points && contains(cell.points, x, y)) return ocr.text[cell.start] === ' ' ? null : id
+    if (cell.points && containsPoint(cell.points, x, y)) return ocr.text[cell.start] === ' ' ? null : id
   }
   return null
 }
@@ -75,6 +79,12 @@ export function cellRange(ocr: OcrText, id: string | null, caret = false): OcrRa
 
 export function beginLayoutSelection(ocr: OcrText, id: string, range: OcrRange | null,
   { pointerType, shiftKey }: Pick<PointerEvent, 'pointerType' | 'shiftKey'>) {
+  // 点到高亮格时保留原选区和方向，跨格拖动仍从按下的格子重新选取。
+  if (!shiftKey && range && range.start !== range.end) {
+    const cell = ocr.cells.get(id)
+    const inside = cell && cell.start < range.end && range.start < cell.end
+    return { anchor: id, range: inside ? range : null }
+  }
   // 鼠标按下先定位光标，跨格拖动时仍从按下的整格开始选取。
   if (pointerType === 'mouse' && !shiftKey) return { anchor: id, range: cellRange(ocr, id, true) }
   // 放大后可先滚到终点，再 Shift 点击。反选时锚点是读序末格。

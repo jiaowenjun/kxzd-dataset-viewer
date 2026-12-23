@@ -414,6 +414,25 @@ textarea.ocr-text { max-width: var(--ocr-text-max, none); }
 }
 .ocr-text::selection { color: #261900; background: #ffdf78; }
 
+/* 保留正文原生滚动，只有抓住端点时立即接管拖动。圆点外留出手指的命中范围。 */
+.ocr-pane { -webkit-touch-callout: none; }
+.ocr-pane[data-touch-selection] .ocr-text::selection { color: #102135; background: #c6e4ff; }
+.ocr-pane[data-touch-selection] .ocr-sheet [data-selected] {
+  color: #102135; background-image: linear-gradient(#c6e4ff, #c6e4ff);
+}
+.selection-handles [data-handle] {
+  position: absolute; z-index: 9; width: 38px; height: 38px; transform: translate(-50%, -50%);
+  color: #0786ff; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.selection-handles[data-orientation="vertical"] [data-handle] { transform: translate(-50%, -50%) rotate(90deg); }
+.selection-handles [data-handle]::before, .selection-handles [data-handle]::after {
+  content: ""; position: absolute; left: 50%; background: currentColor; border-radius: 99px;
+}
+.selection-handles [data-handle]::before { width: 2px; margin-left: -1px; height: calc(var(--length) + 9px); }
+.selection-handles [data-handle="start"]::before { top: 50%; }
+.selection-handles [data-handle="end"]::before { bottom: 50%; }
+.selection-handles [data-handle]::after { top: 50%; width: 16px; height: 16px; transform: translate(-50%, -50%); }
+
 /* 尖角只画露在外侧的半个方块。它在面板模糊范围外，底色稍实以免被下方笔画淹没。 */
 .selection-menu { position: fixed; z-index: 20; display: flex; }
 .selection-menu::before {
