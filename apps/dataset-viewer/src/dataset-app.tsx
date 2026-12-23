@@ -9,7 +9,7 @@ import { widePaneLimits } from './ocr-paper'
 import { OutlineControls, ScanView, SplitButton, useScanAnnotations } from './scan-layers'
 import { SearchMenu } from './search-menu'
 import { toc as bookToc } from 'virtual:kxzd/toc-data'
-import { tocForDirectory } from './toc'
+import { tocForDirectory, tocPlace } from './toc'
 import { TocMenu } from './toc-menu'
 import { TopBar } from './top-bar'
 import { PREVIEW_OUTLINE, useOutlineLayers, type OutlineLayer } from './use-outline-layers'
@@ -144,6 +144,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
   const indexAt = index?.pages.indexOf(targetPage) ?? -1
   const { entry, prepared, fontEntry, error: pageError } = usePageEntry(index, targetPage, mode === 'desktop', setPageNo)
   const pageNo = entry?.page ?? targetPage
+  const place = useMemo(() => tocPlace(toc, pageNo), [toc, pageNo])
   const [slowTarget, setSlowTarget] = useState<number>()
   useEffect(() => {
     if (pageNo === targetPage) return
@@ -316,7 +317,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
         }
       }}>
       {entry && index
-        ? <ScanView key={entry.page} entry={entry} directory={index} preview={preview} next={next} annotations={annotations} visible={outline.visible}
+        ? <ScanView key={entry.page} entry={entry} directory={index} place={place} preview={preview} next={next} annotations={annotations} visible={outline.visible}
           sizing={sizing} showOcr={showOcr} ocrMode={ocrMode} reserveOcr={reserveOcr} locate={locate} onLocated={located}
           onSearch={searchSelection} cssFonts={cssFonts} />
         : <>

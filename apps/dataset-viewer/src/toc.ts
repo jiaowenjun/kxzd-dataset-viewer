@@ -127,6 +127,15 @@ export function tocPath(nodes: TocNode[], page: number): TocNode[] {
   return tocTrail(nodes, page).map(entry => entry.node)
 }
 
+export type TocPlace = { volume?: string; radical?: string }
+
+// 当前位置的卷、部（如 子集上、一部）。两者都来自鱼尾栏汇总的目录；卷首页和補遺、備考各卷只到卷。
+export function tocPlace(nodes: TocNode[], page: number): TocPlace {
+  const path = tocPath(nodes, page)
+  if (path.length >= 3) return { volume: path.at(-2)!.title, radical: path.at(-1)!.title }
+  return path.length ? { volume: path.at(-1)!.title } : {}
+}
+
 // 各条目的首页：卷、部从这里另起一段正文，全书记录据此不把它与前一叶连读。
 // 集与它的第一卷同页，按页码只算一次。
 export function tocStarts(nodes: TocNode[]): Set<number> {

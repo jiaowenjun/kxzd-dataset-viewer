@@ -16,6 +16,7 @@ import { findText } from './search'
 import { useScanView, type useScanZoom } from './use-scan-view'
 import { type OutlineLayer, type OutlineVisibility } from './use-outline-layers'
 import { useToolbarMenu } from './use-toolbar-menu'
+import type { TocPlace } from './toc'
 
 const labels: Record<OutlineLayer, string> = {
   frame: '内框线', body: '大字行', small: '小字行',
@@ -180,6 +181,7 @@ export function OutlineControls({ annotations, enabled, onChange, shown, onToggl
 type ScanProps = LayerProps & {
   entry: PageEntry
   directory: PageDirectory
+  place: TocPlace
   preview: boolean
   next?: number
   sizing: ReturnType<typeof useScanZoom>
@@ -308,6 +310,7 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, cssFonts, ...
       {!panel && reserveOcr && <div className="ocr-pane ocr-pending" aria-hidden="true" />}
       {proof && selection && layout && props.annotations.data &&
         <ProofreadDialog scan={view.scan.ref} data={props.annotations.data} layout={layout} selection={selection}
+          range={proof} directory={props.directory} place={props.place}
           cssFonts={cssFonts} onClose={() => { setRange({ ...proof }); setProof(null) }} />}
     </>
   )

@@ -1,12 +1,16 @@
 import { PencilLine, X } from 'lucide-react'
-import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import type { PageDirectory } from './catalog'
+import { loadAnnotations } from './load-annotations'
 import { sheetScan } from './ocr-paper'
-import type { projectSelection } from './ocr-selection'
+import type { OcrRange, projectSelection } from './ocr-selection'
 import { cropBounds, cropContext, cropLayout, proofreadSelection, renderBounds, selectionDistances, singleColumn } from './proofread'
+import { headwordAt, pageHeadwords } from './proofread-location'
 import { MatrixPage } from './renderer/MatrixPage'
 import type { PageLayout } from './renderer/page-layout'
 import type { Polygon, ScanAnnotations } from './scan-annotations'
 import type { Size } from './scan-zoom'
+import type { TocPlace } from './toc'
 import { useRenderSmallFont } from './use-render-small-font'
 
 type ScanRef = RefObject<HTMLElement | null>
@@ -92,11 +96,32 @@ type ProofreadProps = {
   data: ScanAnnotations
   layout: PageLayout
   selection: ReturnType<typeof projectSelection>
+  range: OcrRange
+  directory: PageDirectory
+  place: TocPlace
   cssFonts: boolean | undefined
   onClose: () => void
 }
 
-export function ProofreadDialog({ scan, data, layout, selection, cssFonts, onClose }: ProofreadProps) {
+// 当前页没有选中文字以前的字头时，沿可读页往前找最近的一个字头：续文页的正文接在上一页的词条里。
+async function previousPageHeadword(directory: PageDirectory, page: number, signal: AbortSignal) {
+  let at = directory.pages.indexOf(page)
+  while (--at >= 0) {
+    try {
+      const entry = await directory.lookup(directory.pages[at])
+      if (signal.aborted) return
+      const result = await loadAnnotations(entry, path => import.meta.env.BASE_URL + path, signal)
+      if (signal.aborted) return
+      if (!result.data?.ocr || !result.data.layout) continue
+      const headwords = pageHeadwords(result.data.ocr, result.data.layout)
+      if (headwords.length) return headwords.at(-1)!.text
+    } catch {
+      if (signal.aborted) return
+    }
+  }
+}
+
+export function ProofreadDialog({ scan, data, layout, selection, range, directory, place, cssFonts, onClose }: ProofreadProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const font = useRenderSmallFont(cssFonts, true)
   const proof = useMemo(() => data.ocr && proofreadSelection(data.ocr, layout, selection), [data.ocr, layout, selection])
@@ -116,6 +141,21 @@ export function ProofreadDialog({ scan, data, layout, selection, cssFonts, onClo
   }, [data.page, proof])
   const source = useMemo(() => makeScanCrop(proof?.scanPolygons ?? [], data, render?.focus ?? false), [proof, data, render])
   const [height, setHeight] = useState(0)
+  const headwords = useMemo(() => data.ocr ? pageHeadwords(data.ocr, layout) : [], [data.ocr, layout])
+  const localHeadword = useMemo(() => headwordAt(headwords, range.start)?.text, [headwords, range.start])
+  const [previousHeadword, setPreviousHeadword] = useState<string>()
+
+  useEffect(() => {
+    setPreviousHeadword(undefined)
+    if (localHeadword) return
+    const controller = new AbortController()
+    void previousPageHeadword(directory, data.page, controller.signal).then(word => {
+      if (!controller.signal.aborted) setPreviousHeadword(word)
+    })
+    return () => controller.abort()
+  }, [directory, localHeadword, data.page])
+
+  const parts = [place.volume, place.radical, localHeadword ?? previousHeadword].filter((part): part is string => !!part)
 
   useLayoutEffect(() => {
     if (!dialog.current?.open) dialog.current?.showModal()
@@ -124,7 +164,8 @@ export function ProofreadDialog({ scan, data, layout, selection, cssFonts, onClo
     const b = render.bounds
     const resize = () => {
       // 对齐两张裁片的上下沿，各自保留宽高比。短选区放大，长选区完整放进视口。
-      const width = Math.min(1080, window.innerWidth - 80)
+      // 右侧竖排的位置栏连同间隙共 56px，不参与裁片宽度。
+      const width = Math.min(1080, window.innerWidth - 80) - 56
       setHeight(Math.max(1, Math.min(b.height * 1.35, window.innerHeight - 146,
         width / (a.width / a.height + b.width / b.height))))
     }
@@ -147,23 +188,31 @@ export function ProofreadDialog({ scan, data, layout, selection, cssFonts, onClo
           <span>第 {data.page} 页</span>
           <button type="button" aria-label="关闭校对勘误" onClick={() => dialog.current?.close()}><X size={18} /></button>
         </header>
-        {source && render ? <div className="proof-pair">
-          <figure>
-            <figcaption><span>原图</span></figcaption>
-            <ScanCrop scan={scan} page={data} crop={source} height={height} />
-          </figure>
-          <figure>
-            <figcaption><span>渲染图</span></figcaption>
-            <div className={render.focus ? 'proof-crop proof-render-dimmed' : 'proof-crop'} style={{ height, width: scale * render.bounds.width }}>
-              <div className="proof-sheet" style={{
-                transform: `scale(${scale}) translate(${-render.bounds.x}px, ${-render.bounds.y}px)`,
-              }}>
-                <MatrixPage page={data.page} layout={render.layout} selected={proof?.cellIds ?? selection.cellIds} layers={[]}
-                  viewport={sheetScan} zoom="actual" fit="contain" />
+        <div className="proof-body">
+          {source && render ? <div className="proof-pair">
+            <figure>
+              <figcaption><span>原图</span></figcaption>
+              <ScanCrop scan={scan} page={data} crop={source} height={height} />
+            </figure>
+            <figure>
+              <figcaption><span>渲染图</span></figcaption>
+              <div className={render.focus ? 'proof-crop proof-render-dimmed' : 'proof-crop'} style={{ height, width: scale * render.bounds.width }}>
+                <div className="proof-sheet" style={{
+                  transform: `scale(${scale}) translate(${-render.bounds.x}px, ${-render.bounds.y}px)`,
+                }}>
+                  <MatrixPage page={data.page} layout={render.layout} selected={proof?.cellIds ?? selection.cellIds} layers={[]}
+                    viewport={sheetScan} zoom="actual" fit="contain" />
+                </div>
               </div>
-            </div>
-          </figure>
-        </div> : <p>此选区没有可对照的字格</p>}
+            </figure>
+          </div> : <p>此选区没有可对照的字格</p>}
+          {parts.length > 0 && <aside className="proof-location" aria-label={`选中文字所在位置：${parts.join('·')}`}>
+            {parts.map((part, index) => <Fragment key={index}>
+              {index > 0 && <span className="proof-location-sep" aria-hidden="true">·</span>}
+              <span>{part}</span>
+            </Fragment>)}
+          </aside>}
+        </div>
         {selection.cellIds.size > selection.polygons.length && <p>部分字格缺少原图坐标</p>}
       </div>
     </dialog>

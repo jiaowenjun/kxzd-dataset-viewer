@@ -6,7 +6,7 @@ import { readDataset } from '../scripts/dataset.ts'
 import { datasetRoot, generatedDataDir } from '../scripts/paths.ts'
 import { visiblePageDirectory } from '../src/catalog.ts'
 import {
-  stageTocRows, tocForDirectory, tocFromRegisters, tocPath, tocRows, tocSideStep, tocStarts, tocTrail,
+  stageTocRows, tocForDirectory, tocFromRegisters, tocPath, tocPlace, tocRows, tocSideStep, tocStarts, tocTrail,
   type TocNode, type TocRow,
 } from '../src/toc.ts'
 
@@ -128,6 +128,14 @@ test('the trail leads from the root to the entry holding a page, with the row id
   // 目录最前面的页（序、凡例）不在任何条目里。
   deepEqual(trail(53), [])
   deepEqual(tocPath(tree, 316).map(node => node.title), ['子集', '子集上', '一部'])
+})
+
+test('the place gives the volume title and radical name from the fish-tail register trail', () => {
+  // 集名是卷题（子集上），部首名到部（一部）；卷首页和補遺各卷的鱼尾栏没有部名，只有集名。
+  deepEqual(tocPlace(tree, 315), { volume: '子集上', radical: '一部' })
+  deepEqual(tocPlace(tree, 310), { volume: '子集上' })
+  deepEqual(tocPlace(tree, 7414), { volume: '子集補遺' })
+  deepEqual(tocPlace(tree, 0), {})
 })
 
 test('left and right arrows expand, collapse and climb to the parent row', () => {

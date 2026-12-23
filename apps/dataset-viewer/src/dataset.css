@@ -469,7 +469,11 @@ textarea.ocr-text { max-width: var(--ocr-text-max, none); }
   color: var(--dataset-ink); background: var(--popover); border: 1px solid var(--float-line);
   border-radius: 18px; box-shadow: 0 18px 72px rgb(0 0 0 / 20%); overscroll-behavior: contain;
 }
-.proof-dialog::backdrop { background: rgb(10 15 14 / 32%); }
+.proof-dialog::backdrop {
+  background: rgb(10 15 14 / 32%);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
 .proof-panel { padding: 10px 16px 18px; }
 .proof-panel header { display: flex; align-items: center; gap: 8px; font-size: 15px; }
 .proof-panel header > svg { color: var(--float-accent); }
@@ -482,12 +486,22 @@ textarea.ocr-text { max-width: var(--ocr-text-max, none); }
 }
 .proof-panel button:hover { background: var(--accent); color: var(--float-accent); }
 .proof-panel button:focus-visible { outline: 2px solid var(--float-accent); }
-.proof-pair {
-  display: flex; justify-content: center; gap: 16px; border-top: 1px solid var(--dataset-glass-border);
+.proof-body {
+  display: flex; align-items: flex-start; gap: 14px; border-top: 1px solid var(--dataset-glass-border);
   margin-top: 8px; padding-top: 10px; user-select: none; -webkit-user-select: none;
 }
+.proof-body > p { flex: 1; }
+.proof-pair { display: flex; justify-content: center; gap: 16px; }
 .proof-pair figure { display: flex; align-items: center; flex-direction: column; min-width: 52px; }
 .proof-pair figcaption { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 13px; font-weight: 500; }
+.proof-location {
+  flex: none; align-self: stretch; display: flex; align-items: center; justify-content: center;
+  padding: 2px 0 2px 16px; border-left: 1px solid var(--dataset-glass-border);
+  writing-mode: vertical-rl; text-orientation: upright; white-space: nowrap;
+  font-family: "GujiLarge", "GujiPlane0", "GujiPlane2", "GujiPlaneF", "康熙傳承版 KangXiZiDian.com", "HanaMinA", serif;
+  font-size: 18px; font-weight: 500; line-height: 1.4; letter-spacing: 0.06em;
+}
+.proof-location-sep { color: var(--muted-foreground); }
 .proof-crop {
   position: relative; overflow: hidden; isolation: isolate; pointer-events: none;
   outline: 1px solid var(--dataset-glass-border); outline-offset: -1px;
