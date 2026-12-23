@@ -8,7 +8,7 @@ pub(super) const NAMES: [&str; 13] = [
   "子集", "丑集", "寅集", "卯集", "辰集", "巳集", "午集", "未集", "申集", "酉集", "戌集", "亥集", "補遺",
 ];
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct RemoteFile {
   pub path: String,
   pub size: u64,
@@ -35,8 +35,10 @@ pub struct Group {
   pub indices: Vec<usize>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct Manifest {
+  #[serde(default)]
+  pub version: String,
   pub revision: String,
   pub base: String,
   pub files: Vec<RemoteFile>,
@@ -55,11 +57,20 @@ impl Manifest {
   }
 
   pub fn parse(json: &str) -> Result<Self> {
-    let mut m: Self = serde_json::from_str(json)?;
-    ensure!(
-      m.revision.len() == 40 && m.revision.bytes().all(|c| c.is_ascii_hexdigit()),
-      "提交号无效"
-    );
+    let m: Self = serde_json::from_str(json)?;
+    Self::checked(m.version, m.revision, m.base, m.files)
+  }
+
+  pub(super) fn checked(version: String, revision: String, base: String, files: Vec<RemoteFile>) -> Result<Self> {
+    let mut m = Self {
+      version,
+      revision,
+      base,
+      files,
+      groups: vec![],
+      catalog: 0,
+    };
+    ensure!(super::release::valid_revision(&m.revision), "提交号无效");
     let url = reqwest::Url::parse(&m.base)?;
     ensure!(
       url.scheme() == "https" || url.host_str() == Some("127.0.0.1"),
@@ -83,6 +94,9 @@ impl Manifest {
         crate::site::resolve(Path::new(""), path).is_some()
           && !path.contains(['?', '#', '%'])
           && !path.ends_with(".part")
+          && path
+            .split('/')
+            .all(|s| !s.starts_with('.') && !s.ends_with([' ', '.']) && !s.chars().any(char::is_control))
           && paths.insert(path.to_lowercase()),
         "文件路径无效或重复 {path}"
       );

@@ -1,7 +1,8 @@
 // 全书检索：各叶正文转写去掉空白后依次相接，连读的叶直接相接、跨叶的字词也查得到，其余叶间以换行分隔；
 // 查找是线性的子串扫描，二百多万字不必建倒排索引。
 // 数据由 scripts/import-search.ts 生成到外置目录，再由 Vite 虚拟模块提供；打开搜索菜单时才载入正文。
-import { tocStarts } from './toc.ts'
+import type { PageDirectory } from './catalog.ts'
+import { tocStarts, type TocNode } from './toc.ts'
 
 // 一叶的页码与去掉空白的正文。
 export type Leaf = readonly [page: number, text: string]
@@ -172,7 +173,21 @@ let pending: Promise<SearchIndex> | undefined
 
 // 全书正文单独成块，第一次打开搜索菜单时才载入；载入失败后可以重试。
 // 卷、部的首页不与前一叶连读，按目录的条目定。
-export function loadSearchIndex(): Promise<SearchIndex> {
+type SearchDirectory = Pick<PageDirectory, 'pages' | 'readLeaves'>
+const localBooks = new WeakMap<SearchDirectory, Promise<SearchIndex>>()
+
+export function loadSearchIndex(directory?: SearchDirectory | null, toc: TocNode[] = []): Promise<SearchIndex> {
+  if (directory?.readLeaves) {
+    const cached = localBooks.get(directory)
+    if (cached) return cached
+    const available = new Set(directory.pages)
+    const book = directory.readLeaves().then(rows => {
+      const docs = rows.filter(([page]) => available.has(page)).map(([page, transcription]) => ({ page, transcription }))
+      return searchIndex(searchLeaves(docs), tocStarts(toc))
+    }).catch((error: unknown) => { localBooks.delete(directory); throw error })
+    localBooks.set(directory, book)
+    return book
+  }
   return pending ??= Promise.all([
     import('virtual:kxzd/search-data'),
     import('virtual:kxzd/toc-data'),

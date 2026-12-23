@@ -1,8 +1,11 @@
 //! 按 ModelScope 的原始相对路径保存文件。每个分集全部校验通过后才对查看器可见。
 mod manifest;
+pub(crate) mod reader;
+mod release;
 #[cfg(test)]
 pub(crate) mod testing;
 mod transfer;
+mod update;
 
 use anyhow::{ensure, Context, Result};
 pub use manifest::Manifest;
@@ -60,6 +63,10 @@ pub struct Status {
   pub volume: String,
   pub free: Option<u64>,
   pub ready: bool,
+  pub version: String,
+  pub can_check: bool,
+  pub target_version: Option<String>,
+  pub offer: Option<update::Offer>,
   pub groups: Vec<Group>,
   pub catalog_bytes: u64,
   pub active: Vec<Active>,
@@ -98,6 +105,7 @@ impl Record {
 
 // 总目录本身保留上游内容和摘要。仅在响应查看器请求时过滤未就绪的集。
 pub fn available(dir: &Path) -> Result<Option<Vec<String>>> {
+  ensure!(!dir.join(update::JOURNAL).exists(), "正在切换数据版本，请稍后重新载入");
   Ok(Record::load(dir)?.map(|record| {
     if record.ready() {
       record
@@ -230,12 +238,34 @@ impl Progress {
 }
 
 struct Job {
+  manifest: Arc<Manifest>,
+  install: Option<PathBuf>,
   dir: PathBuf,
   stop: CancellationToken,
   progress: Mutex<Progress>,
 }
 
 impl Job {
+  fn new(dir: PathBuf, manifest: Arc<Manifest>, record: Record, install: Option<PathBuf>) -> Self {
+    Self {
+      dir,
+      manifest,
+      install,
+      stop: CancellationToken::new(),
+      progress: Mutex::new(Progress {
+        record,
+        active: vec![],
+        received: 0,
+        since: Instant::now(),
+        speed: 0,
+      }),
+    }
+  }
+
+  fn root(&self) -> &Path {
+    self.install.as_deref().unwrap_or(&self.dir)
+  }
+
   // 重新校验发现缺失或损坏时立即撤回完成标记，即使后续下载失败或中途退出。
   fn invalidate(&self, name: &str) -> Result<()> {
     let mut p = self.progress.lock().unwrap();
@@ -247,6 +277,21 @@ impl Job {
   }
 }
 
+fn lock_dir(dir: &Path) -> Result<fs::File> {
+  let lock_path = dir.join(".kxzd.lock");
+  ensure!(
+    !dir.is_symlink() && !lock_path.is_symlink(),
+    "下载目录或锁不能是符号链接"
+  );
+  let lock = fs::OpenOptions::new()
+    .create(true)
+    .truncate(false)
+    .write(true)
+    .open(lock_path)?;
+  lock.try_lock().context("此目录正在被另一个下载任务使用")?;
+  Ok(lock)
+}
+
 type CompletionListener = Box<dyn Fn(&Path) + Send + Sync>;
 
 pub struct Downloader {
@@ -256,6 +301,8 @@ pub struct Downloader {
   default_dir: PathBuf,
   backoff: Duration,
   running: Mutex<Option<Arc<Job>>>,
+  candidate: Mutex<Option<update::Candidate>>,
+  cached: Mutex<Option<Arc<Manifest>>>,
   control: tokio::sync::Mutex<()>,
   on_complete: Mutex<Option<CompletionListener>>,
 }
@@ -283,16 +330,23 @@ impl Downloader {
     }
     let client = builder.build().map_err(io::Error::other)?;
 
-    Ok(Self {
+    let worker = Self {
       manifest: Arc::new(manifest),
       client,
       config_dir,
       default_dir,
       backoff,
       running: Mutex::new(None),
+      candidate: Mutex::new(None),
+      cached: Mutex::new(None),
       control: tokio::sync::Mutex::new(()),
       on_complete: Mutex::new(None),
-    })
+    };
+    let dir = worker.last_dir();
+    if let Err(e) = update::recover_if_needed(&dir) {
+      tracing::warn!("恢复上次数据集更新失败 {e:#}");
+    }
+    Ok(worker)
   }
 
   /// 下完时的回调。
@@ -318,7 +372,7 @@ impl Downloader {
 
   fn saved(&self, dir: &Path) -> Record {
     match Record::load(dir) {
-      Ok(Some(record)) if record.revision == self.manifest.revision => record,
+      Ok(Some(record)) if self.installed(dir).is_ok() => record,
       Ok(None) if dir == self.default_dir && !self.config_dir.join(POINTER).exists() => Record::default(),
       _ => Record {
         state: State::Missing,
@@ -330,16 +384,17 @@ impl Downloader {
 
   /// 示例可使用同版本已下载的字体，不能借此访问下载目录中的其他文件。
   pub fn sample_font_root(&self, path: &str) -> Option<PathBuf> {
+    let dir = self.last_dir();
+    let manifest = self.installed(&dir).ok()?;
     if path != "fonts.css"
       && !(path.ends_with(".ttf")
-        && self.manifest.groups[0]
+        && manifest.groups[0]
           .indices
           .iter()
-          .any(|&i| self.manifest.files[i].path == path))
+          .any(|&i| manifest.files[i].path == path))
     {
       return None;
     }
-    let dir = self.job().map(|job| job.dir.clone()).unwrap_or_else(|| self.last_dir());
     if dir.is_symlink() || dir.join("fonts").is_symlink() || !self.saved(&dir).completed.iter().any(|s| s == FONT) {
       return None;
     }
@@ -352,10 +407,15 @@ impl Downloader {
     Some(dir)
   }
 
+  pub fn installed_version(&self, dir: &Path) -> Option<String> {
+    let m = self.installed(dir).ok()?;
+    (!m.version.is_empty()).then(|| m.version.clone())
+  }
+
   pub fn status(&self) -> Status {
     let mut active = vec![];
     let mut speed = 0;
-    let (dir, mut record) = if let Some(job) = self.job() {
+    let (dir, mut record, target_version) = if let Some(job) = self.job() {
       let p = job.progress.lock().unwrap();
       if p.record.state == State::Running {
         active = p.active.clone();
@@ -363,25 +423,42 @@ impl Downloader {
           speed = p.speed;
         }
       }
-      (job.dir.clone(), p.snapshot())
+      let pending = job.install.is_some() && p.record.state != State::Done;
+      (
+        job.root().to_owned(),
+        p.snapshot(),
+        pending.then(|| job.manifest.version.clone()),
+      )
     } else {
       let dir = self.last_dir();
       let saved = self.saved(&dir);
-      (dir, saved)
+      (dir, saved, None)
     };
     if record.state != State::Running && record.state != State::Absent && !dir.join(RECORD).is_file() {
       record.state = State::Missing;
       record.error = Some("下载目录不可用，请检查磁盘。".into());
     }
-    record.revision = self.manifest.revision.clone();
+    let mut manifest = self.installed(&dir).unwrap_or_else(|_| self.manifest.clone());
+    let pending = self.candidate.lock().unwrap();
+    let offer = pending.as_ref().filter(|c| c.dir == dir);
+    if record.state == State::Absent {
+      if let Some(c) = offer.filter(|c| c.offer.fresh) {
+        manifest = c.target.clone();
+      }
+      record.revision = manifest.revision.clone();
+    }
     Status {
       dir: (record.state != State::Absent).then(|| dir.display().to_string()),
       default_dir: self.default_dir.display().to_string(),
       volume: volume(&dir),
       free: free_space(&dir),
       ready: record.ready() && crate::site::dataset_problem(Some(&dir)).is_none(),
-      groups: self.manifest.groups.clone(),
-      catalog_bytes: self.manifest.files[self.manifest.catalog].size,
+      groups: manifest.groups.clone(),
+      catalog_bytes: manifest.files[manifest.catalog].size,
+      version: manifest.version.clone(),
+      can_check: self.manifest.base == release::base(&self.manifest.revision),
+      target_version,
+      offer: offer.map(|c| c.offer.clone()),
       active,
       speed,
       record,
@@ -395,13 +472,11 @@ impl Downloader {
     status
   }
 
-  fn prepare(&self, dir: &Path, names: Vec<String>) -> Result<(Record, fs::File)> {
-    let plan = self.manifest.plan(&names)?;
+  fn prepare(&self, dir: &Path, names: Vec<String>, manifest: &Manifest) -> Result<(Record, fs::File)> {
+    let plan = manifest.plan(&names)?;
     check_volume(dir)?;
     ensure!(!dir.is_symlink(), "下载目录不能是符号链接");
     fs::create_dir_all(dir).context("创建下载目录失败")?;
-    let lock_path = dir.join(".kxzd.lock");
-    ensure!(!lock_path.is_symlink(), "下载锁不能是符号链接");
     if !dir.join(RECORD).try_exists()? {
       let index = dir.join(".index.json");
       if index.try_exists()? {
@@ -412,7 +487,7 @@ impl Downloader {
           rows
             .iter()
             .map(|(p, s, h)| (p, *s, h))
-            .eq(self.manifest.files.iter().map(|f| (&f.path, f.size, &f.sha256))),
+            .eq(manifest.files.iter().map(|f| (&f.path, f.size, &f.sha256))),
           "此目录的文件索引与当前版本不同"
         );
       } else {
@@ -425,19 +500,15 @@ impl Downloader {
         }
       }
     }
-    let lock = fs::OpenOptions::new()
-      .create(true)
-      .truncate(false)
-      .write(true)
-      .open(lock_path)?;
-    lock.try_lock().context("此目录正在被另一个下载任务使用")?;
+    let lock = lock_dir(dir)?;
+    update::recover(dir)?;
     let previous = Record::load(dir)?.unwrap_or_default();
     ensure!(
-      previous.revision.is_empty() || previous.revision == self.manifest.revision,
+      previous.revision.is_empty() || previous.revision == manifest.revision,
       "下载记录版本不一致"
     );
     let mut record = Record {
-      revision: self.manifest.revision.clone(),
+      revision: manifest.revision.clone(),
       names,
       state: State::Running,
       files: plan.len(),
@@ -446,7 +517,7 @@ impl Downloader {
     };
     let mut needed = 0;
     for i in plan {
-      let file = &self.manifest.files[i];
+      let file = &manifest.files[i];
       record.total += file.size;
       if !fs::metadata(dir.join(&file.path)).is_ok_and(|m| m.len() == file.size) {
         let partial = fs::metadata(dir.join(format!("{}.part", file.path))).map_or(0, |m| m.len());
@@ -461,37 +532,40 @@ impl Downloader {
       fs::create_dir_all(&self.config_dir)?;
       replace(&self.config_dir.join(POINTER), &dir)?;
     }
+    self.save_manifest(dir, manifest)?;
     record.save(dir)?;
     Ok((record, lock))
   }
 
   pub async fn start(self: &Arc<Self>, dir: Option<PathBuf>, names: Option<Vec<String>>) -> Result<Status, String> {
     let _guard = self.control.lock().await;
-    if self
-      .job()
-      .is_some_and(|j| j.progress.lock().unwrap().record.state == State::Running)
-    {
-      return Err("已有下载正在进行".into());
-    }
+    self.idle().map_err(|e| e.to_string())?;
     let dir = dir.unwrap_or_else(|| self.last_dir());
-    let names = names.unwrap_or_else(|| self.saved(&dir).names);
     let worker = self.clone();
     let path = dir.clone();
-    let (record, lock) = tokio::task::spawn_blocking(move || worker.prepare(&path, names))
-      .await
-      .map_err(|e| e.to_string())?
-      .map_err(|e| format!("{e:#}"))?;
-    let job = Arc::new(Job {
-      dir,
-      stop: CancellationToken::new(),
-      progress: Mutex::new(Progress {
-        record,
-        active: vec![],
-        received: 0,
-        since: Instant::now(),
-        speed: 0,
-      }),
-    });
+    let (record, lock, manifest) = tokio::task::spawn_blocking(move || -> Result<_> {
+      check_volume(&path)?;
+      update::recover_if_needed(&path)?;
+      let mut manifest = worker.installed(&path)?;
+      if !path.join(RECORD).try_exists()? && !path.join(".index.json").try_exists()? {
+        let fresh = worker
+          .candidate
+          .lock()
+          .unwrap()
+          .as_ref()
+          .filter(|c| c.offer.fresh)
+          .map(|c| c.target.clone());
+        manifest = fresh.unwrap_or_else(|| worker.installed(&worker.last_dir()).unwrap_or(manifest));
+      }
+      let names = names.unwrap_or_else(|| worker.saved(&path).names);
+      let (record, lock) = worker.prepare(&path, names, &manifest)?;
+      Ok((record, lock, manifest))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| format!("{e:#}"))?;
+    *self.candidate.lock().unwrap() = None;
+    let job = Arc::new(Job::new(dir, manifest, record, None));
     *self.running.lock().unwrap() = Some(job.clone());
     tokio::spawn(self.clone().run(job, lock));
     Ok(self.status())
@@ -515,27 +589,22 @@ impl Downloader {
             error: Some(error),
             ..saved
           };
-          *self.running.lock().unwrap() = Some(Arc::new(Job {
-            dir,
-            stop: CancellationToken::new(),
-            progress: Mutex::new(Progress {
-              record,
-              active: vec![],
-              received: 0,
-              since: Instant::now(),
-              speed: 0,
-            }),
-          }));
+          let manifest = self.installed(&dir).unwrap_or_else(|_| self.manifest.clone());
+          *self.running.lock().unwrap() = Some(Arc::new(Job::new(dir, manifest, record, None)));
         }
       }
     }
   }
 
   async fn run(self: Arc<Self>, job: Arc<Job>, lock: fs::File) {
-    let result = self.download(&job).await;
+    let result = match &job.install {
+      Some(dir) => self.update(&job, dir).await,
+      None => self.download(&job).await,
+    };
     let mut p = job.progress.lock().unwrap();
     let mut snapshot = p.snapshot();
-    snapshot.state = if job.stop.is_cancelled() {
+    let committed = job.install.is_some() && snapshot.revision == job.manifest.revision;
+    snapshot.state = if job.stop.is_cancelled() && !committed {
       State::Paused
     } else if let Err(error) = result {
       snapshot.error = Some(format!("{error:#}"));
@@ -543,13 +612,15 @@ impl Downloader {
     } else {
       State::Done
     };
-    if let Err(error) = snapshot.save(&job.dir) {
-      snapshot.state = State::Failed;
-      snapshot.error = Some(format!("保存下载记录失败 {error}"));
+    if job.install.is_none() {
+      if let Err(error) = snapshot.save(&job.dir) {
+        snapshot.state = State::Failed;
+        snapshot.error = Some(format!("保存下载记录失败 {error}"));
+      }
     }
     if snapshot.state == State::Done && snapshot.ready() && !snapshot.names.is_empty() {
       if let Some(listener) = self.on_complete.lock().unwrap().as_ref() {
-        listener(&job.dir);
+        listener(job.root());
       }
     }
     drop(lock);
@@ -559,7 +630,7 @@ impl Downloader {
 
   async fn download(self: &Arc<Self>, job: &Arc<Job>) -> Result<()> {
     let names = job.progress.lock().unwrap().record.names.clone();
-    for (index, group) in self.manifest.groups.iter().enumerate() {
+    for (index, group) in job.manifest.groups.iter().enumerate() {
       if index != 0 && !names.contains(&group.name) {
         continue;
       }
@@ -570,6 +641,11 @@ impl Downloader {
       if job.stop.is_cancelled() {
         break;
       }
+      if index != 0 {
+        let (root, manifest, group) = (job.dir.clone(), job.manifest.clone(), group.clone());
+        tokio::task::spawn_blocking(move || reader::build(&root, &root, &manifest, &group, &Default::default()))
+          .await??;
+      }
       {
         let mut p = job.progress.lock().unwrap();
         if !p.record.completed.contains(&group.name) {
@@ -578,7 +654,7 @@ impl Downloader {
         p.record.save(&job.dir)?;
       }
       if index == 0 && !names.is_empty() {
-        self.several(job, &[self.manifest.catalog]).await?;
+        self.several(job, &[job.manifest.catalog]).await?;
       }
     }
     Ok(())
@@ -594,7 +670,7 @@ impl Downloader {
         };
         let (worker, job) = (self.clone(), job.clone());
         tasks.spawn(async move {
-          let f = &worker.manifest.files[i];
+          let f = &job.manifest.files[i];
           worker.fetch(&job, f).await.with_context(|| f.path.clone())
         });
       }

@@ -235,3 +235,18 @@ test('in the book, a phrase that runs over a leaf break is found, but never acro
   // 第 1329 叶是一部之末，第 1330 叶另起宀部：两部不连读，前一部末尾的字接不上部名。
   deepEqual(searchBook(book, '同或作𤲶宀部', every, 5), { hits: [], total: 0 })
 })
+
+test('desktop search uses updated text, visible pages and current section boundaries', async () => {
+  const { loadSearchIndex } = await import('../src/search.ts')
+  let loads = 0
+  const directory = { pages: [310, 311, 313], readLeaves: async () => {
+    loads++
+    return [[100, '旧'], [310, '新 文'], [311, '字'], [312, '空'], [313, '书']] as const
+  } }
+  const sections = [{ title: '一部', page: 311 }]
+  const index = await loadSearchIndex(directory, sections)
+  deepEqual(index.pages, directory.pages)
+  equal(index.text, '新文\n字\n书\n')
+  equal(await loadSearchIndex(directory, sections), index)
+  equal(loads, 1)
+})

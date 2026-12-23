@@ -3,6 +3,7 @@ import { Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { highlight, loadSearchIndex, searchBook, searchSnippet, type SearchHit, type SearchIndex } from './search'
+import type { PageDirectory } from './catalog'
 import { tocPath, type TocNode } from './toc'
 import { useToolbarMenu } from './use-toolbar-menu'
 
@@ -13,15 +14,15 @@ const BEFORE = 22
 const AFTER = 34
 
 // 全书正文在第一次打开菜单时才载入；载入失败后可以重试。
-function useSearchIndex(enabled: boolean) {
+function useSearchIndex(enabled: boolean, directory: PageDirectory | null, toc: TocNode[]) {
   const [state, setState] = useState<{ book?: SearchIndex; failed?: boolean }>({})
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     if (!enabled) return
     let current = true
-    loadSearchIndex().then(book => { if (current) setState({ book }) }, () => { if (current) setState({ failed: true }) })
+    loadSearchIndex(directory, toc).then(book => { if (current) setState({ book }) }, () => { if (current) setState({ failed: true }) })
     return () => { current = false }
-  }, [enabled, attempt])
+  }, [enabled, attempt, directory, toc])
   return { ...state, retry: () => { setState({}); setAttempt(attempt + 1) } }
 }
 
@@ -32,7 +33,8 @@ const heading = (path: TocNode[]) =>
 // 顶栏的「搜索」：下拉菜单里是搜索框，命中跟在下面列成一张表。
 // 焦点留在搜索框里：上下方向键在结果间移动，回车打开当前结果；点一条同样跳页并收起。
 // 结果行不走菜单项——菜单的逐字跳转和悬停都会把焦点挪出搜索框，打断输入。
-export function SearchMenu({ toc, available, open, onOpenChange, onSelect }: {
+export function SearchMenu({ directory, toc, available, open, onOpenChange, onSelect }: {
+  directory: PageDirectory | null
   toc: TocNode[]
   available: ReadonlySet<number>
   // 开合归 dataset-app.tsx 的 openMenu：五个菜单互斥，开一个时其余的关掉。
@@ -54,7 +56,7 @@ export function SearchMenu({ toc, available, open, onOpenChange, onSelect }: {
   const id = useId()
   // 只在当前页目里有的页中查找；字词去掉空白，跨列的也能查到。
   const needle = query.replace(/\s+/gu, '')
-  const { book, failed, retry } = useSearchIndex(open)
+  const { book, failed, retry } = useSearchIndex(open, directory, toc)
   const found = useMemo(() => book && needle ? searchBook(book, needle, available, HIT_LIMIT) : undefined,
     [book, needle, available])
 

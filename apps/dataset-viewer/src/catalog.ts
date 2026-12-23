@@ -43,6 +43,9 @@ export function scanPath({ image }: PageEntry) { return image ?? '' }
 
 export type PageDirectory = Omit<DatasetIndex, 'pages'> & {
   pages: number[]
+  // 桌面端按已安装分集提供目录，正文等打开搜索菜单时再读。
+  registers?: { page: number; text: string }[]
+  readLeaves?: () => Promise<readonly (readonly [page: number, text: string])[]>
   lookup: (page: number) => Promise<PageEntry>
 }
 

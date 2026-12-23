@@ -335,7 +335,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
               </Button>
             )}
             <TocMenu toc={toc} available={available} page={pageNo} open={openMenu === 'toc'} onOpenChange={menuChanged('toc')} onSelect={setPageNo} />
-            <SearchMenu toc={toc} available={available} open={openMenu === 'search'} onOpenChange={menuChanged('search')}
+            <SearchMenu directory={index} toc={toc} available={available} open={openMenu === 'search'} onOpenChange={menuChanged('search')}
               onSelect={(page, needle, atEnd) => { setPageNo(page); setLocate({ page, needle, atEnd }) }} />
           </TopBar>
           {/* 标注栏：「线框」「文本」两个分裂按钮；标注状态（载入中、此页暂无标注等）是下面的一行小字。 */}

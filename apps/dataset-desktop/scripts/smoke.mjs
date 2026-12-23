@@ -65,7 +65,9 @@ const startSource = async () => {
     ['data/子集/manifest.json', JSON.stringify({pages:[{page:312,page_id:'kwyd-00312',image_status:'available',image:{path:'images/1.jpg',width:830,height:1441}}]})],
     ['data/子集/labels/coverage.json', '{"pages":[]}'],
     ['data/子集/images/1.jpg', 'jpg 312'],
-    ['data/子集/labels/annotations/kwyd-00312.json', '{}'],
+    ['data/子集/labels/annotations/kwyd-00312.json', JSON.stringify({
+      transcription: '一', layout_detection: {fish_tail_column:{source_register:'{子集上 一部 一}'}}
+    })],
     ['data/丑集/manifest.json', '{"pages":[]}'],
   ].map(([name, value]) => ({ name, bytes:Buffer.from(value) }))
   const waiting = []
@@ -280,6 +282,9 @@ try {
     expect(!after.text.includes('class="kxzd-demo"') && after.text.includes('class="kxzd-dl"'), '下载后应保留分集入口并关闭示例')
     const catalog = await getJson(resumed, '/data/catalog.json')
     expect(catalog.collections.map(c => c.name).join() === '子集', '目录应只包含下好的子集')
+    expect(catalog.collections[0].registers[0][1] === '{子集上 一部 一}', '目录未使用本地鱼尾栏')
+    const rows = await getJson(resumed, '/__app/reader/子集')
+    expect(rows[0][0] === 312 && rows[0][1] === '一', '本地检索文本与标注不符')
     const scan = await get(resumed, '/data/子集/images/1.jpg')
     expect(scan.status === 200 && scan.text === 'jpg 312', `下好的原图读不到：${scan.status} ${scan.text}`)
     // 目录记住了，下次启动直接进这个数据集

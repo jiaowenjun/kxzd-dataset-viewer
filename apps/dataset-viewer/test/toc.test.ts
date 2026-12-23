@@ -182,3 +182,12 @@ test('every entry opens a new stretch of text, counted once where a collection s
   // 部当中的叶、卷首页后面的部目叶不是。
   for (const page of [54, 55, 311, 313, 329, 331, 7415, 7731]) ok(!starts.has(page), `第 ${page} 页`)
 })
+
+test('updated registers replace the installed collection while keeping other collections disabled', () => {
+  const before = [{ title: '子集', page: 310, children: [{ title: '舊部', page: 312 }] }, { title: '丑集', page: 792 }]
+  const directory = { pages: [310, 312], registers: [{ page: 310, text: '{子集上 一}' }, { page: 312, text: '{子集上 一部 一}' }] }
+  const { toc, available } = tocForDirectory(before, directory)
+  deepEqual(tocPath(toc, 312).map(x => x.title), ['子集','子集上','一部'])
+  equal(toc[1].title, '丑集')
+  equal(available.has(792), false)
+})

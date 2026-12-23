@@ -1,4 +1,5 @@
 {
+  "version": "v0.0.2",
   "revision": "65d464d801aa18b6dad066b70574be8d9b7ee1f4",
   "base": "https://www.modelscope.cn/datasets/jiaowenjun/kxzd-ocr/resolve/65d464d801aa18b6dad066b70574be8d9b7ee1f4",
   "files": [

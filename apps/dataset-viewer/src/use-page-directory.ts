@@ -29,7 +29,8 @@ export async function loadDirectory(signal: AbortSignal,
     })
   }
 
-  const catalog: { collections: { name: string; manifest: string }[] } = await readJson('data/catalog.json', signal)
+  type Collection = { name: string; manifest: string; registers?: [number, string][] }
+  const catalog: { collections: Collection[]; installedVersion?: string } = await readJson('data/catalog.json', signal)
   const collections = await Promise.all(catalog.collections.map(async collection => {
     const [manifest, coverage]: [
       { pages: {
@@ -45,6 +46,8 @@ export async function loadDirectory(signal: AbortSignal,
     ])
     const coverageByPage = new Map(coverage.pages.map(item => [item.page, viewerCoverageStatus(item)]))
     return {
+      name: collection.name,
+      registers: collection.registers,
       blank: coverage.pages.filter(item => coverageByPage.get(item.page) === 'blank').map(item => item.page),
       unannotated: coverage.pages.filter(item => coverageByPage.get(item.page) === 'unannotated').map(item => item.page),
       pages: manifest.pages.map(item => {
@@ -68,6 +71,24 @@ export async function loadDirectory(signal: AbortSignal,
     pages: pages.map(item => item.page),
     blank: collections.flatMap(collection => collection.blank),
     unannotated: collections.flatMap(collection => collection.unannotated),
+  }
+  if (catalog.installedVersion) directoryInfo.version = catalog.installedVersion.replace(/^v/, '')
+  const installed = collections.filter(c => c.registers)
+  if (installed.length) {
+    directoryInfo.registers = installed.flatMap(c => c.registers!.map(([page, text]) => ({ page, text })))
+    // 升级前的旧分集可能尚未生成本地索引，仅这些分集读内置快照。
+    directoryInfo.readLeaves = async () => {
+      const rows = await Promise.all(installed.map(async c => {
+        const records: [number, string, string | null][] = await readJson(`__app/reader/${encodeURIComponent(c.name)}`)
+        return records.map(([page, text]) => [page, text] as const)
+      }))
+      const legacy = new Set(collections.filter(c => !c.registers).flatMap(c => c.pages.map(p => p.page)))
+      if (legacy.size) {
+        const { leaves } = await import('virtual:kxzd/search-data')
+        rows.push(leaves.filter(([page]) => legacy.has(page)))
+      }
+      return rows.flat()
+    }
   }
   return pageDirectory(visiblePageDirectory(directoryInfo, options), async bucket =>
     pages.filter(item => Math.floor(item.page / 100) === bucket))

@@ -250,7 +250,8 @@ async fn serve(
   };
   stream.write_all(&body[..sent]).await?;
   if matches!(behavior, Some(Behavior::Stall(_))) {
-    stream.read(&mut buffer).await?;
+    // 挂起响应，直到客户端超时断开连接。
+    while stream.read(&mut buffer).await? != 0 {}
   }
   if matches!(behavior, Some(Behavior::Drip(_))) {
     for byte in &body[sent..] {
@@ -544,4 +545,235 @@ async fn rejects_symlinks_inside_download() {
   d.start(None, Some(vec!["子集".into()])).await.unwrap();
   assert_eq!(settle(&d).await.record.state, State::Failed);
   assert!(!home.path().join("catalog.json").exists());
+}
+
+#[tokio::test]
+async fn installed_annotations_drive_offline_search_and_contents() {
+  let source = sample().await;
+  let mut manifest = source.manifest.clone();
+  let (d, _home) = downloader(manifest.clone());
+  let folder = d.default_dir.join("data/子集/labels/annotations");
+  fs::create_dir_all(&folder).unwrap();
+  let doc = r#"{"transcription":"白 雲貌","source":{"source_page":312},"layout_detection":{"fish_tail_column":{"source_register":"{子集上 一部 一}"}}}"#;
+  let name = "data/子集/labels/annotations/kwyd-00312.json";
+  fs::write(d.default_dir.join(name), doc).unwrap();
+  let mut files: Vec<_> = manifest
+    .files
+    .iter()
+    .map(|f| (f.path.clone(), f.size, f.sha256.clone()))
+    .collect();
+  files.push((name.into(), doc.len() as u64, format!("{:x}", Sha256::digest(doc))));
+  manifest =
+    Manifest::parse(&serde_json::json!({"revision":manifest.revision,"base":manifest.base,"files":files}).to_string())
+      .unwrap();
+  fs::write(d.default_dir.join(".index.json"), serde_json::to_vec(&files).unwrap()).unwrap();
+  let worker = Arc::new(
+    Downloader::with(
+      manifest,
+      d.config_dir.clone(),
+      d.default_dir.clone(),
+      Duration::ZERO,
+      false,
+    )
+    .unwrap(),
+  );
+  worker.start(None, Some(vec!["子集".into()])).await.unwrap();
+  assert_eq!(settle(&worker).await.record.state, State::Done);
+  let cache = d.default_dir.join(".kxzd-reader/子集.json");
+  assert!(cache.is_file(), "完成分集后应生成与标注一致的离线索引");
+  let rows: serde_json::Value = serde_json::from_slice(&fs::read(cache).unwrap()).unwrap();
+  assert_eq!(rows, serde_json::json!([[312, "白 雲貌", "{子集上 一部 一}"]]));
+}
+
+#[tokio::test]
+async fn update_only_changes_installed_files_and_persists_for_future_batches() {
+  let first = sample().await;
+  let (d, _home) = downloader(first.manifest.clone());
+  d.start(None, Some(vec!["子集".into()])).await.unwrap();
+  let old = settle(&d).await;
+  let mut next = sample_with_font(b"updated123").await;
+  next.manifest.revision = "b".repeat(40);
+  next.manifest.version = "v0.0.3".into();
+  let offer = d.offer(next.manifest.clone()).unwrap();
+  assert_eq!((offer.files, offer.bytes), (1, 10));
+  assert_eq!(offer.names, ["子集"]);
+  assert!(d.apply_update("c").await.is_err());
+  next.script(FONT_FILE, [Behavior::Status(404)]);
+  d.apply_update(&next.manifest.revision).await.unwrap();
+  assert_eq!(settle(&d).await.record.state, State::Failed);
+  assert_eq!(fs::read(d.default_dir.join(FONT_FILE)).unwrap(), b"abcdefghij");
+  assert_eq!(
+    Record::load(&d.default_dir).unwrap().unwrap().revision,
+    old.record.revision
+  );
+  assert_eq!(available(&d.default_dir).unwrap().unwrap(), ["子集"]);
+  d.apply_update(&next.manifest.revision).await.unwrap();
+  let done = settle(&d).await;
+  assert_eq!(done.record.state, State::Done, "{done:?}");
+  assert_eq!(done.record.revision, next.manifest.revision);
+  assert_eq!(fs::read(d.default_dir.join(FONT_FILE)).unwrap(), b"updated123");
+  assert!(next.ranges("data/子集/images/1.jpg").is_empty());
+  assert!(next.ranges("data/丑集/manifest.json").is_empty());
+  let again = Arc::new(
+    Downloader::with(
+      first.manifest.clone(),
+      d.config_dir.clone(),
+      d.default_dir.clone(),
+      Duration::ZERO,
+      false,
+    )
+    .unwrap(),
+  );
+  assert_eq!(again.status().record.revision, next.manifest.revision);
+  again.start(None, Some(vec!["丑集".into()])).await.unwrap();
+  let finished = settle(&again).await;
+  assert_eq!(finished.record.state, State::Done, "{finished:?}");
+  assert_eq!(finished.record.completed, ["字体", "子集", "丑集"]);
+  assert_eq!(next.ranges("data/丑集/manifest.json"), [None]);
+  assert!(first.ranges("data/丑集/manifest.json").is_empty());
+}
+
+#[tokio::test]
+async fn fresh_installs_use_the_checked_version_and_reject_older_releases() {
+  let first = sample().await;
+  let (d, _home) = downloader(first.manifest.clone());
+  let mut next = sample().await;
+  next.manifest.revision = "b".repeat(40);
+  next.manifest.version = "v0.0.10".into();
+  assert!(d.offer(next.manifest.clone()).unwrap().fresh);
+  assert_eq!(d.status().version, "v0.0.10");
+  d.start(None, Some(vec!["丑集".into()])).await.unwrap();
+  let done = settle(&d).await;
+  assert_eq!(done.record.state, State::Done, "{done:?}");
+  assert_eq!(done.version, "v0.0.10");
+  assert_eq!(next.ranges(FONT_FILE), [None]);
+  assert!(first.ranges(FONT_FILE).is_empty());
+  assert!(d.offer(next.manifest.clone()).is_err());
+  next.manifest.revision = "c".repeat(40);
+  next.manifest.version = "v0.0.9".into();
+  assert!(d.offer(next.manifest).is_err());
+}
+
+#[tokio::test]
+async fn paused_update_resumes_only_changed_bytes_and_repairs_disk_corruption() {
+  let first = sample().await;
+  let (d, _home) = downloader(first.manifest.clone());
+  d.start(None, Some(vec!["子集".into()])).await.unwrap();
+  assert!(settle(&d).await.ready);
+  let mut next = sample_with_font(b"newcontent").await;
+  next.manifest.revision = "b".repeat(40);
+  next.manifest.version = "v0.0.3".into();
+  let image = "data/子集/images/1.jpg";
+  fs::write(d.default_dir.join(image), b"oops").unwrap();
+  next.script(
+    FONT_FILE,
+    [
+      Behavior::Truncate(3),
+      Behavior::Hold(Arc::new(tokio::sync::Semaphore::new(0))),
+    ],
+  );
+  let offer = d.offer(next.manifest.clone()).unwrap();
+  assert_eq!(offer.files, 1);
+  d.apply_update(&offer.revision).await.unwrap();
+  next.requested(FONT_FILE, 2).await;
+  assert!(d.start(None, None).await.is_err());
+  d.pause();
+  let paused = settle(&d).await;
+  assert_eq!(paused.record.state, State::Paused);
+  assert!(paused.ready);
+  assert_eq!(Record::load(&d.default_dir).unwrap().unwrap().state, State::Done);
+  assert_eq!(fs::read(d.default_dir.join(FONT_FILE)).unwrap(), b"abcdefghij");
+  let again = Arc::new(
+    Downloader::with(
+      first.manifest,
+      d.config_dir.clone(),
+      d.default_dir.clone(),
+      Duration::ZERO,
+      false,
+    )
+    .unwrap(),
+  );
+  again.offer(next.manifest.clone()).unwrap();
+  again.apply_update(&offer.revision).await.unwrap();
+  let done = settle(&again).await;
+  assert_eq!(done.record.state, State::Done, "{done:?}");
+  assert_eq!(
+    next.ranges(FONT_FILE),
+    [None, Some("bytes=3-".into()), Some("bytes=3-".into())]
+  );
+  assert_eq!(fs::read(d.default_dir.join(image)).unwrap(), b"scan");
+  assert_eq!(done.record.total, 14);
+}
+
+#[tokio::test]
+async fn incompatible_release_keeps_the_verified_book() {
+  let first = sample().await;
+  let (d, _home) = downloader(first.manifest.clone());
+  d.start(None, Some(vec!["子集".into()])).await.unwrap();
+  assert!(settle(&d).await.ready);
+  let mut next = sample().await;
+  next.manifest.version = "v0.0.3".into();
+  next.manifest.revision = "b".repeat(40);
+  let path = "data/子集/manifest.json";
+  let bad = br#"{"schema_version":"kxzd-collection-manifest/2.0"}"#;
+  let stage = d
+    .default_dir
+    .join(format!(".kxzd-update-{}/files", next.manifest.revision));
+  fs::create_dir_all(stage.join("data/子集")).unwrap();
+  fs::write(stage.join(path), bad).unwrap();
+  let file = next.manifest.files.iter_mut().find(|f| f.path == path).unwrap();
+  file.size = bad.len() as u64;
+  file.sha256 = format!("{:x}", Sha256::digest(bad));
+  let offer = d.offer(next.manifest).unwrap();
+  d.apply_update(&offer.revision).await.unwrap();
+  assert_eq!(settle(&d).await.record.state, State::Failed);
+  assert_eq!(fs::read(d.default_dir.join(path)).unwrap(), b"{}");
+}
+
+#[tokio::test]
+async fn every_release_replaces_search_and_toc_from_the_verified_annotations() -> Result<()> {
+  let source = sample().await;
+  let (d, _home) = downloader(source.manifest.clone());
+  d.start(None, Some(vec!["子集".into()])).await.unwrap();
+  assert!(settle(&d).await.ready);
+  let name = "data/子集/labels/annotations/kwyd-00312.json";
+  for (rev, version, text, register) in [
+    ("b", "v0.0.3", "舊文", "{子集上 一部 一}"),
+    ("c", "v0.0.4", "新文", "{子集上 人部 一}"),
+  ] {
+    let rev = rev.repeat(40);
+    let bytes = serde_json::to_vec(&serde_json::json!({
+      "transcription": text,
+      "layout_detection": {"fish_tail_column":{"source_register":register}}
+    }))?;
+    let staged = d.default_dir.join(format!(".kxzd-update-{rev}/files/{name}"));
+    fs::create_dir_all(staged.parent().unwrap())?;
+    fs::write(&staged, &bytes)?;
+    let mut files = source.manifest.files.clone();
+    files.push(manifest::RemoteFile {
+      path: name.into(),
+      size: bytes.len() as u64,
+      sha256: format!("{:x}", Sha256::digest(&bytes)),
+    });
+    let target = Manifest::checked(version.into(), rev.clone(), source.manifest.base.clone(), files)?;
+    let offer = d.offer(target)?;
+    assert_eq!(offer.files, 1);
+    assert_eq!(d.status().offer.unwrap().version, version);
+    d.apply_update(&rev).await?;
+    let done = settle(&d).await;
+    assert_eq!(done.record.state, State::Done, "{done:?}");
+    assert!(done.offer.is_none());
+    let index = fs::read(d.default_dir.join(reader::cache("子集")))?;
+    let labels = fs::read(d.default_dir.join(reader::registers("子集")))?;
+    assert_eq!(
+      serde_json::from_slice::<serde_json::Value>(&index)?,
+      serde_json::json!([[312, text, register]])
+    );
+    assert_eq!(
+      serde_json::from_slice::<serde_json::Value>(&labels)?,
+      serde_json::json!([[312, register]])
+    );
+    assert!(source.ranges(name).is_empty());
+  }
+  Ok(())
 }

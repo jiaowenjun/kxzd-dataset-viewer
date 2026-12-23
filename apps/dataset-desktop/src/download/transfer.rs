@@ -62,7 +62,7 @@ fn network_error(error: reqwest::Error) -> String {
   }
 }
 
-fn destination(root: &Path, name: &str) -> Result<(PathBuf, PathBuf)> {
+pub(super) fn destination(root: &Path, name: &str) -> Result<(PathBuf, PathBuf)> {
   let mut parent = root.to_path_buf();
   ensure!(root.is_dir() && !root.is_symlink(), "下载目录不可用");
   let (dirs, _) = name.rsplit_once('/').unwrap();
@@ -92,7 +92,7 @@ fn destination(root: &Path, name: &str) -> Result<(PathBuf, PathBuf)> {
   Ok((path, part))
 }
 
-async fn valid(path: &Path, f: &RemoteFile) -> Result<bool> {
+pub(super) async fn valid(path: &Path, f: &RemoteFile) -> Result<bool> {
   if !path.try_exists()? || path.metadata()?.len() != f.size {
     return Ok(false);
   }
@@ -128,10 +128,10 @@ impl Downloader {
     });
     let reused = valid(&path, f).await?;
     if !reused {
-      if let Some(name) = f.group() {
+      if let Some(name) = f.group().filter(|_| job.install.is_none()) {
         job.invalidate(name)?;
       }
-      let url = format!("{}/{}", self.manifest.base.trim_end_matches('/'), f.path);
+      let url = format!("{}/{}", job.manifest.base.trim_end_matches('/'), f.path);
       let mut retries = 0;
       let mut checkpoint = None;
       let mut bad_hashes = 0;

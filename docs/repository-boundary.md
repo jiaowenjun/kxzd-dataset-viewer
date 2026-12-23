@@ -60,7 +60,7 @@
 
 1. 查看器读取 `kxzd-collection-catalog/1.0`、`kxzd-collection-manifest/1.0` 和 `kangxi-page-annotation/2.0`，不读取旧版根级清单布局或单页标注格式。
 2. 数据仓库先定义并发布格式变更。分集清单或标注格式变化时，两边各自更新，并锁定新的数据提交。
-3. 修改数据后，查看器维护者更新锁文件并生成新的派生检索数据，再发布新的查看器版本。
+3. 兼容格式的数据更新可独立发布到 ModelScope。桌面用户通过「文件 › 检查数据集更新…」升级已下载分集，App 在本机生成目录和检索索引。Web 站点和内置示例的构建快照仍由查看器维护者更新锁文件并生成派生数据。
 4. 查看器需求需要修改正式标注或清单时，在 `kxzd-ocr-dataset` 单独提交数据变更。应用仓库不回写数据仓库。
 5. 不用 Git submodule 或长期浮动分支读取数据。正式构建使用带摘要的固定数据提交。
 
@@ -71,7 +71,7 @@
 - 需要视觉验收时只放经许可、可再分发的样例。未核实来源和许可的真实扫描图、字体不进入新仓库。
 - 全书检索文本和目录从指定数据 checkout 生成到 `DATASET_GENERATED_DIR`，作为本机或 CI 的构建输入，不提交在应用源码中。
 - Windows 手动构建工作流运行查看器和桌面端测试，并构建安装包。独立 PR CI 尚未配置。未来如增加轻量 PR CI，应先将全量数据测试分层，再使用合成 fixture 运行快速用例。
-- `apps/dataset-desktop/src/modelscope.json` 随查看器发布，固定 ModelScope 提交、下载地址以及字体和 13 个正文分集的原始路径、文件长度与 SHA-256。
+- `apps/dataset-desktop/src/modelscope.json` 是旧安装兼容基线。桌面端在运行时按[数据集发布约定](../apps/dataset-desktop/README.md#构建与运行)获取独立数据版本，将 ModelScope 提交、下载地址、文件路径、长度与 SHA-256 固定在下载目录。
 
 ## 迁移记录
 

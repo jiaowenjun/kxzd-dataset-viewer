@@ -108,6 +108,11 @@ fn main() {
     .on_menu_event(|app, event| match event.id().as_ref() {
       "open-dataset" => pick_dataset(app),
       "reveal-dataset" => reveal_dataset(app),
+      "check-dataset" => {
+        if let Some(window) = app.get_webview_window("main") {
+          let _ = window.eval("window.dispatchEvent(new Event('kxzd-check-dataset'))");
+        }
+      }
       "reload" => reload(app),
       #[cfg(not(target_os = "macos"))]
       "about" => show_about(app),
@@ -180,7 +185,7 @@ fn main() {
       downloader.set_on_complete({
         let server = server.clone();
         move |dir| {
-          if server.usable_dataset().is_none() {
+          if server.usable_dataset().as_deref().is_none_or(|current| current == dir) {
             server.select(Some(dir.to_path_buf()));
           }
         }
@@ -226,6 +231,7 @@ fn build_menu(handle: &AppHandle) -> Result<(Menu<tauri::Wry>, MenuItem<tauri::W
   let name = handle.package_info().name.clone();
   let open = MenuItem::with_id(handle, "open-dataset", "打开数据集目录…", true, Some("CmdOrCtrl+O"))?;
   let reveal = MenuItem::with_id(handle, "reveal-dataset", reveal_label(), false, None::<&str>)?;
+  let check = MenuItem::with_id(handle, "check-dataset", "检查数据集更新…", true, None::<&str>)?;
   let reload = MenuItem::with_id(handle, "reload", "重新载入", true, Some("CmdOrCtrl+R"))?;
   let edit = Submenu::with_items(handle, "编辑", true, &[
     &PredefinedMenuItem::undo(handle, Some("撤销"))?,
@@ -256,7 +262,7 @@ fn build_menu(handle: &AppHandle) -> Result<(Menu<tauri::Wry>, MenuItem<tauri::W
       &PredefinedMenuItem::separator(handle)?,
       &PredefinedMenuItem::quit(handle, Some(&format!("退出{name}")))?,
     ])?,
-    &Submenu::with_items(handle, "文件", true, &[&open, &reveal])?,
+    &Submenu::with_items(handle, "文件", true, &[&open, &reveal, &check])?,
     &edit,
     &view,
     &Submenu::with_items(handle, "窗口", true, &[
@@ -272,6 +278,7 @@ fn build_menu(handle: &AppHandle) -> Result<(Menu<tauri::Wry>, MenuItem<tauri::W
     &Submenu::with_items(handle, "文件", true, &[
       &open,
       &reveal,
+      &check,
       &PredefinedMenuItem::separator(handle)?,
       &PredefinedMenuItem::quit(handle, Some(&format!("退出{name}")))?,
     ])?,

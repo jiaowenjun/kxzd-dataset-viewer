@@ -57,7 +57,7 @@ export function tocFromRegisters(leaves: Register[]): TocNode[] {
 }
 
 // 兼容旧目录，移除尚未开放的卷首和跳过的空白页。未下载分集的条目仍置灰。
-export function tocForDirectory(nodes: TocNode[], directory: Pick<PageDirectory, 'pages' | 'blank'>) {
+export function tocForDirectory(nodes: TocNode[], directory: Pick<PageDirectory, 'pages' | 'blank' | 'registers'>) {
   const available = new Set(directory.pages)
   const skipped = new Set(directory.blank?.filter(page => !available.has(page)))
 
@@ -68,7 +68,14 @@ export function tocForDirectory(nodes: TocNode[], directory: Pick<PageDirectory,
     if (target === undefined) return []
     return remaining?.length ? [{ title, page: target, children: remaining }] : [{ title, page: target }]
   })
-  return { toc: prune(nodes), available }
+  let toc = prune(nodes)
+  if (directory.registers?.length) {
+    const registers = directory.registers.filter(r => available.has(r.page) && r.page >= FIRST_READING_PAGE)
+    const local = tocFromRegisters(registers.sort((a, b) => a.page - b.page))
+    const installed = new Set(local.map(node => node.title))
+    toc = [...toc.filter(node => !installed.has(node.title)), ...local].sort((a, b) => a.page - b.page)
+  }
+  return { toc, available }
 }
 
 export interface TocRow {

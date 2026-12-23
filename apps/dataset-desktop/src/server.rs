@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio_util::io::ReaderStream;
 
-use crate::download::Downloader;
+use crate::download::{reader, Downloader};
 use crate::site::{annotation_file, dataset_problem, resolve};
 
 /// 打开内置示例时注入首页的提示条（demo-notice.html）：说明这是示例，提供
@@ -120,6 +120,8 @@ impl Server {
       .route("/__app/download", get(|State(server): State<Arc<Server>>| async move {Json(server.downloader.status())}))
       .route("/__app/download/start", post(start_in_fixed_dir))
       .route("/__app/download/pause", post(pause_download))
+      .route("/__app/download/check", post(check_update))
+      .route("/__app/download/update", post(apply_update))
       .with_state(self.clone())
   }
 
@@ -135,6 +137,8 @@ impl Server {
       .route("/__app/download", get(download_status))
       .route("/__app/download/start", post(start_download))
       .route("/__app/download/pause", post(pause_download))
+      .route("/__app/download/check", post(check_update))
+      .route("/__app/download/update", post(apply_update))
       .route("/__app/download/place", post(place_download))
       .route("/{*path}", any(serve_file))
       .layer(axum::middleware::from_fn(log_requests))
@@ -357,6 +361,12 @@ async fn serve_file(
     Some(root) if path == "fonts.css" && !root.join("fonts.css").is_file() && root.join("fonts").is_dir() => {
       respond(FONT_CSS, "text/css; charset=utf-8")
     }
+    Some(root) if path.starts_with("__app/reader/") => {
+      let name = &path["__app/reader/".len()..];
+      let ready = crate::download::available(&root).ok().flatten().unwrap_or_default();
+      if !ready.iter().any(|item| item == name) { return StatusCode::NOT_FOUND.into_response() }
+      send_file(reader::local(&root, name), head, Cache::None).await
+    }
     Some(root) if path == "data/catalog.json" => {
       if let Ok(Some(names)) = crate::download::available(&root) {
         let Ok(bytes) = tokio::fs::read(root.join(&path)).await else { return StatusCode::NOT_FOUND.into_response() };
@@ -367,6 +377,20 @@ async fn serve_file(
           return StatusCode::INTERNAL_SERVER_ERROR.into_response();
         };
         collections.retain(|item| names.iter().any(|name| item["name"] == *name));
+        for item in collections {
+          let Some(name) = item["name"].as_str() else { continue };
+          let path = root.join(reader::registers(name));
+          if reader::local(&root, name).is_some() && !path.is_symlink() {
+            if let Ok(bytes) = tokio::fs::read(path).await {
+              if let Ok(labels) = serde_json::from_slice::<Vec<(u32, String)>>(&bytes) {
+                item["registers"] = serde_json::json!(labels);
+              }
+            }
+          }
+        }
+        if let Some(version) = server.downloader.installed_version(&root) {
+          catalog["installedVersion"] = version.into();
+        }
         return respond(catalog.to_string().as_bytes(), "application/json");
       }
       send_file(resolve(&root, &path), head, Cache::None).await
@@ -606,6 +630,35 @@ async fn start_download(
   match server.downloader.start(selection.dir.map(PathBuf::from), selection.names).await {
     Ok(status) => Json(status).into_response(),
     Err(message) => problem(StatusCode::BAD_REQUEST, message),
+  }
+}
+
+async fn check_update(State(server): State<Arc<Server>>, headers: HeaderMap) -> Response {
+  if !from_app_page(&headers, server.port) {
+    return StatusCode::FORBIDDEN.into_response();
+  }
+  match server.downloader.check_update().await {
+    Ok(offer) => Json(offer).into_response(),
+    Err(e) => problem(StatusCode::BAD_REQUEST, format!("{e:#}")),
+  }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct UpdateRequest {
+  revision: String,
+}
+
+async fn apply_update(
+  State(server): State<Arc<Server>>, headers: HeaderMap, request: Option<Json<UpdateRequest>>,
+) -> Response {
+  if !from_app_page(&headers, server.port) {
+    return StatusCode::FORBIDDEN.into_response();
+  }
+  let Some(Json(request)) = request else { return StatusCode::BAD_REQUEST.into_response() };
+  match server.downloader.apply_update(&request.revision).await {
+    Ok(status) => Json(status).into_response(),
+    Err(e) => problem(StatusCode::BAD_REQUEST, format!("{e:#}")),
   }
 }
 
@@ -1169,6 +1222,8 @@ mod tests {
       ("POST", "/__app/download/start"),
       ("POST", "/__app/download/pause"),
       ("POST", "/__app/download/place"),
+      ("POST", "/__app/download/check"),
+      ("POST", "/__app/download/update"),
       ("POST", "/__app/open"),
       ("POST", "/__app/pick"),
     ] {
@@ -1269,6 +1324,11 @@ mod tests {
     assert!(!body.contains(DEMO_NOTICE) && body.contains(DOWNLOAD_UI));
     let catalog = text(send(&router, "GET", "/data/catalog.json").await).await;
     assert!(catalog.contains("子集") && !catalog.contains("丑集"), "{catalog}");
+    assert!(catalog.contains("registers"), "{catalog}");
+    let local = send(&router, "GET", "/__app/reader/%E5%AD%90%E9%9B%86").await;
+    assert_eq!(local.headers()[header::CACHE_CONTROL], "no-store");
+    assert_eq!(text(local).await, "[]");
+    assert_eq!(send(&router, "GET", "/__app/reader/%E4%B8%91%E9%9B%86").await.status(), StatusCode::NOT_FOUND);
     assert!(std::fs::read_to_string(dir.join("data/catalog.json")).unwrap().contains("丑集"));
     assert!(text(send(&router,"GET","/fonts.css").await).await.contains("GujiLarge"));
     let scan = send(&router, "GET", "/data/%E5%AD%90%E9%9B%86/images/1.jpg").await;
