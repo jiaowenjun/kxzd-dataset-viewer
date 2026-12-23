@@ -1,4 +1,4 @@
-import { Copy, PencilLine, Search, Share2 } from 'lucide-react'
+import { Copy, PencilLine, Search } from 'lucide-react'
 import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { selectionText, type OcrRange, type OcrText } from './ocr-selection'
@@ -128,7 +128,6 @@ function SelectionMenu({ menu, position, orientation, ocr, range, onClose, onSea
   const actions = [
     { label: copyFailed ? '复制失败' : '复制', icon: Copy, run: text.copy ? copy : undefined },
     { label: '搜索', icon: Search, run: text.search.trim() ? search : undefined },
-    { label: '分享', icon: Share2 },
     { label: '校对勘误', icon: PencilLine, run: onProofread && (() => { onClose(); onProofread() }) },
   ]
 
