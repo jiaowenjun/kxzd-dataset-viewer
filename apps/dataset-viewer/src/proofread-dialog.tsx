@@ -1,5 +1,5 @@
 import { PencilLine, X } from 'lucide-react'
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react'
 import type { PageDirectory } from './catalog'
 import { loadAnnotations } from './load-annotations'
 import { sheetScan } from './ocr-paper'
@@ -14,6 +14,17 @@ import type { TocPlace } from './toc'
 import { useRenderSmallFont } from './use-render-small-font'
 
 type ScanRef = RefObject<HTMLElement | null>
+
+// 与 dataset.css 的窄屏断点一致：宽屏的校对面板列间距为 32px，窄屏保持 28px。
+const WIDE_QUERY = '(min-width: 721px)'
+
+const ERROR_TYPES = [
+  { key: 'glyph', label: '字错' },
+  { key: 'space', label: '空格错' },
+  { key: 'title', label: '书名框错' },
+] as const
+
+type ProofreadError = typeof ERROR_TYPES[number]['key']
 
 // 遮罩只栅格化字格，不缩小底图。按小字格的比例生成，随裁片一起缩放。
 function makeScanCrop(polygons: Polygon[], page: Size, focus: boolean) {
@@ -100,6 +111,7 @@ type ProofreadProps = {
   directory: PageDirectory
   place: TocPlace
   cssFonts: boolean | undefined
+  onSubmit?: (errors: readonly ProofreadError[]) => void
   onClose: () => void
 }
 
@@ -121,7 +133,7 @@ async function previousPageHeadword(directory: PageDirectory, page: number, sign
   }
 }
 
-export function ProofreadDialog({ scan, data, layout, selection, range, directory, place, cssFonts, onClose }: ProofreadProps) {
+export function ProofreadDialog({ scan, data, layout, selection, range, directory, place, cssFonts, onSubmit, onClose }: ProofreadProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const font = useRenderSmallFont(cssFonts, true)
   const proof = useMemo(() => data.ocr && proofreadSelection(data.ocr, layout, selection), [data.ocr, layout, selection])
@@ -144,6 +156,7 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
   const headwords = useMemo(() => data.ocr ? pageHeadwords(data.ocr, layout) : [], [data.ocr, layout])
   const localHeadword = useMemo(() => headwordAt(headwords, range.start)?.text, [headwords, range.start])
   const [previousHeadword, setPreviousHeadword] = useState<string>()
+  const [errors, setErrors] = useState<ReadonlySet<ProofreadError>>(() => new Set())
 
   useEffect(() => {
     setPreviousHeadword(undefined)
@@ -157,6 +170,20 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
 
   const parts = [place.volume, place.radical, localHeadword ?? previousHeadword].filter((part): part is string => !!part)
 
+  const toggleError = (error: ProofreadError) => setErrors(current => {
+    const next = new Set(current)
+    if (next.has(error)) next.delete(error)
+    else next.add(error)
+    return next
+  })
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!errors.size) return
+    onSubmit?.([...errors])
+    dialog.current?.close()
+  }
+
   useLayoutEffect(() => {
     if (!dialog.current?.open) dialog.current?.showModal()
     if (!source || !render) return
@@ -164,8 +191,9 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
     const b = render.bounds
     const resize = () => {
       // 对齐两张裁片的上下沿，各自保留宽高比。短选区放大，长选区完整放进视口。
-      // 左侧竖排的位置栏宽 28px，栏间距和裁片间距也各 28px；裁片宽度预算为窗口宽度减 140px。
-      const width = Math.min(1080, window.innerWidth - 80) - 60
+      // 左侧位置栏宽 28px，右侧错误类别栏宽 120px；宽屏三处间距 32px，窄屏 28px。
+      const gap = window.matchMedia(WIDE_QUERY).matches ? 32 : 28
+      const width = Math.min(1080, window.innerWidth - 80) - 208 - (gap - 28) * 3
       setHeight(Math.max(1, Math.min(b.height * 1.35, window.innerHeight - 146,
         width / (a.width / a.height + b.width / b.height))))
     }
@@ -210,6 +238,21 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
               <span>{part}</span>
             </Fragment>)}
           </aside>}
+          <form className="proof-errors" onSubmit={submit}>
+            <fieldset aria-label="错误类别">
+              {ERROR_TYPES.map(({ key, label }) => (
+                <label key={key} className="proof-error-option">
+                  <input type="checkbox" name="proofread-error" value={key}
+                    checked={errors.has(key)} onChange={() => toggleError(key)} />
+                  <span>{label}</span>
+                </label>
+              ))}
+            </fieldset>
+            <div className="proof-actions">
+              <button type="button" onClick={() => dialog.current?.close()}>取消</button>
+              <button type="submit" disabled={!errors.size}>提交</button>
+            </div>
+          </form>
         </div>
         {selection.cellIds.size > selection.polygons.length && <p>部分字格缺少原图坐标</p>}
       </div>
