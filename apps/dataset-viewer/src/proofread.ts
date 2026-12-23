@@ -1,9 +1,24 @@
 import { ocrPaper, sheetScan } from './ocr-paper.ts'
-import { grid, type Item, type PageLayout } from './renderer/page-layout.ts'
+import type { OcrText } from './ocr-selection.ts'
+import { grid, type Item, type LayoutCell, type PageLayout } from './renderer/page-layout.ts'
 import type { Polygon } from './scan-annotations.ts'
 import type { Size } from './scan-zoom.ts'
 
 type Crop = Size & { x: number; y: number }
+type Selection = { cellIds: ReadonlySet<string>; polygons: Polygon[] }
+type GridBox = [number, number, number, number]
+
+type PositionedCell = {
+  cell: LayoutCell
+  box: GridBox
+  band: number
+}
+
+type ImplicitSpace = {
+  band: number
+  cells: { cellId: string; box: GridBox }[]
+  scanPolygon: Polygon | null
+}
 
 export function cropBounds(polygons: Polygon[], page: Size, padding: number): Crop | null {
   const points = polygons.flat()
@@ -69,6 +84,16 @@ export function cropLayout(layout: PageLayout, selected: ReadonlySet<string>): P
   return filterLayout(layout, cellId => selected.has(cellId))
 }
 
+// 选区只在同一列内：同一大列的大字，或同一小列的小字。大字占满整个大列，小字分属大列里的一个小列，
+// 所以按字的种类加横坐标来区分。只有跨列的选区才需要遮罩突出。
+export function singleColumn(selected: PageLayout): boolean {
+  const columns = new Set<string>()
+  for (const item of [...selected.raised, ...selected.bands.flatMap(band => band.items)]) {
+    columns.add(`${item.kind}${item.box[0]}`)
+  }
+  return columns.size <= 1
+}
+
 function renderGrid(page: number, layout: PageLayout) {
   const { sheet, paper } = ocrPaper(sheetScan, page, grid, layout.register)!
   const left = sheet.paddingLeft + paper.padding.left + 1
@@ -84,8 +109,104 @@ export function cropContext(page: number, layout: PageLayout, bounds: Crop, dimO
   return filterLayout(layout, (_cellId, box) => intersects(box), dimOutside)
 }
 
-// 以 MatrixPage 同一张原尺寸纸面为基准。细框占 1px，抬头从正文上沿往上数两格。
-export function renderBounds(page: number, layout: PageLayout) {
+function positionedCells(layout: PageLayout): PositionedCell[] {
+  const result: PositionedCell[] = []
+  for (const [band, column] of layout.bands.entries()) {
+    for (const item of column.items) {
+      if (item.kind === 'small') {
+        const [left, top, right] = item.box
+        item.cells.forEach((cell, index) => result.push({
+          cell,
+          box: [left, top + index, right, top + index + 1],
+          band,
+        }))
+      } else result.push({ cell: item, box: item.box, band })
+    }
+  }
+  return result
+}
+
+function pointOnCell(box: GridBox, points: Polygon, x: number, y: number): [number, number] | null {
+  if (points.length !== 4) return null
+  const [left, top, right, bottom] = box
+  if (right <= left || bottom <= top) return null
+  const u = (x - left) / (right - left)
+  const v = (y - top) / (bottom - top)
+  const [a, b, c, d] = points
+  const topX = a[0] + (b[0] - a[0]) * u
+  const topY = a[1] + (b[1] - a[1]) * u
+  const bottomX = d[0] + (c[0] - d[0]) * u
+  const bottomY = d[1] + (c[1] - d[1]) * u
+  return [topX + (bottomX - topX) * v, topY + (bottomY - topY) * v]
+}
+
+function gapBetween(previous: PositionedCell, next: PositionedCell, ocr: OcrText): ImplicitSpace | null {
+  if (previous.band !== next.band) return null
+  const [left, , right, bottom] = previous.box
+  const [nextLeft, nextTop, nextRight] = next.box
+  const gapLeft = Math.max(left, nextLeft)
+  const gapRight = Math.min(right, nextRight)
+  const gapHeight = nextTop - bottom
+  // 只补同一小列里相邻内容之间的短空格，段间空白和跨列距离仍保持原样。
+  if (gapLeft >= gapRight || gapHeight < 1 || gapHeight > 2) return null
+  const before = ocr.cells.get(previous.cell.cellId)?.points
+  const after = ocr.cells.get(next.cell.cellId)?.points
+  let scanPolygon: Polygon | null = null
+  if (before && after) {
+    const p0 = pointOnCell(previous.box, before, gapLeft, bottom)
+    const p1 = pointOnCell(previous.box, before, gapRight, bottom)
+    const p2 = pointOnCell(next.box, after, gapRight, nextTop)
+    const p3 = pointOnCell(next.box, after, gapLeft, nextTop)
+    if (p0 && p1 && p2 && p3) scanPolygon = [p0, p1, p2, p3]
+  }
+  return {
+    band: previous.band,
+    cells: Array.from({ length: gapHeight }, (_, index) => ({
+      cellId: `proofread-space-${previous.cell.cellId}-${next.cell.cellId}-${index}`,
+      box: [gapLeft, bottom + index, gapRight, bottom + index + 1],
+    })),
+    scanPolygon,
+  }
+}
+
+function withImplicitSpaces(layout: PageLayout, spaces: ImplicitSpace[]): PageLayout {
+  if (!spaces.length) return layout
+  const bands = layout.bands.map((band, index) => {
+    const additions = spaces.filter(space => space.band === index).flatMap(space => space.cells.map(({ cellId, box }) => ({
+      kind: 'small' as const,
+      box,
+      cells: [{ cellId, text: ' ', empty: true }],
+    })))
+    return additions.length
+      ? { ...band, items: [...band.items, ...additions].sort((a, b) => a.box[1] - b.box[1] || b.box[0] - a.box[0]) }
+      : band
+  })
+  return { ...layout, bands }
+}
+
+// 勘误预览按版面读序纳入选中内容之间未建档的空格，普通文本选区映射保持不变。
+export function proofreadSelection(ocr: OcrText, layout: PageLayout, selection: Selection) {
+  const positioned = positionedCells(layout)
+  const spaces: ImplicitSpace[] = []
+  for (let i = 1; i < positioned.length; i++) {
+    const previous = positioned[i - 1]
+    const next = positioned[i]
+    if (!selection.cellIds.has(previous.cell.cellId) || !selection.cellIds.has(next.cell.cellId)) continue
+    const gap = gapBetween(previous, next, ocr)
+    if (gap) spaces.push(gap)
+  }
+  const cellIds = new Set(selection.cellIds)
+  for (const space of spaces) for (const cell of space.cells) cellIds.add(cell.cellId)
+  const proofLayout = withImplicitSpaces(layout, spaces)
+  return {
+    cellIds,
+    layout: proofLayout,
+    scanPolygons: [...selection.polygons, ...spaces.flatMap(space => space.scanPolygon ? [space.scanPolygon] : [])],
+  }
+}
+
+// 以 MatrixPage 同一张原尺寸纸面为基准。细框占 1px，抬头从正文上沿往上数两格。padding 以字格计。
+export function renderBounds(page: number, layout: PageLayout, padding = 0.1) {
   const { sheet, paper } = ocrPaper(sheetScan, page, grid, layout.register)!
   const left = sheet.paddingLeft + paper.padding.left + 1
   const top = sheet.paddingTop + paper.padding.top + 1
@@ -94,35 +215,19 @@ export function renderBounds(page: number, layout: PageLayout) {
     [left + x * paper.unit, top + y * paper.unitV],
     [left + right * paper.unit, top + bottom * paper.unitV],
   ])
-  return cropBounds(corners, sheetScan, paper.unit * 0.1)
+  return cropBounds(corners, sheetScan, paper.unit * padding)
 }
 
-export function renderPolygons(page: number, layout: PageLayout): Polygon[] {
-  const { x, y } = renderGrid(page, layout)
-  const result: Polygon[] = []
-  const add = ([left, top, right, bottom]: [number, number, number, number]) => {
-    result.push([[x(left), y(top)], [x(right), y(top)], [x(right), y(bottom)], [x(left), y(bottom)]])
-  }
-  for (const item of [...layout.raised, ...layout.bands.flatMap(band => band.items)]) {
-    if (item.kind === 'small') {
-      const [left, top, right] = item.box
-      item.cells.forEach((_, index) => add([left, top + index, right, top + index + 1]))
-    } else add(item.box)
-  }
-  return result
-}
-
-// 在字格并集的位图上正反各扫一遍，求到选区的加权曼哈顿距离。竖排中跨列比同行上下更远，
-// 否则旁边一列全选时，首列上方和末列下方的余字都会离选区一样近。across 是横向一步的权重。
-export function selectionDistances(inside: ArrayLike<number>, width: number, across = 12) {
+// 在字格并集的位图上正反各扫一遍，求每个采样点到选区的曼哈顿距离，变暗遮罩的羽化带按它展开。
+export function selectionDistances(inside: ArrayLike<number>, width: number) {
   const distances = Float32Array.from(inside, pixel => pixel ? 0 : Infinity)
   for (let i = 0; i < distances.length; i++) {
     if (i >= width) distances[i] = Math.min(distances[i], distances[i - width] + 1)
-    if (i % width) distances[i] = Math.min(distances[i], distances[i - 1] + across)
+    if (i % width) distances[i] = Math.min(distances[i], distances[i - 1] + 1)
   }
   for (let i = distances.length - 1; i >= 0; i--) {
     if (i + width < distances.length) distances[i] = Math.min(distances[i], distances[i + width] + 1)
-    if ((i + 1) % width) distances[i] = Math.min(distances[i], distances[i + 1] + across)
+    if ((i + 1) % width) distances[i] = Math.min(distances[i], distances[i + 1] + 1)
   }
   return distances
 }

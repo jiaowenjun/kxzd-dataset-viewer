@@ -2,7 +2,7 @@ import { PencilLine, X } from 'lucide-react'
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { sheetScan } from './ocr-paper'
 import type { projectSelection } from './ocr-selection'
-import { cropBounds, cropContext, cropLayout, renderPolygons, renderBounds, selectionDistances } from './proofread'
+import { cropBounds, cropContext, cropLayout, proofreadSelection, renderBounds, selectionDistances, singleColumn } from './proofread'
 import { MatrixPage } from './renderer/MatrixPage'
 import type { PageLayout } from './renderer/page-layout'
 import type { Polygon, ScanAnnotations } from './scan-annotations'
@@ -10,24 +10,13 @@ import type { Size } from './scan-zoom'
 import { useRenderSmallFont } from './use-render-small-font'
 
 type ScanRef = RefObject<HTMLElement | null>
-type ScanMode = 'blurred' | 'dimmed'
-type RenderMode = 'hidden' | ScanMode
 
-const scanModes: { value: ScanMode; label: string }[] = [
-  { value: 'blurred', label: '模糊' },
-  { value: 'dimmed', label: '变暗' },
-]
-const renderModes: { value: RenderMode; label: string }[] = [
-  { value: 'hidden', label: '隐藏' },
-  { value: 'blurred', label: '模糊' },
-  { value: 'dimmed', label: '变暗' },
-]
-
-// 遮罩只栅格化字格，不缩小底图。按小字格的比例生成三层渐变，随裁片一起缩放。
-function makeScanCrop(polygons: Polygon[], page: Size) {
+// 遮罩只栅格化字格，不缩小底图。按小字格的比例生成，随裁片一起缩放。
+function makeScanCrop(polygons: Polygon[], page: Size, focus: boolean) {
   const unit = page.width / 20
-  const bounds = cropBounds(polygons, page, unit * 0.1)
-  if (!bounds) return null
+  // 跨列选区四周留十分之一格的边距。单列选区裁到选区本身，免得两侧露出相邻列的窄条。
+  const bounds = cropBounds(polygons, page, focus ? unit * 0.1 : 0)
+  if (!bounds || !focus) return bounds && { bounds, dim: null }
   const canvas = document.createElement('canvas')
   const samples = 24
   const width = canvas.width = Math.ceil(bounds.width * samples / unit)
@@ -41,21 +30,7 @@ function makeScanCrop(polygons: Polygon[], page: Size) {
     ctx.fill()
   }
   const pixels = ctx.getImageData(0, 0, width, height)
-  const inside = new Uint32Array(pixels.data.buffer)
-  const distances = selectionDistances(inside, width)
-  // 变暗的羽化带各方向等宽，用等权距离。下面会改写像素，要先算好。
-  const feather = selectionDistances(inside, width, 1)
-  const masks = [
-    { from: 0, to: 0.35, blur: 0.06 },
-    { from: 0.3, to: 1.6, blur: 0.11 },
-    { from: 1.2, to: 7, blur: 0.24 },
-  ].filter(({ from }) => distances.some(d => d > from * samples)).map(({ from, to, blur }) => {
-    for (let i = 0; i < distances.length; i++) {
-      pixels.data[i * 4 + 3] = 255 * (distances[i] / samples - from) / (to - from)
-    }
-    ctx.putImageData(pixels, 0, 0)
-    return { image: `url(${canvas.toDataURL()})`, radius: unit * blur }
-  })
+  const feather = selectionDistances(new Uint32Array(pixels.data.buffer), width)
   // 羽化带从选区外沿平滑升起，宽度 band 以采样点计，放不进裁片的部分由裁片边缘截断。
   const band = samples * 0.1
   for (let i = 0; i < feather.length; i++) {
@@ -63,13 +38,13 @@ function makeScanCrop(polygons: Polygon[], page: Size) {
     pixels.data[i * 4 + 3] = 255 * t * t * (3 - 2 * t)
   }
   ctx.putImageData(pixels, 0, 0)
-  return { bounds, masks, dim: { image: `url(${canvas.toDataURL()})`, radius: unit * 0.03 } }
+  return { bounds, dim: { image: `url(${canvas.toDataURL()})`, radius: unit * 0.03 } }
 }
 
 type ProofCrop = NonNullable<ReturnType<typeof makeScanCrop>>
 
 // 直接从阅读器已解码的图像裁切，不包含线框与选区黄底。高清图到达后原位替换预览裁片。
-function ScanCrop({ scan, page, crop, height, mode }: { scan: ScanRef; page: Size; crop: ProofCrop; height: number; mode: ScanMode }) {
+function ScanCrop({ scan, page, crop, height }: { scan: ScanRef; page: Size; crop: ProofCrop; height: number }) {
   const figure = useRef<HTMLDivElement>(null)
   const scale = height / crop.bounds.height
   useLayoutEffect(() => {
@@ -82,7 +57,6 @@ function ScanCrop({ scan, page, crop, height, mode }: { scan: ScanRef; page: Siz
       if (!image?.naturalWidth) return
       const sx = image.naturalWidth / page.width
       const sy = image.naturalHeight / page.height
-      // 模式切换会销毁并新建模糊层 canvas。每次绘制时重新查询，不能复用旧节点集合。
       const targets = root.querySelectorAll('canvas')
       targets.forEach((target, index) => {
         // 模糊层无需保留整页分辨率。
@@ -97,18 +71,13 @@ function ScanCrop({ scan, page, crop, height, mode }: { scan: ScanRef; page: Siz
     const observer = new MutationObserver(draw)
     observer.observe(pane, { subtree: true, attributes: true, attributeFilter: ['data-ready'] })
     return () => observer.disconnect()
-  }, [scan, page, crop, mode])
+  }, [scan, page, crop])
   return (
       <div ref={figure} className="proof-crop" aria-hidden="true" style={{ height, width: scale * crop.bounds.width }}>
         <canvas />
-        {/* WebKit 的 backdrop-filter 与 mask 一起用时会漏掉模糊，直接对扫描图的各层做滤镜。 */}
-        {mode === 'blurred' && crop.masks.map(({ image, radius }) => (
-          <div key={radius} className="proof-mask" style={{ maskImage: image, filter: `blur(${radius * scale}px)` }}>
-            <canvas />
-          </div>
-        ))}
-        {/* 变暗：选区外先垫一层轻微模糊，再压暗。 */}
-        {mode === 'dimmed' && <>
+        {/* 变暗：选区外先垫一层轻微模糊，再压暗。WebKit 的 backdrop-filter 与 mask 一起用时会漏掉模糊，
+            模糊直接加在扫描图副本上。 */}
+        {crop.dim && <>
           <div className="proof-mask" style={{ maskImage: crop.dim.image, filter: `blur(${crop.dim.radius * scale}px)` }}>
             <canvas />
           </div>
@@ -116,20 +85,6 @@ function ScanCrop({ scan, page, crop, height, mode }: { scan: ScanRef; page: Siz
         </>}
       </div>
   )
-}
-
-function ModeSelect<T extends string>({ label, value, options, onChange }: {
-  label: string
-  value: T
-  options: readonly { value: T; label: string }[]
-  onChange: (value: T) => void
-}) {
-  return <label className="proof-mode">
-    <span>{label}</span>
-    <select aria-label={label} value={value} onChange={event => onChange(event.target.value as T)}>
-      {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-    </select>
-  </label>
 }
 
 type ProofreadProps = {
@@ -144,20 +99,22 @@ type ProofreadProps = {
 export function ProofreadDialog({ scan, data, layout, selection, cssFonts, onClose }: ProofreadProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const font = useRenderSmallFont(cssFonts, true)
-  const [scanMode, setScanMode] = useState<ScanMode>('blurred')
-  const [renderMode, setRenderMode] = useState<RenderMode>('dimmed')
-  const source = useMemo(() => makeScanCrop(selection.polygons, data), [selection, data])
+  const proof = useMemo(() => data.ocr && proofreadSelection(data.ocr, layout, selection), [data.ocr, layout, selection])
   const render = useMemo(() => {
-    const selected = cropLayout(layout, selection.cellIds)
-    const bounds = renderBounds(data.page, selected)
+    if (!proof) return null
+    const selected = cropLayout(proof.layout, proof.cellIds)
+    // 单列选区只显示选区本身：不加遮罩，也不留边距，免得两侧露出相邻列的窄条。
+    // 字格边缘不在整数像素上，按裁片范围取上下文仍会带进不到 1 像素的相邻字格，所以直接用选区。
+    const focus = !singleColumn(selected)
+    const bounds = renderBounds(data.page, selected, focus ? 0.1 : 0)
     if (!bounds) return null
     return {
       bounds,
-      layout: renderMode === 'hidden' ? selected : cropContext(data.page, layout, bounds,
-        renderMode === 'dimmed' ? selection.cellIds : undefined),
-      masks: renderMode === 'blurred' ? makeScanCrop(renderPolygons(data.page, selected), sheetScan)?.masks ?? [] : [],
+      focus,
+      layout: focus ? cropContext(data.page, proof.layout, bounds, proof.cellIds) : selected,
     }
-  }, [data.page, layout, renderMode, selection])
+  }, [data.page, proof])
+  const source = useMemo(() => makeScanCrop(proof?.scanPolygons ?? [], data, render?.focus ?? false), [proof, data, render])
   const [height, setHeight] = useState(0)
 
   useLayoutEffect(() => {
@@ -192,26 +149,18 @@ export function ProofreadDialog({ scan, data, layout, selection, cssFonts, onClo
         </header>
         {source && render ? <div className="proof-pair">
           <figure>
-            <figcaption><span>原图</span><ModeSelect label="原图选区外" value={scanMode} options={scanModes} onChange={setScanMode} /></figcaption>
-            <ScanCrop scan={scan} page={data} crop={source} height={height} mode={scanMode} />
+            <figcaption><span>原图</span></figcaption>
+            <ScanCrop scan={scan} page={data} crop={source} height={height} />
           </figure>
           <figure>
-            <figcaption><span>渲染图</span><ModeSelect label="渲染图选区外" value={renderMode} options={renderModes} onChange={setRenderMode} /></figcaption>
-            <div className={`proof-crop proof-render-${renderMode}`} style={{ height, width: scale * render.bounds.width }}>
+            <figcaption><span>渲染图</span></figcaption>
+            <div className={render.focus ? 'proof-crop proof-render-dimmed' : 'proof-crop'} style={{ height, width: scale * render.bounds.width }}>
               <div className="proof-sheet" style={{
                 transform: `scale(${scale}) translate(${-render.bounds.x}px, ${-render.bounds.y}px)`,
               }}>
-                <MatrixPage page={data.page} layout={render.layout} selected={selection.cellIds} layers={[]}
+                <MatrixPage page={data.page} layout={render.layout} selected={proof?.cellIds ?? selection.cellIds} layers={[]}
                   viewport={sheetScan} zoom="actual" fit="contain" />
               </div>
-              {renderMode === 'blurred' && render.masks.map(({ image, radius }) => (
-                <div key={radius} className="proof-mask" style={{ maskImage: image, filter: `blur(${radius * scale}px)` }}>
-                  <div className="proof-sheet" style={{ transform: `scale(${scale}) translate(${-render.bounds.x}px, ${-render.bounds.y}px)` }}>
-                    <MatrixPage page={data.page} layout={render.layout} selected={selection.cellIds} layers={[]}
-                      viewport={sheetScan} zoom="actual" fit="contain" />
-                  </div>
-                </div>
-              ))}
             </div>
           </figure>
         </div> : <p>此选区没有可对照的字格</p>}

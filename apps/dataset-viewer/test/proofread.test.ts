@@ -1,7 +1,7 @@
 import { deepEqual, equal, ok } from 'node:assert/strict'
 import { test } from 'node:test'
 import { annotations } from './examples.ts'
-import { cropBounds, cropContext, cropLayout, renderBounds, renderPolygons, selectionDistances } from '../src/proofread.ts'
+import { cropBounds, cropContext, cropLayout, proofreadSelection, renderBounds, selectionDistances, singleColumn } from '../src/proofread.ts'
 import { projectSelection, rangeFromCells } from '../src/ocr-selection.ts'
 
 test('the crop contains every corner of the tilted scan cells and stays on the page', () => {
@@ -32,28 +32,21 @@ test('centered small cells and raised headings retain their distinct positions a
   deepEqual(renderBounds(312, raised), { x: 1232, y: 498, width: 211, height: 207 })
 })
 
-test('the mask leaves the selection clear and increases blur towards both unselected corners', () => {
-  // 两列未选部分紧挨中间一整列选区。只算普通的最近距离会使这两列各自模糊成一片。
+test('the mask leaves the selection clear and measures outward from it', () => {
   const rows = ['.##', '.##', '.#.', '##.', '##.']
   const alpha = Uint8ClampedArray.from(rows.join('').split(''), c => c === '#' ? 255 : 0)
   const d = selectionDistances(alpha, 3)
   for (const i of [1, 2, 4, 5, 7, 9, 10, 12, 13]) equal(d[i], 0)
-  ok(d[0] > d[3] && d[3] > d[6] && d[6] > 0)
-  ok(d[14] > d[11] && d[11] > d[8] && d[8] > 0)
-})
-
-test('outside the selected columns blur also increases horizontally on either side', () => {
-  const d = selectionDistances(Uint8ClampedArray.of(0, 0, 255, 0, 0), 5)
-  ok(d[0] > d[1] && d[1] > d[2] && d[2] < d[3] && d[3] < d[4])
+  for (const i of [0, 3, 6, 8, 11, 14]) ok(d[i] > 0)
+  deepEqual([...selectionDistances(Uint8ClampedArray.of(0, 0, 255, 0, 0), 5)], [2, 1, 0, 1, 2])
 })
 
 test('the dim feather spreads the same way across and down', () => {
-  // 变暗羽化带各方向等宽：中心一格右边 3 格与下方 3 行离选区一样近。
+  // 中心一格四周 3 步离选区一样近，羽化带各方向等宽。
   const inside = new Uint8ClampedArray(49)
   inside[24] = 255
-  const d = selectionDistances(inside, 7, 1)
-  equal(d[27], 3)
-  equal(d[45], 3)
+  const d = selectionDistances(inside, 7)
+  for (const i of [21, 27, 3, 45]) equal(d[i], 3)
 })
 
 test('rendered crop omits unselected cells, even within a small run, without closing the gap', () => {
@@ -114,7 +107,6 @@ test('rendered crop keeps nearby unselected cells for context', () => {
   const selectedLayout = cropLayout(layout, selection.cellIds)
   const bounds = renderBounds(314, selectedLayout)
   ok(bounds)
-  equal(renderPolygons(314, selectedLayout).length, 4)
   const context = cropContext(314, layout, bounds)
   const contextCells = context.bands.flatMap(band => band.items.flatMap(item =>
     item.kind === 'small' ? item.cells : [item]))
@@ -123,4 +115,46 @@ test('rendered crop keeps nearby unselected cells for context', () => {
   ok(contextCells.length < 384)
   equal(selectedCells.length, 4)
   ok(contextCells.some(cell => !selection.cellIds.has(cell.cellId)))
+})
+
+test('proofreading includes the implicit grid space before the circled 五', () => {
+  const { ocr, layout } = annotations(7296)
+  const text = '說文作黺𪓋'
+  const start = ocr.text.indexOf(text)
+  const end = ocr.text.indexOf('五', start)
+  ok(start >= 0 && end > start)
+  const selection = projectSelection(ocr, { start, end: end + 1 })
+  const proof = proofreadSelection(ocr, layout, selection)
+  const selectedLayout = cropLayout(proof.layout, proof.cellIds)
+  const space = selectedLayout.bands.flatMap(band => band.items).flatMap(item => item.kind === 'small'
+    ? item.cells.map((cell, index) => ({ cell, box: [item.box[0], item.box[1] + index, item.box[2], item.box[1] + index + 1] }))
+    : [item]).find(({ cell, box }) => cell.empty && box[0] === 6 && box[1] === 15 && box[2] === 7 && box[3] === 16)
+
+  ok(space)
+  ok(proof.cellIds.has(space.cell.cellId))
+  equal(proof.scanPolygons.length, selection.polygons.length + 1)
+})
+
+test('only a selection inside one column goes without a mask', () => {
+  const one = (layout, cellIds) => singleColumn(cropLayout(layout, new Set(cellIds)))
+  // 大列 12 自上而下：右小列、左小列、大字、右小列、左小列。
+  const layout = annotations(349).layout
+  const [right, left, large, below] = layout.bands[1].items
+  ok(one(layout, [large.cellId]))
+  ok(one(layout, [right.cells[0].cellId, below.cells[5].cellId]))
+  ok(!one(layout, [right.cells[0].cellId, left.cells[0].cellId]))
+  ok(!one(layout, [large.cellId, below.cells[0].cellId]))
+  ok(!one(layout, [right.cells[0].cellId, large.cellId]))
+  const headings = annotations(312).layout
+  ok(!one(headings, [headings.bands[0].items[0].cellId, headings.bands[1].items[1].cellId]))
+})
+
+test('a single-column crop can drop the padding around the selection', () => {
+  const { ocr, layout } = annotations(314)
+  const right = layout.bands[0].items[0]
+  const { cellIds } = projectSelection(ocr, rangeFromCells(ocr, right.cells[5].cellId, right.cells[22].cellId))
+  const selected = cropLayout(layout, cellIds)
+  // 默认四周各留约十分之一格；传 0 后裁到选区本身。
+  deepEqual(renderBounds(314, selected), { x: 1518, y: 1151, width: 116, height: 1697 })
+  deepEqual(renderBounds(314, selected, 0), { x: 1528, y: 1160, width: 96, height: 1679 })
 })

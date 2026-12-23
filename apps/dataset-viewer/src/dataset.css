@@ -488,12 +488,6 @@ textarea.ocr-text { max-width: var(--ocr-text-max, none); }
 }
 .proof-pair figure { display: flex; align-items: center; flex-direction: column; min-width: 52px; }
 .proof-pair figcaption { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 13px; font-weight: 500; }
-.proof-mode { display: inline-flex; align-items: center; gap: 3px; color: var(--muted-foreground); font-size: 11px; font-weight: 400; }
-.proof-mode select {
-  min-width: 3.5em; padding: 1px 16px 1px 4px; border: 1px solid var(--dataset-glass-border);
-  border-radius: 5px; background: var(--dataset-bg); color: var(--dataset-ink); font-size: 11px; cursor: pointer;
-}
-.proof-mode select:focus-visible { outline: 2px solid var(--float-accent); outline-offset: 1px; }
 .proof-crop {
   position: relative; overflow: hidden; isolation: isolate; pointer-events: none;
   outline: 1px solid var(--dataset-glass-border); outline-offset: -1px;
@@ -505,9 +499,8 @@ textarea.ocr-text { max-width: var(--ocr-text-max, none); }
 .proof-render-dimmed .proof-sheet .ocr-sheet .m-book[data-dimmed] {
   color: color-mix(in srgb, var(--dataset-ink) 24%, transparent);
 }
-.proof-render-hidden .proof-sheet .ocr-sheet [data-cell-id][data-selected],
-.proof-render-dimmed .proof-sheet .ocr-sheet [data-cell-id][data-selected],
-.proof-render-blurred .proof-sheet .ocr-sheet [data-cell-id][data-selected] {
+/* 对照面板里选中的字格不加阅读器的黄底，压不压暗都一样。 */
+.proof-crop .proof-sheet .ocr-sheet [data-cell-id][data-selected] {
   color: var(--dataset-ink); background-color: transparent; background-image: none;
 }
 .proof-mask { position: absolute; inset: 0; overflow: hidden; mask-size: 100% 100%; mask-repeat: no-repeat; }
