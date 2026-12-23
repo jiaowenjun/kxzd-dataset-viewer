@@ -1,7 +1,7 @@
 import { deepEqual, equal, ok } from 'node:assert/strict'
 import { test } from 'node:test'
 import { annotations } from './examples.ts'
-import { headwordAt, pageHeadwords } from '../src/proofread-location.ts'
+import { headwordAt, isDirectoryPage, pageHeadwords } from '../src/proofread-location.ts'
 import type { OcrText } from '../src/ocr-selection.ts'
 
 test('page headwords come from large entry starts, not headings or circled markers', () => {
@@ -22,6 +22,17 @@ test('a page with no word entries produces no headwords, so continuation pages b
   }
   const previous = pageHeadwords(annotations(313).ocr, annotations(313).layout)
   equal(previous.at(-1)?.text, '丁')
+})
+
+test('a directory page is recognised so it never borrows the previous page headword', () => {
+  for (const page of [310, 311, 398]) {
+    const { ocr, layout } = annotations(page)
+    equal(isDirectoryPage(ocr, layout), true)
+  }
+  for (const page of [312, 314, 316]) {
+    const { ocr, layout } = annotations(page)
+    equal(isDirectoryPage(ocr, layout), false)
+  }
 })
 
 test('the selected offset belongs to the last headword at or before it', () => {

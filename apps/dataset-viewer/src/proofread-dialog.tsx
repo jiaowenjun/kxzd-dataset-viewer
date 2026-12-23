@@ -5,7 +5,7 @@ import { loadAnnotations } from './load-annotations'
 import { sheetScan } from './ocr-paper'
 import type { OcrRange, projectSelection } from './ocr-selection'
 import { cropBounds, cropContext, cropLayout, proofreadSelection, renderBounds, selectionDistances, singleColumn } from './proofread'
-import { headwordAt, pageHeadwords } from './proofread-location'
+import { headwordAt, isDirectoryPage, pageHeadwords } from './proofread-location'
 import { MatrixPage } from './renderer/MatrixPage'
 import type { PageLayout } from './renderer/page-layout'
 import type { Polygon, ScanAnnotations } from './scan-annotations'
@@ -155,18 +155,19 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
   const [height, setHeight] = useState(0)
   const headwords = useMemo(() => data.ocr ? pageHeadwords(data.ocr, layout) : [], [data.ocr, layout])
   const localHeadword = useMemo(() => headwordAt(headwords, range.start)?.text, [headwords, range.start])
+  const directoryPage = useMemo(() => data.ocr ? isDirectoryPage(data.ocr, layout) : false, [data.ocr, layout])
   const [previousHeadword, setPreviousHeadword] = useState<string>()
   const [errors, setErrors] = useState<ReadonlySet<ProofreadError>>(() => new Set())
 
   useEffect(() => {
     setPreviousHeadword(undefined)
-    if (localHeadword) return
+    if (localHeadword || directoryPage) return
     const controller = new AbortController()
     void previousPageHeadword(directory, data.page, controller.signal).then(word => {
       if (!controller.signal.aborted) setPreviousHeadword(word)
     })
     return () => controller.abort()
-  }, [directory, localHeadword, data.page])
+  }, [directory, directoryPage, localHeadword, data.page])
 
   const parts = [place.volume, place.radical, localHeadword ?? previousHeadword].filter((part): part is string => !!part)
 

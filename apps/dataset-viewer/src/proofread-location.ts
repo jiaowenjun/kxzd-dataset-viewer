@@ -11,24 +11,7 @@ type Glyph = { start: number; end: number; text: string; large: boolean; circled
 // 一组连续大字里最后一个非圈字就是字头（带圈的是笔画数或「增」）。「古文」一行的异体大字
 // 由 entryStarts 的居中判断跳过，不会另起词条。
 export function pageHeadwords(ocr: OcrText, layout: PageLayout): HeadwordMark[] {
-  const large = new Set<string>()
-  const circled = new Set<string>()
-  for (const band of layout.bands) {
-    for (const item of band.items) {
-      if (item.kind !== 'large') continue
-      large.add(item.cellId)
-      if (item.circled) circled.add(item.cellId)
-    }
-  }
-
-  const glyphs: Glyph[] = []
-  for (const [cellId, span] of ocr.cells) {
-    const text = ocr.text.slice(span.start, span.end)
-    if (!text.trim()) continue
-    glyphs.push({ start: span.start, end: span.end, text, large: large.has(cellId), circled: circled.has(cellId) })
-  }
-  glyphs.sort((a, b) => a.start - b.start)
-  // 没有小字释义的页是卷首的集名、部名清单（全是大字），不产生字头。
+  const glyphs = readingGlyphs(ocr, layout)
   if (!glyphs.some(glyph => !glyph.large)) return []
 
   const headwords: HeadwordMark[] = []
@@ -45,6 +28,33 @@ export function pageHeadwords(ocr: OcrText, layout: PageLayout): HeadwordMark[] 
     headwords.push({ start: headword.start, text: headword.text })
   }
   return headwords.sort((a, b) => a.start - b.start)
+}
+
+// 目录页是卷首的集名、部名和画数清单，整页只有大字标题、没有小字释义。
+// 它本来就没有字头，也不能把上一页的词条字头接过来显示。
+export function isDirectoryPage(ocr: OcrText, layout: PageLayout): boolean {
+  const glyphs = readingGlyphs(ocr, layout)
+  return glyphs.length > 0 && !glyphs.some(glyph => !glyph.large)
+}
+
+function readingGlyphs(ocr: OcrText, layout: PageLayout): Glyph[] {
+  const large = new Set<string>()
+  const circled = new Set<string>()
+  for (const band of layout.bands) {
+    for (const item of band.items) {
+      if (item.kind !== 'large') continue
+      large.add(item.cellId)
+      if (item.circled) circled.add(item.cellId)
+    }
+  }
+
+  const glyphs: Glyph[] = []
+  for (const [cellId, span] of ocr.cells) {
+    const text = ocr.text.slice(span.start, span.end)
+    if (!text.trim()) continue
+    glyphs.push({ start: span.start, end: span.end, text, large: large.has(cellId), circled: circled.has(cellId) })
+  }
+  return glyphs.sort((a, b) => a.start - b.start)
 }
 
 // 选中文字所在的词条：起点不晚于选区的最后一个字头。选区内没有更早的字头时返回 undefined，
