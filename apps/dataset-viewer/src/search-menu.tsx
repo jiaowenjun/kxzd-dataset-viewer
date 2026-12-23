@@ -33,19 +33,19 @@ const heading = (path: TocNode[]) =>
 // 顶栏的「搜索」：下拉菜单里是搜索框，命中跟在下面列成一张表。
 // 焦点留在搜索框里：上下方向键在结果间移动，回车打开当前结果；点一条同样跳页并收起。
 // 结果行不走菜单项——菜单的逐字跳转和悬停都会把焦点挪出搜索框，打断输入。
-export function SearchMenu({ directory, toc, available, open, onOpenChange, onSelect }: {
+export function SearchMenu({ directory, toc, available, open, onOpenChange, query, onQueryChange, onSelect }: {
   directory: PageDirectory | null
   toc: TocNode[]
   available: ReadonlySet<number>
   // 开合归 dataset-app.tsx 的 openMenu：五个菜单互斥，开一个时其余的关掉。
   open: boolean
   onOpenChange: (open: boolean) => void
+  query: string
+  onQueryChange: (value: string) => void
   // 选中一条结果：连同落在目标页上的那一截一起交出去，目标页据此把命中处选中。
   // atEnd：跨叶的命中在目标页上只有词头、落在页尾。
   onSelect: (page: number, needle: string, atEnd: boolean) => void
 }) {
-  // 输入过的字词跨次打开保留。
-  const [query, setQuery] = useState('')
   // 当前高亮的结果行，-1 表示没有。
   const [active, setActive] = useState(-1)
   // 刚选了一条结果、菜单正在收起：卸载时焦点不回按钮，见 DropdownMenuContent 的 onCloseAutoFocus。
@@ -71,7 +71,7 @@ export function SearchMenu({ directory, toc, available, open, onOpenChange, onSe
     onOpenChange(false)
   }
   const edit = (value: string) => {
-    setQuery(value)
+    onQueryChange(value)
     setActive(-1)
   }
   // Tab 只在搜索框与清除按钮之间来回：交给菜单会被拦下哪儿也去不了，交给浏览器又会逃出菜单。

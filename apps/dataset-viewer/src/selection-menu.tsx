@@ -1,24 +1,48 @@
 import { Copy, PencilLine, Search, Share2 } from 'lucide-react'
 import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import type { OcrRange } from './ocr-selection'
+import { selectionText, type OcrRange, type OcrText } from './ocr-selection'
 import { menuPosition, visibleSelection } from './selection-menu-position'
 
-const actions = [
-  { label: '复制', icon: Copy },
-  { label: '搜索', icon: Search },
-  { label: '分享', icon: Share2 },
-  { label: '校对勘误', icon: PencilLine },
-]
+async function copyText(text: string) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text)
+      return true
+    } catch { /* 部分内嵌浏览器只允许通过 copy 事件写入。 */ }
+  }
+  // 不切走正文焦点。捕获这一次复制，避免快捷键处理再写回原始换行。
+  let written = false
+  const write = (event: ClipboardEvent) => {
+    event.preventDefault()
+    event.stopPropagation()
+    if (!event.clipboardData) return
+    event.clipboardData.setData('text/plain', text)
+    written = true
+  }
+  document.addEventListener('copy', write, true)
+  try {
+    return document.execCommand('copy') && written
+  } catch {
+    return false
+  } finally {
+    document.removeEventListener('copy', write, true)
+  }
+}
 
 type SelectionMenuProps = {
   pane: RefObject<HTMLElement | null>
+  ocr: OcrText
   range: OcrRange
   caret?: RefObject<{ selectionRects(): DOMRect[] } | null>
+  onClose: () => void
+  onSearch: (text: string) => void
+  onProofread?: () => void
 }
 
-export function SelectionMenu({ pane, range, caret }: SelectionMenuProps) {
+export function SelectionMenu({ pane, ocr, range, caret, onClose, onSearch, onProofread }: SelectionMenuProps) {
   const menu = useRef<HTMLDivElement>(null)
+  const [copyFailed, setCopyFailed] = useState(false)
   const [position, setPosition] = useState<ReturnType<typeof menuPosition> | null>(null)
   const orientation = caret ? 'horizontal' : 'vertical'
 
@@ -50,15 +74,32 @@ export function SelectionMenu({ pane, range, caret }: SelectionMenuProps) {
     }
   }, [pane, range, caret, orientation])
 
-  // 移出滚动区和面板的过渡层，避免浮层被裁掉。占位项暂不接手正文的焦点和快捷键。
+  const text = selectionText(ocr, range)
+  const copy = async () => {
+    if (await copyText(text.copy)) onClose()
+    else setCopyFailed(true)
+  }
+  const search = () => {
+    onClose()
+    onSearch(text.search)
+  }
+  const actions = [
+    { label: copyFailed ? '复制失败' : '复制', icon: Copy, run: text.copy ? copy : undefined },
+    { label: '搜索', icon: Search, run: text.search.trim() ? search : undefined },
+    { label: '分享', icon: Share2 },
+    { label: '校对勘误', icon: PencilLine, run: onProofread && (() => { onClose(); onProofread() }) },
+  ]
+
+  // 移出滚动区和面板的过渡层，避免浮层被裁掉。按下按钮时保持正文焦点和选区。
   return createPortal(
     <div ref={menu} className="menu-surface selection-menu" role="toolbar" aria-label="选中文本操作"
       aria-orientation={orientation} data-side={position?.side}
       style={position ? { left: position.left, top: position.top, '--arrow': position.arrow + 'px' } as CSSProperties
         : { visibility: 'hidden' }}
       onPointerDown={event => event.preventDefault()} onClick={event => event.stopPropagation()}>
-      {actions.map(({ label, icon: Icon }) => (
-        <button key={label} className="menu-item" type="button" aria-disabled="true" tabIndex={-1}>
+      {actions.map(({ label, icon: Icon, run }) => (
+        <button key={label} className="menu-item" type="button" aria-disabled={!run} disabled={!run}
+          tabIndex={-1} onClick={run}>
           <Icon aria-hidden="true" />
           {label}
         </button>

@@ -37,7 +37,7 @@ export interface PageDocument {
 
 // transcription keeps the explicit spaces that are absent from reading_order.
 // Match glyphs within each column so a bad reference cannot shift later highlights.
-type CellRef = { id: string; points: Polygon | null }
+type CellRef = { id: string; points: Polygon | null; centered?: boolean; circled?: boolean }
 function ocrText(doc: PageDocument, glyphCells: Map<string, CellRef>, layout: ScanAnnotations['layout']): OcrText | null {
   if (!doc.reading_order?.length || typeof doc.transcription !== 'string') return null
   const columns = (doc.columns ?? []).filter(c => c.class === 'body-column').sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
@@ -46,13 +46,16 @@ function ocrText(doc: PageDocument, glyphCells: Map<string, CellRef>, layout: Sc
   const glyphs = new Map(doc.glyphs?.map(g => [g.id, g]))
   if (new Set(doc.reading_order).size !== doc.reading_order.length) return null
   const cells = new Map<string, CellSpan>()
-  const ocr: OcrText = { text: '', count: 0, cells }
+  const entryStarts = new Set<number>()
+  const ocr: OcrText = { text: '', count: 0, cells, entryStarts }
   function append(text: string, cell?: CellRef) {
     const start = ocr.text.length
     ocr.text += text
     if (cell) cells.set(cell.id, { start, end: ocr.text.length, points: cell.points })
   }
   let index = 0
+  let ancient = false
+  let afterCircle = false
   for (const [i, column] of columns.entries()) {
     if (i) append('\n\n')
     const line = lines[i].replace(/\p{P}/gu, '').replace(/\s/gu, ' ')
@@ -76,10 +79,17 @@ function ocrText(doc: PageDocument, glyphCells: Map<string, CellRef>, layout: Sc
       const value = glyph.text.replace(/\p{P}/gu, '')
       if (!value) continue
       if (size && size !== glyph.size_class) append('\n')
+      const cell = glyphCells.get(glyph.id)
+      // 大字行开始新条目。居中小字「古文」后的异体大字可能连排数列，
+      // 带圈的笔画数或「增」也可能在上一列末尾，两者都和字头连读。
+      if (glyph.size_class === 'small') ancient = !!cell?.centered
+      if (glyph.size_class === 'large' && size !== 'large' && !ancient && !afterCircle && ocr.text.length)
+        entryStarts.add(ocr.text.length)
+      afterCircle = !!cell?.circled
       size = glyph.size_class
       spaces()
       if (!line.startsWith(value, offset)) return null
-      append(value, glyphCells.get(glyph.id))
+      append(value, cell)
       offset += value.length
       ocr.count++
     }
@@ -148,11 +158,13 @@ export function parseAnnotations(doc: PageDocument, page: number): ScanAnnotatio
     const cell = cells.get(glyph.cell_id)
     if (!cell || cell.empty || cell.glyph_id !== glyph.id || cell.column_id !== glyph.column_id) continue
     const points = glyph.geometry_status?.cell === 'unannotated' ? null : polygon(cell)
-    glyphCells.set(glyph.id, { id: cell.id, points })
+    const centered = Array.isArray(cell.grid_bbox) && cell.grid_bbox[0] % 1 === 0.5
+    const hasCircle = glyph.circled || circled.has(glyph.id)
+    glyphCells.set(glyph.id, { id: cell.id, points, centered, circled: hasCircle })
     if (!points) continue
     if (glyph.size_class === 'small') shapes.smallGlyph.push(points)
     if (glyph.size_class === 'large') {
-      const layer = glyph.circled || circled.has(glyph.id) ? 'circledGlyph' : 'largeGlyph'
+      const layer = hasCircle ? 'circledGlyph' : 'largeGlyph'
       shapes[layer].push(points)
     }
   }

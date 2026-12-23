@@ -9,7 +9,7 @@ type Large = LayoutCell & { kind: 'large'; box: Box; circled: boolean; ligature:
 type Run = { kind: 'small'; box: Box; cells: LayoutCell[] }
 export type Item = Large | Run
 type Band = { left: number; items: Item[] }
-type Title = { box: Box; openEdges: ('top' | 'bottom')[] }
+type Title = { box: Box; openEdges: ('top' | 'bottom')[]; dimmed?: boolean }
 export type PageLayout = {
   bands: Band[]
   raised: Large[]

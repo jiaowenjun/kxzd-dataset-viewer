@@ -6,6 +6,8 @@ export interface OcrText {
   text: string
   count: number
   cells: ReadonlyMap<string, CellSpan>
+  // 字头所在行的起点（含行首空格），与原生选区共用 UTF-16 偏移。
+  entryStarts: ReadonlySet<number>
 }
 
 // 和原生 textarea 一致的 UTF-16 半开区间。保留方向，合字中的局部选区也能无损切换。
@@ -13,6 +15,15 @@ export type OcrRange = {
   start: number
   end: number
   direction?: 'forward' | 'backward' | 'none'
+}
+
+// 选区菜单只合并排版换行。保留选中的空格和合字片段，单行搜索框再去掉条目间的换行。
+export function selectionText(ocr: OcrText, { start, end }: OcrRange) {
+  const copy = ocr.text.slice(start, end).replace(/\n+/g, (breaks, offset) => {
+    const next = start + offset + breaks.length
+    return offset > 0 && next < end && ocr.entryStarts.has(next) ? '\n' : ''
+  })
+  return { copy, search: copy.replaceAll('\n', '') }
 }
 
 const graphemes = new Intl.Segmenter('zh', { granularity: 'grapheme' })

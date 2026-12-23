@@ -9,9 +9,11 @@ type SelectionProps = {
   ocr: OcrText
   range: OcrRange | null
   onChange: (range: OcrRange | null) => void
+  onSearch: (text: string) => void
+  onProofread?: () => void
 }
 
-export function PlainText({ paneProps, ocr, range, onChange }: SelectionProps) {
+export function PlainText({ paneProps, ocr, range, onChange, onSearch, onProofread }: SelectionProps) {
   const [menuOpen, setMenuOpen] = useState(false)
   const field = useRef<HTMLTextAreaElement>(null)
   const caret = useRef<ReturnType<typeof attachReadonlyCaret> | null>(null)
@@ -83,7 +85,8 @@ export function PlainText({ paneProps, ocr, range, onChange }: SelectionProps) {
     <textarea ref={field} className="ocr-text" aria-label="OCR 文本" readOnly spellCheck={false} value={ocr.text}
       onKeyDown={event => { if (event.key === 'Escape') setMenuOpen(false) }} />
     {menuOpen && !paneProps.inert && range && range.start !== range.end &&
-      <SelectionMenu pane={paneProps.ref} range={range} caret={caret} />}
+      <SelectionMenu pane={paneProps.ref} ocr={ocr} range={range} caret={caret}
+        onClose={() => setMenuOpen(false)} onSearch={onSearch} onProofread={onProofread} />}
   </section>
 }
 
@@ -100,7 +103,7 @@ function textCell(target: EventTarget | null) {
 type TouchPress = { pointer: number; id: string; x: number; y: number; timer: number; longPressed: boolean }
 
 // 只在有字的格子上接管手势。触控屏长按只选一个字，短按和移动交给内层滚动容器；鼠标仍支持拖选。
-export function LayoutSelection({ paneProps, ocr, range, onChange, children }: SelectionProps & { children: ReactNode }) {
+export function LayoutSelection({ paneProps, ocr, range, onChange, onSearch, onProofread, children }: SelectionProps & { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const drag = useRef<{ pointer: number; anchor: string; head: string; selecting: boolean } | null>(null)
   const touch = useRef<TouchPress | null>(null)
@@ -219,7 +222,8 @@ export function LayoutSelection({ paneProps, ocr, range, onChange, children }: S
       }}>
       {children}
       {menuOpen && !paneProps.inert && range && range.start !== range.end &&
-        <SelectionMenu pane={paneProps.ref} range={range} />}
+        <SelectionMenu pane={paneProps.ref} ocr={ocr} range={range}
+          onClose={() => setMenuOpen(false)} onSearch={onSearch} onProofread={onProofread} />}
     </section>
   )
 }

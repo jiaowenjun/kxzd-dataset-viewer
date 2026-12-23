@@ -2,7 +2,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict'
 import { test } from 'node:test'
 import { annotations, example } from './examples.ts'
 import { parseAnnotations } from '../src/page-document.ts'
-import { beginLayoutSelection, cellAt, cellRange, projectSelection, rangeFromCells, type OcrText } from '../src/ocr-selection.ts'
+import { beginLayoutSelection, cellAt, cellRange, projectSelection, rangeFromCells, selectionText, type OcrText } from '../src/ocr-selection.ts'
 
 // Expectations for hit testing come from the source boxes in the page JSON, not from the polygons under test.
 type Box = [number, number, number, number]
@@ -69,6 +69,38 @@ test('backward drag across columns preserves the anchor, line breaks and explici
   deepEqual(polygons.map(p => p[0]), [[1417.062, 1253.917], [1228.327, 695.763], [1228.327, 882.035]])
   deepEqual(rangeFromCells(ocr, head, anchor), { start: 3, end: 8, direction: 'forward' })
   equal(rangeFromCells(ocr, head, 'unknown'), null)
+})
+
+test('menu text joins wrapped glosses and keeps only entry breaks for copying', () => {
+  const { ocr } = annotations(315)
+  const range = rangeFromCells(ocr, 'cell-p0315-b7-l3-run-0-g1', 'cell-p0315-b6-l1-run-0-g12')
+  deepEqual(selectionText(ocr, range), {
+    copy: '譌作丁\n丂唐韻集韻𠀤苦浩切音考說文氣欲舒出𠃑上礙於一也 又玉篇古文巧字註詳工部二畫\n𠀀玉篇',
+    search: '譌作丁丂唐韻集韻𠀤苦浩切音考說文氣欲舒出𠃑上礙於一也 又玉篇古文巧字註詳工部二畫𠀀玉篇',
+  })
+})
+
+test('a centered 古文 label, its variants and a circled prefix stay with the entry across columns', () => {
+  for (const [page, selected, expected] of [
+    [313, '其數名一\n丁\n古文\n\n𠆤\n唐韻', '其數名一\n丁古文𠆤唐韻'],
+    [339, '丸\n俗𠁽字\n三丹\n古文\n𠁿㣋\n\n𠕑\n唐韻', '丸俗𠁽字\n三丹古文𠁿㣋𠕑唐韻'],
+    [316, '㭍桼漆\n增\n\n丄\n集韻', '㭍桼漆\n增丄集韻'],
+    [1050, '㘱𡉱\n\n㘩\n正字通', '㘱𡉱\n㘩正字通'],
+  ] as const) {
+    const { ocr } = annotations(page)
+    const start = ocr.text.indexOf(selected)
+    ok(start >= 0)
+    equal(selectionText(ocr, { start, end: start + selected.length }).copy, expected)
+  }
+})
+
+test('menu text respects partial glyphs, leading and trailing spaces and the exact selection endpoints', () => {
+  const doc = example(315)
+  doc.glyphs[0].text = '甲𠀤'
+  doc.transcription = doc.transcription.replace('二音古通 ', '甲𠀤音古通  ')
+  const { ocr } = parseAnnotations(doc, 315)
+  deepEqual(selectionText(ocr, { start: 1, end: 8 }), { copy: '𠀤音古通  ', search: '𠀤音古通  ' })
+  deepEqual(selectionText(ocr, { start: 6, end: 9 }), { copy: '  又', search: '  又' })
 })
 
 test('missing geometry omits only the polygon, including for a multi-codepoint cell', () => {
@@ -139,7 +171,7 @@ test('a sweep over the cell area agrees with the source boxes everywhere', () =>
 
 test('hit testing accepts tilted polygons regardless of winding', () => {
   const diamond = (cx: number): [number, number][] => [[cx, 0], [cx + 1, 1], [cx, 2], [cx - 1, 1]]
-  const ocr: OcrText = { text: '甲乙丙', count: 3, cells: new Map([
+  const ocr: OcrText = { text: '甲乙丙', count: 3, entryStarts: new Set(), cells: new Map([
     ['a', { start: 0, end: 1, points: diamond(1) }],
     ['b', { start: 1, end: 2, points: diamond(5).reverse() }],
     ['c', { start: 2, end: 3, points: null }],

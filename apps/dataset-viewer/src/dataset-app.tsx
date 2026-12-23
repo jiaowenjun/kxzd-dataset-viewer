@@ -108,6 +108,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
   // 五个下拉菜单（目录、搜索、线框、文本、缩放）互斥：记着当前开着的那一个，开一个时其余的关掉。
   // 菜单挂在 body 下、不在工具栏里，开着期间要单独保持控制态。
   const [openMenu, setOpenMenu] = useState<ToolbarMenu | null>(null)
+  const [searchQuery, setSearchQuery] = useState('')
   const menuOpen = openMenu !== null
   // 控制态显示顶栏、翻页键和完整页码；阅读态收起它们，页码只留当前页。初始为控制态。
   const [control, setControl] = useState(true)
@@ -150,7 +151,8 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
     return () => { clearTimeout(timer); setSlowTarget(undefined) }
   }, [pageNo, targetPage])
   const pageFonts = usePageFonts(fontEntry)
-  const font = useRenderSmallFont(entry ? pageFonts || index?.fontFormat === 'woff2' : undefined, ocrMode === 'layout')
+  const cssFonts = entry ? pageFonts || index?.fontFormat === 'woff2' : undefined
+  const font = useRenderSmallFont(cssFonts, ocrMode === 'layout')
   const annotations = useScanAnnotations(entry, prepared)
   useWarmFonts(index, fontEntry, !!entry && !!annotations.image, showOcr && !preview ? ocrMode : undefined)
   const ocr = annotations.data?.ocr
@@ -274,6 +276,11 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
     setOpenMenu(current => nextOpenMenu(current, menu, open))
     if (open) setControl(true)
   }
+  const searchSelection = (text: string) => {
+    setImmersive(false)
+    setSearchQuery(text)
+    menuChanged('search')(true)
+  }
   const submitPage = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const value = Number(pageInput.trim().replace(/^@/, ''))
@@ -310,7 +317,8 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
       }}>
       {entry && index
         ? <ScanView key={entry.page} entry={entry} directory={index} preview={preview} next={next} annotations={annotations} visible={outline.visible}
-          sizing={sizing} showOcr={showOcr} ocrMode={ocrMode} reserveOcr={reserveOcr} locate={locate} onLocated={located} />
+          sizing={sizing} showOcr={showOcr} ocrMode={ocrMode} reserveOcr={reserveOcr} locate={locate} onLocated={located}
+          onSearch={searchSelection} cssFonts={cssFonts} />
         : <>
           <section className="scan-pane"><span className="scan-missing">{pageError || '正在读取页面信息…'}</span></section>
           {reserveOcr && <div className="ocr-pane ocr-pending" aria-hidden="true" />}
@@ -336,6 +344,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
             )}
             <TocMenu toc={toc} available={available} page={pageNo} open={openMenu === 'toc'} onOpenChange={menuChanged('toc')} onSelect={setPageNo} />
             <SearchMenu directory={index} toc={toc} available={available} open={openMenu === 'search'} onOpenChange={menuChanged('search')}
+              query={searchQuery} onQueryChange={setSearchQuery}
               onSelect={(page, needle, atEnd) => { setPageNo(page); setLocate({ page, needle, atEnd }) }} />
           </TopBar>
           {/* 标注栏：「线框」「文本」两个分裂按钮；标注状态（载入中、此页暂无标注等）是下面的一行小字。 */}

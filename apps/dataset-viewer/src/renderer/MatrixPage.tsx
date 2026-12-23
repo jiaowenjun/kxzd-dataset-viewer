@@ -68,8 +68,8 @@ const Matrix = memo(function Matrix({ layout, ...selection }: { layout: PageLayo
             {items.map((item, i) => <TextItem key={i} item={item} left={left} {...selection} />)}
           </div>
         ))}
-        {layout.titles.map(({ box, openEdges }, i) => (
-          <div key={i} style={position(box)}
+        {layout.titles.map(({ box, openEdges, dimmed }, i) => (
+          <div key={i} style={position(box)} data-dimmed={dimmed || undefined}
             className={['m-book', ...openEdges.map(e => 'open-' + e), box[2] === grid.cols && 'm-flush-r'].filter(Boolean).join(' ')} />
         ))}
       </div>

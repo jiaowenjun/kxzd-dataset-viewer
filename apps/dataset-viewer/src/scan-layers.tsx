@@ -10,6 +10,7 @@ import { loadAnnotations, type AnnotationResult } from './load-annotations'
 import { MatrixPage } from './renderer/MatrixPage'
 import { cellAt, cellRange, projectSelection, type OcrRange } from './ocr-selection'
 import { LayoutSelection, PlainText } from './ocr-selection-views'
+import { ProofreadDialog } from './proofread-dialog'
 import { bookTitlePath, type Polygon, type ScanAnnotations } from './scan-annotations'
 import { findText } from './search'
 import { useScanView, type useScanZoom } from './use-scan-view'
@@ -213,21 +214,28 @@ function useOcrPane(open: boolean) {
 
 // 两个面板平级，按页共用缩放和选区。切换 OCR 模式或关闭 OCR 面板都保留选区——选区也可以来自原图双击，
 // 关闭面板后只画在原图上；翻页随 key 重新挂载，标注换了一份时清除。
-export function ScanView({ showOcr, ocrMode, reserveOcr, ...props }: ScanProps & {
+export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, cssFonts, ...props }: ScanProps & {
   showOcr: boolean
   ocrMode: 'layout' | 'text'
   reserveOcr: boolean
+  onSearch: (text: string) => void
+  cssFonts: boolean | undefined
 }) {
   const ocr = props.annotations.data?.ocr
   const { mounted, paneProps } = useOcrPane(showOcr)
   const panel = mounted ? ocr : null
   const [range, setRange] = useState<OcrRange | null>(null)
-  const selection = useMemo(() => ocr && projectSelection(ocr, range), [ocr, range])
+  // 对话框归还焦点时，浏览器可能先折叠纯文本选区。保留打开时的范围和方向，关闭后重新同步。
+  const [proof, setProof] = useState<OcrRange | null>(null)
+  const active = proof ?? range
+  const selection = useMemo(() => ocr && projectSelection(ocr, active), [ocr, active])
   const layout = props.annotations.data?.layout
+  const onProofread = layout && props.annotations.image && selection?.polygons.length
+    ? () => setProof(range) : undefined
   const { viewport, zoom, fit } = props.sizing
   const view = useScanView(props.sizing, props.entry.page, !!panel && ocrMode === 'layout' && !!layout)
 
-  useEffect(() => { setRange(null) }, [ocr])
+  useEffect(() => { setRange(null); setProof(null) }, [ocr])
 
   // 从搜索结果跳到这一页：正文就绪后选中命中的字词，走的是手动选取同一条路——原图、排版、纯文本一起高亮，
   // 纯文本面板自己会把选区滚到可见处。放大后命中处可能在面板外，原图面板把它滚进来，排版面板随之同步。
@@ -265,15 +273,15 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, ...props }: ScanProps &
   return (
     <>
       <section className="scan-pane" aria-label="原始扫描图" {...view.scan} onDoubleClick={pick}>
-        <ScanPage {...props} highlight={selection?.polygons} />
+        <ScanPage {...props} proofreading={!!proof} highlight={selection?.polygons} />
       </section>
       {panel && selection && (ocrMode === 'text'
-        ? <PlainText paneProps={paneProps} ocr={panel} range={range} onChange={setRange} />
-        : <LayoutSelection paneProps={paneProps} ocr={panel} range={range} onChange={setRange}>
+        ? <PlainText paneProps={paneProps} ocr={panel} range={range} onChange={setRange} onSearch={onSearch} onProofread={onProofread} />
+        : <LayoutSelection paneProps={paneProps} ocr={panel} range={range} onChange={setRange} onSearch={onSearch} onProofread={onProofread}>
           <div className="ocr-render" {...view.render}>
             {layout
               ? <MatrixPage page={props.entry.page} layout={layout} selected={selection.cellIds}
-                caret={!!range && range.start === range.end}
+                caret={!!active && active.start === active.end}
                 // 画哪几层与原图侧是同一份：勾选的层，或悬停预览的那一行。
                 layers={layers.filter(key => props.visible[key])}
                 viewport={viewport} zoom={zoom} fit={fit} />
@@ -282,6 +290,9 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, ...props }: ScanProps &
         </LayoutSelection>
       )}
       {!panel && reserveOcr && <div className="ocr-pane ocr-pending" aria-hidden="true" />}
+      {proof && selection && layout && props.annotations.data &&
+        <ProofreadDialog scan={view.scan.ref} data={props.annotations.data} layout={layout} selection={selection}
+          cssFonts={cssFonts} onClose={() => { setRange({ ...proof }); setProof(null) }} />}
     </>
   )
 }
@@ -317,8 +328,9 @@ function DecodedScan({ scan, alt }: { scan: HTMLImageElement; alt: string }) {
   return <div ref={host} style={{ display: 'contents' }} />
 }
 
-function ScanPage({ entry, directory, preview, next, annotations, visible, highlight, sizing }: ScanProps & {
+function ScanPage({ entry, directory, preview, next, annotations, visible, highlight, sizing, proofreading }: ScanProps & {
   highlight?: Polygon[]
+  proofreading: boolean
 }) {
   const { data, image, onImage, scan } = annotations
   const [previewFailed, setPreviewFailed] = useState(scan === null)
@@ -335,8 +347,8 @@ function ScanPage({ entry, directory, preview, next, annotations, visible, highl
           onLoad={({ currentTarget }) => onImage({ width: currentTarget.naturalWidth, height: currentTarget.naturalHeight })}
           onError={() => { setPreviewFailed(true); onImage(null) }}
           style={previewFailed ? { visibility: 'hidden' } : undefined} draggable={false} />}
-      {/* 首页试读只在放大或预览图失败时取高清图，不预取下一页。 */}
-      {progressive && (!preview || sizing.percent > 100 || previewFailed) && <ProgressiveScan entry={entry} directory={directory}
+      {/* 首页试读只在放大、校对或预览图失败时取高清图，不预取下一页。 */}
+      {progressive && (!preview || sizing.percent > 100 || proofreading || previewFailed) && <ProgressiveScan entry={entry} directory={directory}
         next={preview || scan !== undefined ? undefined : next}
         previewReady={!!image && !previewFailed} previewFailed={previewFailed}
         onFallback={(width, height) => onImage({ width, height, original: true })} />}
