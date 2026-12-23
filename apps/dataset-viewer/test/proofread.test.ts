@@ -47,6 +47,15 @@ test('outside the selected columns blur also increases horizontally on either si
   ok(d[0] > d[1] && d[1] > d[2] && d[2] < d[3] && d[3] < d[4])
 })
 
+test('the dim feather spreads the same way across and down', () => {
+  // 变暗羽化带各方向等宽：中心一格右边 3 格与下方 3 行离选区一样近。
+  const inside = new Uint8ClampedArray(49)
+  inside[24] = 255
+  const d = selectionDistances(inside, 7, 1)
+  equal(d[27], 3)
+  equal(d[45], 3)
+})
+
 test('rendered crop omits unselected cells, even within a small run, without closing the gap', () => {
   const { ocr, layout } = annotations(314)
   const [right, left] = layout.bands[0].items

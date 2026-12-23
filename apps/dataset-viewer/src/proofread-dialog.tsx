@@ -41,7 +41,10 @@ function makeScanCrop(polygons: Polygon[], page: Size) {
     ctx.fill()
   }
   const pixels = ctx.getImageData(0, 0, width, height)
-  const distances = selectionDistances(new Uint32Array(pixels.data.buffer), width)
+  const inside = new Uint32Array(pixels.data.buffer)
+  const distances = selectionDistances(inside, width)
+  // 变暗的羽化带各方向等宽，用等权距离。下面会改写像素，要先算好。
+  const feather = selectionDistances(inside, width, 1)
   const masks = [
     { from: 0, to: 0.35, blur: 0.06 },
     { from: 0.3, to: 1.6, blur: 0.11 },
@@ -53,7 +56,12 @@ function makeScanCrop(polygons: Polygon[], page: Size) {
     ctx.putImageData(pixels, 0, 0)
     return { image: `url(${canvas.toDataURL()})`, radius: unit * blur }
   })
-  for (let i = 0; i < distances.length; i++) pixels.data[i * 4 + 3] = distances[i] > 0 ? 255 : 0
+  // 羽化带从选区外沿平滑升起，宽度 band 以采样点计，放不进裁片的部分由裁片边缘截断。
+  const band = samples * 0.1
+  for (let i = 0; i < feather.length; i++) {
+    const t = Math.min(1, feather[i] / band)
+    pixels.data[i * 4 + 3] = 255 * t * t * (3 - 2 * t)
+  }
   ctx.putImageData(pixels, 0, 0)
   return { bounds, masks, dim: { image: `url(${canvas.toDataURL()})`, radius: unit * 0.03 } }
 }

@@ -113,10 +113,9 @@ export function renderPolygons(page: number, layout: PageLayout): Polygon[] {
 }
 
 // 在字格并集的位图上正反各扫一遍，求到选区的加权曼哈顿距离。竖排中跨列比同行上下更远，
-// 否则旁边一列全选时，首列上方和末列下方的余字都会离选区一样近。
-export function selectionDistances(inside: ArrayLike<number>, width: number) {
+// 否则旁边一列全选时，首列上方和末列下方的余字都会离选区一样近。across 是横向一步的权重。
+export function selectionDistances(inside: ArrayLike<number>, width: number, across = 12) {
   const distances = Float32Array.from(inside, pixel => pixel ? 0 : Infinity)
-  const across = 12
   for (let i = 0; i < distances.length; i++) {
     if (i >= width) distances[i] = Math.min(distances[i], distances[i - width] + 1)
     if (i % width) distances[i] = Math.min(distances[i], distances[i - 1] + across)
