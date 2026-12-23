@@ -207,7 +207,7 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
 
   const scale = render ? height / render.bounds.height : 1
   return (
-    <dialog ref={dialog} className="proof-dialog" role="dialog" aria-label="校对勘误" data-render-small-font={font.applied}
+    <dialog ref={dialog} className="proof-dialog" role="dialog" aria-label="勘误" data-render-small-font={font.applied}
       onClose={onClose} onClick={event => {
         event.stopPropagation()
         if (event.target === event.currentTarget) event.currentTarget.close()
@@ -215,9 +215,9 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
       <div className="proof-panel">
         <header>
           <PencilLine aria-hidden="true" size={17} />
-          <h2>校对勘误</h2>
+          <h2>勘误</h2>
           <span>第 {data.page} 页</span>
-          <button type="button" aria-label="关闭校对勘误" onClick={() => dialog.current?.close()}><X size={18} /></button>
+          <button type="button" aria-label="关闭勘误" onClick={() => dialog.current?.close()}><X size={18} /></button>
         </header>
         <div className="proof-body">
           {source && render ? <div className="proof-pair">

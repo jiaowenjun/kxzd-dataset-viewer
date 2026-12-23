@@ -128,7 +128,7 @@ function SelectionMenu({ menu, position, orientation, ocr, range, onClose, onSea
   const actions = [
     { label: copyFailed ? '复制失败' : '复制', icon: Copy, run: text.copy ? copy : undefined },
     { label: '搜索', icon: Search, run: text.search.trim() ? search : undefined },
-    { label: '校对勘误', icon: PencilLine, run: onProofread && (() => { onClose(); onProofread() }) },
+    { label: '勘误', icon: PencilLine, run: onProofread && (() => { onClose(); onProofread() }) },
   ]
 
   // 移出滚动区和面板的过渡层，避免浮层被裁掉。按下按钮时保持正文焦点和选区。
