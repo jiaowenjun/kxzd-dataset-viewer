@@ -1,5 +1,4 @@
 import { ArrowRight } from 'lucide-react'
-import { FIRST_READING_PAGE } from './catalog'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ButtonGroup } from '@/components/ui/button-group'
@@ -14,7 +13,8 @@ import './home-page.css'
 
 const VIEWER_REPOSITORY = 'https://github.com/jiaowenjun/kxzd-dataset-viewer'
 const SOURCE_EDITION_URL = 'https://www.shuge.org/view/kang_xi_zi_dian/'
-const READER_URL = `?page=${FIRST_READING_PAGE}`
+// 首页「在线预览」默认打开第 312 页「一部」。
+const READER_URL = '?page=312'
 // 第 312 页同时具备大字、小字和书名框，供首页演示各图层。
 const PREVIEW_URL = '?page=312&view=preview'
 const OCR_MODES = [['layout', '排版'], ['text', '纯文本']] as const

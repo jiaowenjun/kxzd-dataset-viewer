@@ -16,7 +16,7 @@ const server = await createServer({
 after(() => server.close())
 const { HomePage, detectDownloadPlatform, resolveDownload, releaseAssetUrl } = await server.ssrLoadModule('/src/home-page.tsx')
 
-test('the browse link opens the first volume and the embedded preview shows all outline types', () => {
+test('the browse link opens page 312 and the embedded preview shows all outline types', () => {
   const html = renderToStaticMarkup(createElement(HomePage))
   const bar = html.match(/<figcaption\b[^>]*>(.*?)<\/figcaption>/s)?.[1]
   ok(bar)
@@ -48,7 +48,7 @@ test('the browse link opens the first volume and the embedded preview shows all 
   equal(preview.searchParams.get('view'), 'preview')
   preview.searchParams.delete('view')
   const browse = html.match(/<a [^>]*home-button--primary[^>]*href="([^"]+)"/)?.[1]
-  equal(browse, '?page=310')
+  equal(browse, '?page=312')
   equal(preview.href, new URL('?page=312', base).href)
 })
 
