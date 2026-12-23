@@ -24,15 +24,30 @@ for (const [name, url, frosted] of sources) test(`${name} declares the prefixed 
   ok(seen >= frosted, `${url.pathname}: 应有至少 ${frosted} 条磨砂规则，只找到 ${seen} 条`)
 })
 
-test('the disabled page button dims its tint, border and icon, never the frosted layer itself', () => {
+// 选择器与规则体成对取出。嵌在 @media 里的规则从外层的 { 之后起算。
+function viewerRules(...selectors: string[]) {
   const css = readFileSync(new URL('../src/dataset.css', import.meta.url), 'utf8').replace(/\/\*.*?\*\//gs, '')
-  // 选择器与规则体成对取出；嵌在 @media 里的规则，选择器从外层的 { 之后起算
-  const disabled = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-    .filter(([, selectors]) => selectors.split(',').some(selector => selector.trim() === '.page-float button:disabled'))
+  return [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .filter(([, group]) => {
+      const names = group.split(',').map(selector => selector.trim())
+      return selectors.every(selector => names.includes(selector))
+    })
+    .map(match => match[2])
+}
+
+test('menu panels share the top bar glass, including its border and blur', () => {
+  const shared = viewerRules('.dataset-topbar', '.menu-surface').join('\n')
+  ok(shared.includes('var(--float-glass)'))
+  ok(shared.includes('var(--float-line)'))
+  ok(/backdrop-filter:\s*blur\(/.test(shared))
+})
+
+test('the disabled page button dims its tint, border and icon, never the frosted layer itself', () => {
+  const disabled = viewerRules('.page-float button:disabled')
   equal(disabled.length, 1)
   // 带 backdrop-filter 的按钮整体带 opacity 时，合成器会把模糊后的底图连同这一层按比例混回原画面：
   // 模糊被冲淡、原样内容透出来，不可用的翻页键就成了透明圆圈（Windows 实机所见）。
   // 调暗只落在底色、边框、图标上；IconButton 走 shadcn Button，基类自带 disabled:opacity-50，所以这里要显式写 1。
-  const opacity = disabled[0][2].match(/(?:^|;)\s*opacity\s*:\s*([^;]*)/)?.[1].trim()
-  equal(opacity, '1', `不可用的翻页键要保持整层不透明：${disabled[0][2].trim()}`)
+  const opacity = disabled[0].match(/(?:^|;)\s*opacity\s*:\s*([^;]*)/)?.[1].trim()
+  equal(opacity, '1', `不可用的翻页键要保持整层不透明：${disabled[0].trim()}`)
 })

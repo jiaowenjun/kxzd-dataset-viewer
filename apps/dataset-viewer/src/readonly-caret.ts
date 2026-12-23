@@ -43,6 +43,18 @@ export function attachReadonlyCaret(input: HTMLTextAreaElement) {
     caret.style.height = `${rect.height}px`
   }
 
+  // 原生 textarea 不提供选区坐标。复用光标的测量层，按实际换行取出每一段的视口坐标。
+  function selectionRects() {
+    const range = new Range()
+    range.setStart(text, input.selectionStart)
+    range.setEnd(text, input.selectionEnd)
+    const origin = mirror.getBoundingClientRect()
+    const box = input.getBoundingClientRect()
+    const dx = box.left - origin.left - input.scrollLeft
+    const dy = box.top - origin.top - input.scrollTop
+    return [...range.getClientRects()].map(rect => new DOMRect(rect.left + dx, rect.top + dy, rect.width, rect.height))
+  }
+
   function move(event: KeyboardEvent) {
     const { key, shiftKey, metaKey, altKey } = event
     if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(key)) return
@@ -95,5 +107,5 @@ export function attachReadonlyCaret(input: HTMLTextAreaElement) {
     document.fonts.removeEventListener('loadingdone', update)
     mirror.remove()
   }
-  return { detach, reveal: () => position(true) }
+  return { detach, reveal: () => position(true), selectionRects }
 }

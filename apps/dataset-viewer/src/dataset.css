@@ -5,6 +5,11 @@
   --dataset-muted: #858585;
   --dataset-glass: rgb(255 255 255 / 76%);
   --dataset-glass-border: rgb(25 25 25 / 8%);
+  /* 菜单挂在 body 下，和阅读区里的悬浮控件从根元素继承同一套玻璃配色。 */
+  --float-glass: rgb(255 255 255 / 40%);
+  --float-hover: rgb(255 255 255 / 64%);
+  --float-line: rgb(25 25 25 / 14%);
+  --float-accent: #18695c;
 }
 
 :root.dark {
@@ -14,6 +19,10 @@
   --dataset-muted: #8b8b8b;
   --dataset-glass: rgb(35 35 35 / 78%);
   --dataset-glass-border: rgb(255 255 255 / 10%);
+  --float-glass: rgb(22 22 22 / 42%);
+  --float-hover: rgb(34 34 34 / 66%);
+  --float-line: rgb(255 255 255 / 18%);
+  --float-accent: #86d9c4;
 }
 
 * { box-sizing: border-box; }
@@ -74,16 +83,21 @@ button { color: inherit; }
   pointer-events: auto;
   display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 4px;
   width: fit-content; min-width: 0; max-width: 100%; padding: 6px 12px;
-  /* 磨砂半透明材质：与翻页键、页码坞同一套玻璃变量，透过模糊的底层面板。 */
-  border: 1px solid var(--float-line); border-radius: 16px; background: var(--float-glass);
+  border-radius: 16px;
+  font-size: 13px; font-variant-numeric: tabular-nums;
+  transition: translate 180ms ease, opacity 180ms ease, visibility 180ms;
+}
+.dataset-topbar, .menu-surface {
+  border: 1px solid var(--float-line); background: var(--float-glass);
   /* 磨砂声明一律带前缀的在前、无前缀的在后（下面几处同一写法）：构建时 Lightning CSS 把紧随其后的带前缀声明当成
      对前一条的覆盖，只留下 -webkit- 那条，而 Chromium（Edge、WebView2、Chrome）只认无前缀的 backdrop-filter，
      WebKit 两条都认——顺序反了，Windows 版和线上站的磨砂就整个消失，macOS 版却看不出来。 */
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
   box-shadow: 0 12px 36px rgb(14 31 27 / 7%), 0 2px 5px rgb(14 31 27 / 4%);
-  font-size: 13px; font-variant-numeric: tabular-nums;
-  transition: translate 180ms ease, opacity 180ms ease, visibility 180ms;
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .dataset-topbar, .menu-surface { background: var(--popover); }
 }
 .dark .dataset-topbar {
   --bar-accent: #86d9c4;
@@ -93,23 +107,10 @@ button { color: inherit; }
 /* 控件行：纯图标的按钮与分裂按钮横排，放不下时在行内换行，整体在胶囊里居中。 */
 .bar-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; }
 
-/* 翻页键、底部坞（页码与缩放）与顶部工具栏共用一套玻璃变量。
-   翻页键：圆形磨砂玻璃、高透明度，悬浮在视口左右两侧正中，不占行列。
+/* 翻页键：圆形磨砂玻璃、高透明度，悬浮在视口左右两侧正中，不占行列。
    绝对定位铺满 shell（shell 是 containing block），按钮钉死在视口两缘，
    开合 OCR 面板、超宽屏收拢都不跟着面板走；pointer-events: none 不挡平移拖拽。 */
-.page-float, .page-bottom, .dataset-topbar {
-  --float-glass: rgb(255 255 255 / 40%);
-  --float-hover: rgb(255 255 255 / 64%);
-  --float-line: rgb(25 25 25 / 14%);
-  --float-accent: #18695c;
-}
 .page-float { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
-.dark .page-float, .dark .page-bottom, .dark .dataset-topbar {
-  --float-glass: rgb(22 22 22 / 42%);
-  --float-hover: rgb(34 34 34 / 66%);
-  --float-line: rgb(255 255 255 / 18%);
-  --float-accent: #86d9c4;
-}
 .page-float button {
   position: absolute; top: 50%; translate: 0 -50%;
   width: 56px; height: 56px; border: 1px solid var(--float-line); border-radius: 50%;
@@ -203,12 +204,7 @@ button { color: inherit; }
 .dataset-topbar .layer-split > button[aria-pressed="true"] { background: var(--bar-hover); color: var(--bar-accent); }
 .layer-split > [data-slot="button-group-separator"] { align-self: center; height: 16px; background: var(--bar-line); }
 
-/* 顶栏的下拉菜单由 Radix 挂到 body 下，拿不到顶栏上的 --bar-* 变量，配色走 shadcn 的 popover／accent 令牌；
-   圆角与投影沿用原先折叠面板的柔和质感。
-   五个菜单（目录、搜索、线框、文本、缩放方式）统一一套字号：条目正文一档、辅助小字一档；
-   菜单项自带的 text-sm 工具类被这里的非层叠规则盖过。 */
-.toolbar-menu { --menu-font: 15px; --menu-small: 13px; min-width: 9rem; border-radius: 14px; font-size: var(--menu-font); box-shadow: 0 12px 36px rgb(14 31 27 / 7%), 0 2px 5px rgb(14 31 27 / 4%); }
-.toolbar-menu [role^="menuitem"] { cursor: pointer; font-size: var(--menu-font); }
+/* 下拉菜单和选区菜单的公共样式见 index.css 的 .menu-surface 与 .menu-item。 */
 .toolbar-menu .layer-detail { margin-left: auto; padding-left: 24px; color: var(--muted-foreground); font-size: var(--menu-small); }
 /* 勾选项左侧的小方框沿用原图线框的图层色，方便与图上的线框对上。 */
 .toolbar-menu :is([data-layer], [data-group]) > span:first-child { width: 15px; height: 15px; border-radius: 4px; }
@@ -417,6 +413,26 @@ textarea.ocr-text { max-width: var(--ocr-text-max, none); }
   white-space: pre-wrap; overflow-wrap: anywhere; overscroll-behavior: contain;
 }
 .ocr-text::selection { color: #261900; background: #ffdf78; }
+
+/* 尖角只画露在外侧的半个方块。它在面板模糊范围外，底色稍实以免被下方笔画淹没。 */
+.selection-menu { position: fixed; z-index: 20; display: flex; }
+.selection-menu::before {
+  content: ""; position: absolute; width: 12px; height: 12px;
+  background: color-mix(in srgb, var(--popover) 75%, var(--float-glass));
+  border-right: inherit; border-bottom: inherit;
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  transform: translate(-50%, -50%) rotate(var(--arrow-angle));
+}
+.selection-menu[data-side="top"]::before { left: var(--arrow); top: 100%; --arrow-angle: 45deg; }
+.selection-menu[data-side="bottom"]::before { left: var(--arrow); top: 0; --arrow-angle: 225deg; }
+.selection-menu[data-side="right"]::before { left: 0; top: var(--arrow); --arrow-angle: 135deg; }
+.selection-menu[data-side="left"]::before { left: 100%; top: var(--arrow); --arrow-angle: -45deg; }
+.selection-menu[aria-orientation="vertical"] { flex-direction: column; }
+.selection-menu[aria-orientation="horizontal"] { width: min(284px, 100vw - 16px); }
+.selection-menu[aria-orientation="horizontal"] button {
+  flex: 1; flex-direction: column; justify-content: center; padding-inline: 0; white-space: nowrap;
+}
+
 /* OCR 文本切武英殿体：三个平面之后仍回退到原宋体栈，未覆盖的码位不缺字 */
 [data-render-small-font="wuyingdian"] .ocr-text {
   font-family: 'GujiWuyingdianPlane0', 'GujiWuyingdianPlane2', 'GujiWuyingdianPlaneF',

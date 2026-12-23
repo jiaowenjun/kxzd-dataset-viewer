@@ -86,3 +86,28 @@
     @apply font-sans;
   }
 }
+
+/* 顶栏、缩放和选区菜单共用外观。磨砂与顶栏共用 dataset.css 的规则，定位和滚动由各自的容器处理。 */
+.menu-surface {
+  --menu-small: 13px;
+  @apply p-1 text-popover-foreground;
+  min-width: 9rem;
+  border-radius: 14px;
+  font-size: 15px;
+}
+.menu-item {
+  font-size: inherit;
+  line-height: var(--text-sm--line-height);
+}
+@layer components {
+  .menu-item {
+    @apply relative flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 outline-hidden select-none;
+  }
+  .menu-item svg { @apply pointer-events-none shrink-0; }
+  .menu-item svg:not([class*="size-"]) { @apply size-4; }
+  /* Radix 悬停时会移焦。键盘接管后只高亮焦点行，原生按钮另响应悬停。 */
+  .menu-item:is(:focus, button:hover) { @apply bg-accent text-accent-foreground; }
+  .menu-item:is([data-disabled], [aria-disabled="true"]) {
+    @apply pointer-events-none cursor-default opacity-65;
+  }
+}
