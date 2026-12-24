@@ -3,15 +3,24 @@ import type { OcrRange } from './ocr-selection.ts'
 export type ReaderSelection = { page: number; range: OcrRange; selectedText: string }
 
 const selectionKeys = ['selectionStart', 'selectionEnd', 'selectionDirection', 'selectionText'] as const
+export const CORRECTION_ID_PARAM = 'correction'
 
-export function readerSelectionHref({ page, range, selectedText }: ReaderSelection) {
-  return '?' + new URLSearchParams({
+export function readerSelectionHref({ page, range, selectedText }: ReaderSelection, correctionId?: string) {
+  const params = new URLSearchParams({
     page: String(page),
     selectionStart: String(range.start),
     selectionEnd: String(range.end),
     selectionDirection: range.direction ?? 'none',
     selectionText: selectedText,
   })
+  if (correctionId) params.set(CORRECTION_ID_PARAM, correctionId)
+  return '?' + params
+}
+
+export function correctionsHref(correctionId?: string) {
+  const params = new URLSearchParams({ view: 'corrections' })
+  if (correctionId) params.set(CORRECTION_ID_PARAM, correctionId)
+  return '?' + params
 }
 
 function readOffset(value: string | null) {
@@ -34,6 +43,7 @@ export function readReaderSelection(params: URLSearchParams): ReaderSelection | 
 
 export function clearReaderSelection(params: URLSearchParams) {
   for (const key of selectionKeys) params.delete(key)
+  params.delete(CORRECTION_ID_PARAM)
 }
 
 export function matchingReaderRange(text: string, { range, selectedText }: ReaderSelection) {

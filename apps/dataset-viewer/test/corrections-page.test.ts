@@ -5,7 +5,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
 import { appRoot, generatedDataDir } from '../scripts/paths.ts'
-import { clearReaderSelection, matchingReaderRange, readerSelectionHref, readReaderSelection } from '../src/reader-selection.ts'
+import { clearReaderSelection, CORRECTION_ID_PARAM, correctionsHref, matchingReaderRange, readerSelectionHref, readReaderSelection } from '../src/reader-selection.ts'
 
 const server = await createServer({
   root: appRoot, configFile: false, cacheDir: join(generatedDataDir(), '.vite-corrections-test'),
@@ -56,6 +56,24 @@ test('a link to the reader preserves the exact occurrence and UTF-16 selection d
   equal(matchingReaderRange('廣𠀀韻 廣音韻', selection), null)
   params.set('selectionEnd', '8')
   equal(readReaderSelection(params), null)
+  clearReaderSelection(params)
+  equal(params.toString(), 'page=312')
+})
+
+test('a return link reopens the same correction and is cleared with the reader selection', () => {
+  const record = DEMO_CORRECTIONS.find(record => record.status === 'resolved')
+  ok(record)
+  const params = new URLSearchParams(readerSelectionHref(record, record.id))
+  const returnId = params.get(CORRECTION_ID_PARAM)
+  equal(returnId, record.id)
+  const detailParams = new URLSearchParams(correctionsHref(returnId ?? undefined))
+  equal(detailParams.get('view'), 'corrections')
+  equal(detailParams.get(CORRECTION_ID_PARAM), record.id)
+  const html = renderToStaticMarkup(createElement(CorrectionsPage, { initialRecordId: returnId ?? undefined }))
+  const dialog = html.match(/<dialog\b[\s\S]*?<\/dialog>/)?.[0]
+  ok(dialog)
+  match(dialog, /已解决/)
+  match(dialog, /查看页面/)
   clearReaderSelection(params)
   equal(params.toString(), 'page=312')
 })

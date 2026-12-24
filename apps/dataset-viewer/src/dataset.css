@@ -175,9 +175,9 @@ button { color: inherit; }
 .dark .page-dock-form button { color: #10241d; }
 .page-dock-form span { color: var(--dataset-muted); font-size: 11.5px; }
 
-/* 阅读态（dataset-app.tsx 的 data-mode）：顶栏上移淡出、翻页键淡出、页码后面的缩放按钮组横向收起，
+/* 阅读态（dataset-app.tsx 的 data-mode）：两侧顶栏上移淡出、翻页键淡出、页码后面的缩放按钮组横向收起，
    收起后不占位置、不参与命中与焦点；页码坞只留当前页码，两者各自回到正中。 */
-.dataset-shell[data-mode="reading"] .dataset-topbar { translate: 0 -8px; opacity: 0; visibility: hidden; }
+.dataset-shell[data-mode="reading"] .dataset-topbar:not([data-side="center"]) { translate: 0 -8px; opacity: 0; visibility: hidden; }
 .dataset-shell[data-mode="reading"] .page-float button { opacity: 0; visibility: hidden; }
 .dataset-shell[data-mode="reading"] .page-dock-total { grid-template-columns: 0fr; margin-left: 0; opacity: 0; }
 .dataset-shell[data-mode="reading"] .zoom-dock { grid-template-columns: 0fr; margin-left: 0; opacity: 0; visibility: hidden; }

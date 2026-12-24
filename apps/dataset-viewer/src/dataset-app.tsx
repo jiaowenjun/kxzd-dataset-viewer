@@ -17,7 +17,7 @@ import { nextOpenMenu, type ToolbarMenu } from './use-toolbar-menu'
 import { useScanZoom } from './use-scan-view'
 import { turnButton } from './page-turn'
 import { watchReadingControls } from './reading-controls'
-import { clearReaderSelection, readReaderSelection } from './reader-selection'
+import { clearReaderSelection, CORRECTION_ID_PARAM, correctionsHref, readReaderSelection } from './reader-selection'
 import {
   createOcrStateMessage, createOutlineStateMessage, initialOcrPanel, PREVIEW_OUTLINE_MODES, readOcrRequest,
   readOutlineRequest, selectOcrMode, type PreviewOutlineMode,
@@ -98,7 +98,10 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
   const [index, setIndex] = useState<PageDirectory | null>(null)
   const [loadError, setLoadError] = useState('')
   const [linkedSelection] = useState(() => mode === 'web' ? readReaderSelection(new URLSearchParams(location.search)) : null)
+  const [correctionId, setCorrectionId] = useState(() => linkedSelection
+    ? new URLSearchParams(location.search).get(CORRECTION_ID_PARAM) : null)
   const [targetPage, setPageNo] = useState(() => linkedSelection?.page ?? (preview ? FIRST_READING_PAGE : initialPage()))
+  const returnToCorrection = correctionId && linkedSelection?.page === targetPage ? correctionsHref(correctionId) : undefined
   // 悬停「线框」菜单里某一勾选行时的预览：只画这一行的线框，其余暂时隐藏（分项一行是它自己，组名一行是整组）。
   const [previewLayers, setPreviewLayers] = useState<readonly OutlineLayer[] | null>(null)
   // 线框：菜单里的勾选是配置（浏览器记住），「线框」按钮只管显隐；预览期间只画预览的那几层。
@@ -214,7 +217,10 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
     }
     if (index.version || mode === 'web') {
       const url = new URL(location.href)
-      if (mode === 'web' && url.searchParams.get('page') !== String(pageNo)) clearReaderSelection(url.searchParams)
+      if (mode === 'web' && url.searchParams.get('page') !== String(pageNo)) {
+        clearReaderSelection(url.searchParams)
+        setCorrectionId(null)
+      }
       url.searchParams.set('page', String(pageNo))
       history.replaceState(null, '', url)
     }
@@ -328,8 +334,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
           {reserveOcr && <div className="ocr-pane ocr-pending" aria-hidden="true" />}
         </>}
 
-      {/* 顶部一行悬浮工具栏（top-bar.tsx 的 TopBar，放置见 dataset.css 的 .dataset-toprow）：同一个组件的两个实例，
-          顶栏贴在视口左上角，标注栏贴在视口右上角。沉浸模式整行卸载；阅读态由 data-mode 统一把两条一起收起。 */}
+      {/* 顶部悬浮工具栏：左侧是导航，右侧是标注。来自勘误详情时中间显示返回入口。 */}
       {!immersive && (
         <div className="dataset-toprow">
           {/* 顶栏：「目录」「搜索」是集 → 卷 → 部 的跳转入口与全书检索。 */}
@@ -351,6 +356,15 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
               query={searchQuery} onQueryChange={setSearchQuery}
               onSelect={(page, needle, atEnd) => { setPageNo(page); setLocate({ page, needle, atEnd }) }} />
           </TopBar>
+          {returnToCorrection && (
+            <TopBar side="center" label="勘误导航">
+              <Button asChild variant="ghost" size="icon">
+                <a href={returnToCorrection} aria-label="返回勘误详情" title="返回勘误详情">
+                  <ArrowLeft size={22} />
+                </a>
+              </Button>
+            </TopBar>
+          )}
           {/* 标注栏：「线框」「文本」两个分裂按钮；标注状态（载入中、此页暂无标注等）是下面的一行小字。 */}
           <TopBar side="end" label="文本与线框标注" status={pageNo !== targetPage && slowTarget === targetPage
             ? `正在打开第 ${targetPage} 页…` : pageError ?? annotations.status}>

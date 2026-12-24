@@ -8,7 +8,7 @@ import { MatrixPage } from './renderer/MatrixPage'
 import type { PageLayout } from './renderer/page-layout'
 import { sheetScan } from './ocr-paper'
 import { graphemes, projectSelection, type OcrText } from './ocr-selection'
-import { readerSelectionHref } from './reader-selection'
+import { correctionsHref, readerSelectionHref } from './reader-selection'
 import { makeScanCrop, proofPreviewSize, proofreadRender, type ProofCrop } from './proofread-dialog'
 import { loadDirectory, usePageFonts } from './use-page-directory'
 import { useRenderSmallFont } from './use-render-small-font'
@@ -355,7 +355,7 @@ function CorrectionDialog({ record, onClose }: {
               ))}
             </fieldset>
             <Button asChild variant="outline" size="sm">
-              <a href={readerSelectionHref(record)}>查看页面</a>
+              <a href={readerSelectionHref(record, record.id)}>查看页面</a>
             </Button>
           </div>
         </div>
@@ -364,11 +364,15 @@ function CorrectionDialog({ record, onClose }: {
   )
 }
 
-export function CorrectionsPage() {
+export function CorrectionsPage({ initialRecordId }: { initialRecordId?: string }) {
   useHomeTheme()
   const { records, source, loadError } = useCorrectionRecords()
-  const [selectedId, setSelectedId] = useState<string>()
+  const [selectedId, setSelectedId] = useState(initialRecordId)
   const selected = useMemo(() => records.find(record => record.id === selectedId), [records, selectedId])
+  const selectRecord = (id?: string) => {
+    setSelectedId(id)
+    history.replaceState(history.state, '', correctionsHref(id))
+  }
 
   return (
     <main className="corrections-page">
@@ -393,11 +397,11 @@ export function CorrectionsPage() {
               : `当前后端不可用，正在显示演示数据。${loadError ? `（${loadError}）` : ''}`}</span>
         </div>
         <div className="corrections-list" aria-label="勘误记录列表">
-          {records.map(record => <CorrectionCard key={record.id} record={record} onOpen={() => setSelectedId(record.id)} />)}
+          {records.map(record => <CorrectionCard key={record.id} record={record} onOpen={() => selectRecord(record.id)} />)}
         </div>
       </section>
       <footer className="corrections-footer"><a href="?">返回首页</a><span aria-hidden>·</span><span>{source === 'backend' ? '记录由 Rust 服务保存' : '勘误记录演示页'}</span></footer>
-      {selected && <CorrectionDialog record={selected} onClose={() => setSelectedId(undefined)} />}
+      {selected && <CorrectionDialog record={selected} onClose={() => selectRecord()} />}
     </main>
   )
 }
