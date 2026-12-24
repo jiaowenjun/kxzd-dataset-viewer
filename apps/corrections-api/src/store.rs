@@ -1,14 +1,9 @@
-use std::{fs, path::PathBuf, sync::Mutex, time::SystemTime};
+use std::{collections::HashSet, fs, path::PathBuf, sync::Mutex, time::SystemTime};
 
 use serde::{Deserialize, Serialize};
 
-const SCHEMA_VERSION: &str = "kxzd-correction-record/v4";
+const SCHEMA_VERSION: &str = "kxzd-correction-record/v6";
 const RANGE_ENCODING: &str = "utf-16-half-open";
-const LEGACY_DEMO_IDS: [&str; 3] = [
-    "kwyd-00312-title-box",
-    "kwyd-00312-glyph",
-    "kwyd-00312-space",
-];
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -28,14 +23,6 @@ pub struct CorrectionLocation {
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
-pub enum CorrectionCategory {
-    Glyph,
-    Space,
-    Title,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "lowercase")]
 pub enum CorrectionStatus {
     Unresolved,
     Resolved,
@@ -50,7 +37,7 @@ pub struct CorrectionRecord {
     pub page: u32,
     pub range: CorrectionRange,
     pub selected_text: String,
-    pub category: CorrectionCategory,
+    pub marked_cell_ids: Vec<String>,
     pub location: CorrectionLocation,
     pub original: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -76,7 +63,7 @@ pub struct NewCorrection {
     pub page: u32,
     pub range: CorrectionRange,
     pub selected_text: String,
-    pub category: CorrectionCategory,
+    pub marked_cell_ids: Vec<String>,
     pub location: CorrectionLocation,
 }
 
@@ -111,11 +98,7 @@ impl CorrectionStore {
                 {
                     return Err("勘误记录文件的 schemaVersion 或 rangeEncoding 不受支持".into());
                 }
-                collection
-                    .records
-                    .into_iter()
-                    .filter(|record| !LEGACY_DEMO_IDS.contains(&record.id.as_str()))
-                    .collect()
+                collection.records
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
             Err(error) => return Err(format!("打开勘误记录文件失败：{error}")),
@@ -143,7 +126,7 @@ impl CorrectionStore {
             range: input.range,
             original: input.selected_text.clone(),
             selected_text: input.selected_text,
-            category: input.category,
+            marked_cell_ids: input.marked_cell_ids,
             location: input.location,
             corrected: None,
             status: CorrectionStatus::Unresolved,
@@ -240,6 +223,14 @@ fn validate_input(input: &NewCorrection) -> Result<(), String> {
     if input.selected_text.is_empty() {
         return Err("selectedText 不能为空".into());
     }
+    let mut marked = HashSet::new();
+    if input
+        .marked_cell_ids
+        .iter()
+        .any(|id| id.trim().is_empty() || !marked.insert(id))
+    {
+        return Err("markedCellIds 不能包含空 ID 或重复 ID".into());
+    }
     Ok(())
 }
 
@@ -261,7 +252,7 @@ mod tests {
                 direction: "forward".into(),
             },
             selected_text: "一".into(),
-            category: CorrectionCategory::Glyph,
+            marked_cell_ids: Vec::new(),
             location: CorrectionLocation {
                 volume: "子集上".into(),
                 radical: "一部".into(),
@@ -310,18 +301,14 @@ mod tests {
     }
 
     #[test]
-    fn persistent_store_preserves_submissions_and_omits_old_samples() {
+    fn persistent_store_preserves_marked_cells() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("corrections.json");
         let store = CorrectionStore::load(path.clone()).unwrap();
         assert!(store.collection().records.is_empty());
-        let created = store.create(new_record()).unwrap();
-        let mut records = vec![created.clone()];
-        records.extend(LEGACY_DEMO_IDS.map(|id| CorrectionRecord {
-            id: id.into(),
-            ..created.clone()
-        }));
-        store.persist(&records).unwrap();
+        let mut input = new_record();
+        input.marked_cell_ids = vec!["cell-p0312-b3-l0-e0-g0".into()];
+        let created = store.create(input).unwrap();
         let loaded = CorrectionStore::load(path).unwrap();
         assert_eq!(loaded.collection().records, vec![created]);
     }

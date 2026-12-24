@@ -34,12 +34,14 @@ cargo run --manifest-path apps/corrections-api/Cargo.toml
   "page": 312,
   "range": { "start": 18, "end": 19, "direction": "forward" },
   "selectedText": "一",
-  "category": "glyph",
+  "markedCellIds": ["cell-p0312-b3-l0-e0-g0"],
   "location": { "volume": "子集上", "radical": "一部", "headword": "一" }
 }
 ```
 
-完整记录使用 `kxzd-correction-record/v4`，包含 `id`、`pageId`、`page`、`range`、`selectedText`、`category`、`location`、`original`、`status`、`submittedAt` 和可选的 `corrected`、`resolvedAt`。状态值是 `unresolved`、`resolved`、`rejected`。类别值是 `glyph`、`space`、`title`。
+`markedCellIds` 由选区内的字格位置 ID 组成。它是必填数组，未标记时传 `[]`。同页相同文字的不同字格有各自的 ID。
+
+完整记录使用 `kxzd-correction-record/v6`，包含 `id`、`pageId`、`page`、`range`、`selectedText`、`markedCellIds`、`location`、`original`、`status`、`submittedAt` 和可选的 `corrected`、`resolvedAt`。状态值是 `unresolved`、`resolved`、`rejected`。
 
 ### `PATCH /__app/corrections/{id}`
 
@@ -49,8 +51,8 @@ cargo run --manifest-path apps/corrections-api/Cargo.toml
 { "status": "resolved", "corrected": "壹" }
 ```
 
-`status` 仅允许 `resolved` 或 `rejected`。首次标记为已解决时需要提供非空的 `corrected`，即选区修复后的文本。拒绝示例为 `{ "status": "rejected" }`。服务使用 v4 持久化文件。
+`status` 仅允许 `resolved` 或 `rejected`。首次标记为已解决时需要提供非空的 `corrected`，即选区修复后的文本。拒绝示例为 `{ "status": "rejected" }`。服务使用 v6 持久化文件。
 
 ## 持久化
 
-数据以带 `schemaVersion` 和 `rangeEncoding` 的 JSON 文档原子写入配置文件。文件存在但无法解析或版本不匹配时服务会拒绝启动。文件不存在时列表为空，首次成功提交时写入文件。读取已有文件时会跳过旧版内置的三条示例，保留用户提交。
+数据以带 `schemaVersion` 和 `rangeEncoding` 的 JSON 文档原子写入配置文件。文件存在但无法解析或版本不匹配时服务会拒绝启动。文件不存在时列表为空，首次成功提交时写入文件。

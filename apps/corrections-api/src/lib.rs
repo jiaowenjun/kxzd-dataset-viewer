@@ -106,7 +106,8 @@ mod tests {
         json!({
           "pageId": "kwyd-00312", "page": 312,
           "range": { "start": 1, "end": 2, "direction": "forward" },
-          "selectedText": "一", "category": "glyph",
+          "selectedText": "一",
+          "markedCellIds": [],
           "location": { "volume": "子集上", "radical": "一部", "headword": "一" }
         })
     }
@@ -140,7 +141,7 @@ mod tests {
         let app = router(Arc::new(CorrectionStore::memory()), None);
         let (status, payload) = send(app.clone(), "GET", "/__app/corrections", None, None).await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(payload["schemaVersion"], "kxzd-correction-record/v4");
+        assert_eq!(payload["schemaVersion"], "kxzd-correction-record/v6");
         assert_eq!(payload["records"], json!([]));
         let (status, created) = send(
             app.clone(),
@@ -154,10 +155,12 @@ mod tests {
         assert_eq!(created["status"], "unresolved");
         assert_eq!(created["range"]["start"], 1);
         assert_eq!(created["original"], "一");
+        assert_eq!(created["markedCellIds"], json!([]));
+        assert!(created.get("category").is_none());
         assert!(created.get("summary").is_none());
         assert!(created.get("detail").is_none());
         assert!(created.get("corrected").is_none());
-        for field in ["summary", "detail", "corrected"] {
+        for field in ["summary", "detail", "corrected", "category"] {
             let mut legacy_input = input();
             legacy_input[field] = json!("旧字段");
             let (status, _) = send(
@@ -173,6 +176,25 @@ mod tests {
         let (status, listed) = send(app, "GET", "/__app/corrections", None, None).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(listed["records"], json!([created]));
+    }
+
+    #[tokio::test]
+    async fn submission_requires_position_ids_and_rejects_duplicates() {
+        let app = router(Arc::new(CorrectionStore::memory()), None);
+        let mut record = input();
+        record.as_object_mut().unwrap().remove("markedCellIds");
+        let (status, _) = send(
+            app.clone(),
+            "POST",
+            "/__app/corrections",
+            None,
+            Some(record.clone()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        record["markedCellIds"] = json!(["cell-p0312-b3-l0-e0-g0", "cell-p0312-b3-l0-e0-g0"]);
+        let (status, _) = send(app, "POST", "/__app/corrections", None, Some(record)).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
     }
 
     #[tokio::test]

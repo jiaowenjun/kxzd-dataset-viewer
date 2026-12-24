@@ -1,5 +1,5 @@
 import { Check, ChevronLeft, CircleX, Clock3, FileText, PencilLine, X } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { pageId, type PageEntry } from './catalog'
 import { useHomeTheme } from './home-page'
@@ -9,13 +9,12 @@ import type { PageLayout } from './renderer/page-layout'
 import { sheetScan } from './ocr-paper'
 import { graphemes, projectSelection, type OcrText } from './ocr-selection'
 import { correctionsHref, readerSelectionHref } from './reader-selection'
-import { makeScanCrop, proofPreviewSize, proofreadRender, type ProofCrop } from './proofread-dialog'
+import { makeScanCrop, ProofCellMarkers, proofPreviewSize, proofreadRender, type ProofCrop } from './proofread-dialog'
 import { loadDirectory, usePageFonts } from './use-page-directory'
 import { useRenderSmallFont } from './use-render-small-font'
 import type { ScanAnnotations } from './scan-annotations'
 import './corrections-page.css'
 
-export type CorrectionError = 'glyph' | 'space' | 'title'
 export type CorrectionStatus = 'unresolved' | 'resolved' | 'rejected'
 export type CorrectionRange = {
   start: number
@@ -35,7 +34,7 @@ export type CorrectionRecord = {
   page: number
   range: CorrectionRange
   selectedText: string
-  category: CorrectionError
+  markedCellIds: string[]
   location: CorrectionLocation
   original: string
   corrected?: string
@@ -54,7 +53,7 @@ async function readCorrectionRecords(signal: AbortSignal) {
   const response = await fetch(import.meta.env.BASE_URL + '__app/corrections', { signal, cache: 'no-store' })
   if (!response.ok) throw new Error(`勘误记录读取失败（${response.status}）`)
   const payload = await response.json() as CorrectionCollectionResponse
-  if (payload.schemaVersion !== 'kxzd-correction-record/v4' || payload.rangeEncoding !== 'utf-16-half-open'
+  if (payload.schemaVersion !== 'kxzd-correction-record/v6' || payload.rangeEncoding !== 'utf-16-half-open'
     || !Array.isArray(payload.records)) throw new Error('勘误记录格式或版本无效')
   return payload.records
 }
@@ -86,12 +85,6 @@ function useCorrectionRecords() {
   }, [])
 
   return { records, source, loadError }
-}
-
-const ERROR_LABELS: Record<CorrectionError, string> = {
-  glyph: '字错',
-  space: '空格错',
-  title: '书名框错',
 }
 
 type CorrectionPreview =
@@ -188,11 +181,12 @@ function correctedLayout(layout: PageLayout, ocr: OcrText, range: CorrectionRang
   }
 }
 
-function OriginalCorrectionCrop({ sourceUrl, page, crop, height }: {
+function OriginalCorrectionCrop({ sourceUrl, page, crop, height, children }: {
   sourceUrl: string
   page: ScanAnnotations
   crop: ProofCrop
   height: number
+  children?: ReactNode
 }) {
   const figure = useRef<HTMLDivElement>(null)
   const scale = height / crop.bounds.height
@@ -227,6 +221,7 @@ function OriginalCorrectionCrop({ sourceUrl, page, crop, height }: {
         <div className="proof-mask" style={{ maskImage: crop.dim.image, filter: `blur(${crop.dim.radius * scale}px)` }}><canvas /></div>
         <div className="proof-dim" style={{ maskImage: crop.dim.image }} />
       </>}
+      {children}
     </div>
   )
 }
@@ -268,11 +263,8 @@ function CorrectionCard({ record, onOpen }: {
           提交于 {formatCorrectionDate(record.submittedAt)}
           {record.resolvedAt && ` · 处理于 ${formatCorrectionDate(record.resolvedAt)}`}
         </span>
-      </button>
-      <div className="correction-card__footer">
-        <span className="correction-card__type">{ERROR_LABELS[record.category]}</span>
         <span className="correction-card__action">点击查看详情 <ChevronLeft aria-hidden size={15} /></span>
-      </div>
+      </button>
     </article>
   )
 }
@@ -286,7 +278,7 @@ function CorrectionDialog({ record, onClose }: {
   const cssFonts = usePageFonts(preview.status === 'ready' ? preview.entry : undefined)
   const font = useRenderSmallFont(cssFonts, true)
   const [size, setSize] = useState<ReturnType<typeof proofPreviewSize>>()
-  const resolved = record.status === 'resolved'
+  const marked = useMemo(() => new Set(record.markedCellIds), [record.markedCellIds])
   const corrected = useMemo(() => preview.status === 'ready' && record.status === 'resolved' && record.corrected !== undefined
     ? correctedLayout(preview.render.render.layout, preview.data.ocr, record.range, record.corrected)
     : undefined, [preview, record])
@@ -298,12 +290,12 @@ function CorrectionDialog({ record, onClose }: {
     const resize = () => {
       const viewport = { width: window.innerWidth, height: window.innerHeight }
       setSize(proofPreviewSize(preview.crop.bounds, preview.render.render.bounds, viewport,
-        { withCorrection: !!corrected, metadataBelow: viewport.width <= 560 || resolved }))
+        { withCorrection: !!corrected, metadataBelow: true }))
     }
     resize()
     window.addEventListener('resize', resize)
     return () => window.removeEventListener('resize', resize)
-  }, [corrected, preview, resolved])
+  }, [corrected, preview])
 
   const height = size?.height ?? 0
   const renderScale = preview.status === 'ready' ? height / preview.render.render.bounds.height : 1
@@ -322,12 +314,14 @@ function CorrectionDialog({ record, onClose }: {
           <StatusBadge status={record.status} />
           <button type="button" aria-label="关闭勘误详情" onClick={() => dialog.current?.close()}><X size={18} /></button>
         </header>
-        <div className="proof-body correction-record-body" data-resolved={resolved || undefined}>
+        <div className="proof-body proof-body--actions-below">
           {preview.status === 'loading' && <p className="correction-preview-message">正在加载对比图…</p>}
           {preview.status === 'error' && <p className="correction-preview-message correction-preview-message--error">无法还原选区：{preview.message}</p>}
           {preview.status === 'ready' && size && <div className="proof-pair correction-record-pair">
             <figure style={{ width: height * preview.crop.bounds.width / preview.crop.bounds.height }}>
-              <OriginalCorrectionCrop sourceUrl={preview.sourceUrl} page={preview.data} crop={preview.crop} height={height} />
+              <OriginalCorrectionCrop sourceUrl={preview.sourceUrl} page={preview.data} crop={preview.crop} height={height}>
+                <ProofCellMarkers bounds={preview.crop.bounds} cells={preview.render.proof.scanCells} marked={marked} />
+              </OriginalCorrectionCrop>
               <figcaption>原图裁片</figcaption>
             </figure>
             <figure style={{ width: renderScale * preview.render.render.bounds.width }}>
@@ -336,6 +330,7 @@ function CorrectionDialog({ record, onClose }: {
                 <div className="proof-sheet" style={{ transform: `scale(${renderScale}) translate(${-preview.render.render.bounds.x}px, ${-preview.render.render.bounds.y}px)` }}>
                   <MatrixPage page={preview.data.page} layout={preview.render.render.layout} selected={preview.render.proof.cellIds} layers={[]} viewport={sheetScan} zoom="actual" fit="contain" />
                 </div>
+                <ProofCellMarkers bounds={preview.render.render.bounds} cells={preview.render.render.cells} marked={marked} />
               </div>
               <figcaption>修复前渲染裁片</figcaption>
             </figure>
@@ -345,6 +340,7 @@ function CorrectionDialog({ record, onClose }: {
                 <div className="proof-sheet" style={{ transform: `scale(${renderScale}) translate(${-preview.render.render.bounds.x}px, ${-preview.render.render.bounds.y}px)` }}>
                   <MatrixPage page={preview.data.page} layout={corrected} selected={preview.render.proof.cellIds} layers={[]} viewport={sheetScan} zoom="actual" fit="contain" />
                 </div>
+                <ProofCellMarkers bounds={preview.render.render.bounds} cells={preview.render.render.cells} marked={marked} />
               </div>
               <figcaption>修复后渲染裁片</figcaption>
             </figure>}
@@ -352,12 +348,7 @@ function CorrectionDialog({ record, onClose }: {
           <aside className="proof-location" aria-label={`勘误所在位置：${record.location.volume}·${record.location.radical}·${record.location.headword}`}>
             <span>{record.location.volume}</span><span className="proof-location-sep" aria-hidden>·</span><span>{record.location.radical}</span><span className="proof-location-sep" aria-hidden>·</span><span>{record.location.headword}</span>
           </aside>
-          <div className="proof-errors correction-record-meta">
-            <fieldset disabled aria-label="错误类别">
-              {Object.entries(ERROR_LABELS).map(([key, label]) => (
-                <label key={key} className="proof-error-option"><input type="checkbox" checked={record.category === key} readOnly /><span>{label}</span></label>
-              ))}
-            </fieldset>
+          <div className="proof-controls">
             <Button asChild variant="outline" size="sm">
               <a href={readerSelectionHref(record, record.id)}>查看页面</a>
             </Button>

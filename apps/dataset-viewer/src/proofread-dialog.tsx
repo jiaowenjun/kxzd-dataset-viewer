@@ -1,10 +1,10 @@
 import { PencilLine, X } from 'lucide-react'
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
 import { pageId, type PageDirectory } from './catalog'
 import { loadAnnotations } from './load-annotations'
 import { sheetScan } from './ocr-paper'
 import type { OcrRange, projectSelection } from './ocr-selection'
-import { cropBounds, cropContext, cropLayout, proofreadSelection, renderBounds, selectionDistances, singleColumn } from './proofread'
+import { cropBounds, cropContext, cropLayout, proofreadSelection, renderBounds, renderCellPolygons, selectionDistances, singleColumn } from './proofread'
 import { headwordAt, isDirectoryPage, pageHeadwords } from './proofread-location'
 import { MatrixPage } from './renderer/MatrixPage'
 import type { PageLayout } from './renderer/page-layout'
@@ -17,18 +17,17 @@ type ScanRef = RefObject<HTMLElement | null>
 
 export function proofPreviewSize(source: Size, render: Size, viewport: Size,
   { withCorrection = false, metadataBelow = false } = {}) {
-  // 提交面板的边框、内边距以及位置列和类别栏共占 182px。
   const gap = viewport.width >= 721 ? 32 : 28
-  const submissionSideWidth = 182 + gap * 3
+  const cropGap = metadataBelow && viewport.width <= 560 ? 12 : gap
+  // 62px 包含面板边框、内边距和位置列。桌面端另留类别栏。
+  const sideWidth = metadataBelow ? 62 + cropGap * 2 : 182 + gap * 3
   const sourceRatio = source.width / source.height
   const renderRatio = render.width / render.height
   const heightLimit = Math.min(render.height * 1.35, viewport.height - 146)
   const maxWidth = Math.min(1080, viewport.width - 24)
   const width = Math.min(maxWidth, Math.max(320, Math.ceil(
-    submissionSideWidth + heightLimit * (sourceRatio + renderRatio),
+    sideWidth + heightLimit * (sourceRatio + renderRatio),
   )))
-  const cropGap = metadataBelow && viewport.width <= 560 ? 12 : gap
-  const sideWidth = metadataBelow ? 62 + cropGap * 2 : submissionSideWidth
   const widthForCrops = width - sideWidth - (withCorrection ? cropGap : 0)
   const cropHeightLimit = metadataBelow ? Math.min(heightLimit, viewport.height - 220) : heightLimit
   const height = Math.max(1, Math.min(cropHeightLimit,
@@ -44,25 +43,20 @@ const ERROR_TYPES = [
 
 type ProofreadError = typeof ERROR_TYPES[number]['key']
 
-async function saveCorrectionRecords(data: ScanAnnotations, range: OcrRange, place: TocPlace,
-  errors: readonly ProofreadError[]) {
-  if (!data.ocr) return
-  const selectedText = data.ocr.text.slice(range.start, range.end)
-  if (!selectedText) return
+async function saveCorrectionRecord(page: number, range: OcrRange, place: TocPlace, selectedText: string,
+  details: { markedCellIds: readonly string[] } | { category: ProofreadError }) {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-  if ((window as Window & { __KXZD_DESKTOP__?: boolean }).__KXZD_DESKTOP__) headers['x-kxzd-app'] = '1'
-  await Promise.all(errors.map(async category => {
-    const response = await fetch(import.meta.env.BASE_URL + '__app/corrections', {
-      method: 'POST', headers,
-      body: JSON.stringify({
-        pageId: pageId(data.page), page: data.page,
-        range: { start: range.start, end: range.end, direction: range.direction ?? 'none' },
-        selectedText, category,
-        location: { volume: place.volume ?? '', radical: place.radical ?? '', headword: selectedText },
-      }),
-    })
-    if (!response.ok) throw new Error(`勘误记录提交失败（${response.status}）`)
-  }))
+  if ('category' in details) headers['x-kxzd-app'] = '1'
+  const response = await fetch(import.meta.env.BASE_URL + '__app/corrections', {
+    method: 'POST', headers,
+    body: JSON.stringify({
+      pageId: pageId(page), page,
+      range: { start: range.start, end: range.end, direction: range.direction ?? 'none' },
+      selectedText, ...details,
+      location: { volume: place.volume ?? '', radical: place.radical ?? '', headword: selectedText },
+    }),
+  })
+  if (!response.ok) throw new Error(`勘误记录提交失败（${response.status}）`)
 }
 
 // 遮罩只栅格化字格，不缩小底图。按小字格的比例生成，随裁片一起缩放。
@@ -111,12 +105,43 @@ export function proofreadRender(data: ScanAnnotations, layout: PageLayout,
       bounds,
       focus,
       layout: focus ? cropContext(data.page, proof.layout, bounds, proof.cellIds) : selected,
+      cells: renderCellPolygons(data.page, selected, proof.cellIds),
     },
   }
 }
 
+export function ProofCellMarkers({ bounds, cells, marked, onToggle, label }: {
+  bounds: ProofCrop['bounds']
+  cells: ReadonlyMap<string, Polygon>
+  marked: ReadonlySet<string>
+  onToggle?: (id: string) => void
+  label?: string
+}) {
+  return (
+    <svg className="proof-cell-markers" viewBox={`${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}`}
+      preserveAspectRatio="none" role={onToggle ? 'group' : undefined} aria-label={label}
+      aria-hidden={onToggle ? undefined : true}>
+      {[...cells].map(([id, points], index) => (onToggle || marked.has(id)) && (
+        <polygon key={id} points={points.map(point => point.join(',')).join(' ')}
+          vectorEffect="non-scaling-stroke" data-marked={marked.has(id) || undefined}
+          role={onToggle ? 'button' : undefined} tabIndex={onToggle ? 0 : undefined}
+          aria-label={onToggle ? `字格 ${index + 1}` : undefined}
+          aria-pressed={onToggle ? marked.has(id) : undefined}
+          onClick={onToggle && (() => onToggle(id))}
+          onKeyDown={onToggle && (event => {
+            if (event.key !== 'Enter' && event.key !== ' ') return
+            event.preventDefault()
+            if (!event.repeat) onToggle(id)
+          })} />
+      ))}
+    </svg>
+  )
+}
+
 // 直接从阅读器已解码的图像裁切，不包含线框与选区黄底。高清图到达后原位替换预览裁片。
-function ScanCrop({ scan, page, crop, height }: { scan: ScanRef; page: Size; crop: ProofCrop; height: number }) {
+function ScanCrop({ scan, page, crop, height, children }: {
+  scan: ScanRef; page: Size; crop: ProofCrop; height: number; children?: ReactNode
+}) {
   const figure = useRef<HTMLDivElement>(null)
   const scale = height / crop.bounds.height
   useLayoutEffect(() => {
@@ -145,7 +170,7 @@ function ScanCrop({ scan, page, crop, height }: { scan: ScanRef; page: Size; cro
     return () => observer.disconnect()
   }, [scan, page, crop])
   return (
-      <div ref={figure} className="proof-crop" aria-hidden="true" style={{ height, width: scale * crop.bounds.width }}>
+      <div ref={figure} className="proof-crop" aria-hidden={children ? undefined : true} style={{ height, width: scale * crop.bounds.width }}>
         <canvas />
         {/* 变暗：选区外先垫一层轻微模糊，再压暗。WebKit 的 backdrop-filter 与 mask 一起用时会漏掉模糊，
             模糊直接加在扫描图副本上。 */}
@@ -155,6 +180,7 @@ function ScanCrop({ scan, page, crop, height }: { scan: ScanRef; page: Size; cro
           </div>
           <div className="proof-dim" style={{ maskImage: crop.dim.image }} />
         </>}
+        {children}
       </div>
   )
 }
@@ -168,7 +194,6 @@ type ProofreadProps = {
   directory: PageDirectory
   place: TocPlace
   cssFonts: boolean | undefined
-  onSubmit?: (errors: readonly ProofreadError[]) => void
   onClose: () => void
 }
 
@@ -192,7 +217,8 @@ async function previousPageHeadword(directory: PageDirectory, page: number, sign
   }
 }
 
-export function ProofreadDialog({ scan, data, layout, selection, range, directory, place, cssFonts, onSubmit, onClose }: ProofreadProps) {
+export function ProofreadDialog({ scan, data, layout, selection, range, directory, place, cssFonts, onClose }: ProofreadProps) {
+  const desktop = (window as Window & { __KXZD_DESKTOP__?: boolean }).__KXZD_DESKTOP__ === true
   const dialog = useRef<HTMLDialogElement>(null)
   const font = useRenderSmallFont(cssFonts, true)
   const preview = useMemo(() => proofreadRender(data, layout, selection), [data, layout, selection])
@@ -205,8 +231,11 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
   const directoryPage = useMemo(() => data.ocr ? isDirectoryPage(data.ocr, layout) : false, [data.ocr, layout])
   const [previousHeadword, setPreviousHeadword] = useState<string>()
   const [errors, setErrors] = useState<ReadonlySet<ProofreadError>>(() => new Set())
+  const [marked, setMarked] = useState<ReadonlySet<string>>(() => new Set())
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string>()
+  const selectedText = data.ocr?.text.slice(range.start, range.end) ?? ''
+  const canSubmit = !!selectedText && !submitting && (!desktop || errors.size > 0)
 
   useEffect(() => {
     setPreviousHeadword(undefined)
@@ -227,14 +256,22 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
     return next
   })
 
+  const toggleMarked = (id: string) => setMarked(current => {
+    const next = new Set(current)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    return next
+  })
+
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!errors.size || submitting) return
-    const selectedErrors = [...errors]
+    if (!canSubmit) return
     setSubmitting(true)
     setSubmitError(undefined)
-    void saveCorrectionRecords(data, range, place, selectedErrors).then(() => {
-      onSubmit?.(selectedErrors)
+    const submission = desktop
+      ? Promise.all([...errors].map(category => saveCorrectionRecord(data.page, range, place, selectedText, { category })))
+      : saveCorrectionRecord(data.page, range, place, selectedText, { markedCellIds: [...marked] })
+    void submission.then(() => {
       dialog.current?.close()
     }).catch(error => {
       const message = error instanceof Error ? error.message : String(error)
@@ -251,12 +288,12 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
     const b = render.bounds
     const resize = () => {
       // 对齐两张裁片的上下沿，各自保留宽高比。短选区放大，长选区完整放进视口。
-      setSize(proofPreviewSize(a, b, { width: window.innerWidth, height: window.innerHeight }))
+      setSize(proofPreviewSize(a, b, { width: window.innerWidth, height: window.innerHeight }, { metadataBelow: !desktop }))
     }
     resize()
     window.addEventListener('resize', resize)
     return () => window.removeEventListener('resize', resize)
-  }, [source, render])
+  }, [source, render, desktop])
 
   const height = size?.height ?? 0
   const scale = render ? height / render.bounds.height : 1
@@ -273,19 +310,24 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
           <span>第 {data.page} 页</span>
           <button type="button" aria-label="关闭勘误" onClick={() => dialog.current?.close()}><X size={18} /></button>
         </header>
-        <div className="proof-body">
-          {source && render ? <div className="proof-pair">
+        <div className={desktop ? 'proof-body' : 'proof-body proof-body--actions-below'}>
+          {source && render && proof ? <div className="proof-pair">
             <figure>
-              <ScanCrop scan={scan} page={data} crop={source} height={height} />
+              <ScanCrop scan={scan} page={data} crop={source} height={height}>
+                {!desktop && <ProofCellMarkers bounds={source.bounds} cells={proof.scanCells} marked={marked}
+                  onToggle={toggleMarked} label="原图裁片" />}
+              </ScanCrop>
             </figure>
             <figure>
               <div className={render.focus ? 'proof-crop proof-render-dimmed' : 'proof-crop'} style={{ height, width: scale * render.bounds.width }}>
                 <div className="proof-sheet" style={{
                   transform: `scale(${scale}) translate(${-render.bounds.x}px, ${-render.bounds.y}px)`,
                 }}>
-                  <MatrixPage page={data.page} layout={render.layout} selected={proof?.cellIds ?? selection.cellIds} layers={[]}
+                  <MatrixPage page={data.page} layout={render.layout} selected={proof.cellIds} layers={[]}
                     viewport={sheetScan} zoom="actual" fit="contain" />
                 </div>
+                {!desktop && <ProofCellMarkers bounds={render.bounds} cells={render.cells} marked={marked}
+                  onToggle={toggleMarked} label="渲染图裁片" />}
               </div>
             </figure>
           </div> : <p>此选区没有可对照的字格</p>}
@@ -295,8 +337,8 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
               <span>{part}</span>
             </Fragment>)}
           </aside>}
-          <form className="proof-errors" onSubmit={submit}>
-            <fieldset aria-label="错误类别">
+          <form className={desktop ? 'proof-errors' : 'proof-controls'} onSubmit={submit}>
+            {desktop && <fieldset aria-label="错误类别">
               {ERROR_TYPES.map(({ key, label }) => (
                 <label key={key} className="proof-error-option">
                   <input type="checkbox" name="proofread-error" value={key}
@@ -304,14 +346,15 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
                   <span>{label}</span>
                 </label>
               ))}
-            </fieldset>
+            </fieldset>}
             {submitError && <p className="proof-submit-error" role="alert">{submitError}</p>}
             <div className="proof-actions">
               <button type="button" onClick={() => dialog.current?.close()}>取消</button>
-              <button type="submit" disabled={!errors.size || submitting}>{submitting ? '提交中…' : '提交'}</button>
+              <button type="submit" disabled={!canSubmit}>{submitting ? '提交中…' : '提交'}</button>
             </div>
           </form>
         </div>
+        {!desktop && source && render && <p>点击字格可标记勘误重点，再点一次取消。</p>}
         {selection.cellIds.size > selection.polygons.length && <p>部分字格缺少原图坐标</p>}
       </div>
     </dialog>

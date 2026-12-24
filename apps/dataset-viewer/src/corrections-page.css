@@ -39,15 +39,13 @@
 .correction-card__change { display: inline-flex; align-items: center; gap: 11px; margin-top: 10px; color: var(--correction-accent); font-size: 19px; font-weight: 650; }
 .correction-card__change span:nth-child(2) { color: var(--correction-muted); font-size: 15px; }
 .correction-card__meta { display: block; margin-top: 9px; }
-.correction-card__footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 20px; border-top: 1px solid var(--correction-line); }
-.correction-card__type { color: var(--correction-muted); font-size: 12px; }
 .correction-status { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 4px 8px; border-radius: 999px; font-size: 11px; font-weight: 650; white-space: nowrap; }
 .correction-status--resolved { background: color-mix(in srgb, var(--correction-accent) 13%, transparent); color: var(--correction-accent-strong); }
 .correction-status--open { background: color-mix(in srgb, #b97826 12%, transparent); color: #a2671d; }
 .correction-status--rejected { background: color-mix(in srgb, #a34c4c 12%, transparent); color: #9a4a4a; }
 .dark .correction-status--open { color: #e4b572; }
 .dark .correction-status--rejected { color: #df9b9b; }
-.correction-card__action { display: inline-flex; align-items: center; gap: 4px; color: var(--correction-accent); font-size: 12px; font-weight: 600; }
+.correction-card__action { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 6px; color: var(--correction-accent); font-size: 12px; font-weight: 600; }
 .correction-card__action svg { transform: rotate(180deg); }
 .corrections-footer { display: flex; justify-content: center; gap: 9px; margin: 26px auto 0; color: var(--correction-muted); font-size: 11px; }
 .corrections-footer a { color: inherit; }
@@ -64,29 +62,12 @@
 .correction-real-crop canvas { display: block; }
 .correction-preview-message { flex: 1; margin: 44px 12px; color: var(--correction-muted); text-align: center; }
 .correction-preview-message--error { color: #a34c4c; }
-.correction-record-body > .proof-location { width: 28px; }
-.correction-record-meta { width: 120px; justify-content: center; gap: 16px; }
-.correction-record-meta fieldset[disabled] { opacity: 1; }
-.correction-record-meta .proof-error-option { cursor: default; }
-.correction-record-meta .proof-error-option input { cursor: default; }
-.correction-record-body[data-resolved] { display: grid; grid-template-columns: 28px minmax(0, 1fr); }
-.correction-record-body[data-resolved] > .proof-location { grid-column: 1; grid-row: 1; }
-.correction-record-body[data-resolved] .correction-record-meta { grid-column: 1 / -1; width: 100%; flex-flow: row wrap; align-items: center; justify-content: space-between; }
-.correction-record-body[data-resolved] .correction-record-meta fieldset { flex-direction: row; flex-wrap: wrap; }
-@media (max-width: 560px) {
-  .correction-record-dialog .proof-body { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; }
-  .correction-record-body > .proof-location { grid-column: 1; grid-row: 1; }
-  .correction-record-pair { gap: 12px; }
-  .correction-record-meta { grid-column: 1 / -1; width: 100%; flex-flow: row wrap; align-items: center; justify-content: space-between; }
-  .correction-record-meta fieldset { flex-direction: row; flex-wrap: wrap; }
-}
 @media (max-width: 720px) {
   .corrections-page { padding-inline: max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-left)); }
   .corrections-content { margin-top: 50px; }
   .corrections-heading { align-items: start; flex-direction: column; gap: 18px; }
   .corrections-summary { justify-content: space-between; width: 100%; min-width: 0; }
   .corrections-summary i { height: 22px; }
-  .correction-card__footer { align-items: start; flex-direction: column; }
 }
 @media (max-width: 430px) {
   .corrections-topbar { min-height: 40px; }
@@ -94,6 +75,5 @@
   .corrections-brand span { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .corrections-github { width: 38px; height: 38px; }
   .correction-card__main { padding-inline: 15px; }
-  .correction-card__footer { padding-inline: 15px; }
   .correction-card__heading { align-items: start; flex-direction: column; gap: 8px; }
 }

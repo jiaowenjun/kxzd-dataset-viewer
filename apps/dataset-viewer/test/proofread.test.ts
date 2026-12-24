@@ -1,7 +1,7 @@
 import { deepEqual, equal, ok } from 'node:assert/strict'
 import { test } from 'node:test'
 import { annotations } from './examples.ts'
-import { cropBounds, cropContext, cropLayout, proofreadSelection, renderBounds, selectionDistances, singleColumn } from '../src/proofread.ts'
+import { cropBounds, cropContext, cropLayout, proofreadSelection, renderBounds, renderCellPolygons, selectionDistances, singleColumn } from '../src/proofread.ts'
 import { projectSelection, rangeFromCells } from '../src/ocr-selection.ts'
 
 test('the crop contains every corner of the tilted scan cells and stays on the page', () => {
@@ -30,6 +30,20 @@ test('centered small cells and raised headings retain their distinct positions a
   const raised = cropLayout(layout, new Set(['raised']))
   deepEqual(renderBounds(312, small), { x: 898, y: 964, width: 115, height: 114 })
   deepEqual(renderBounds(312, raised), { x: 1232, y: 498, width: 211, height: 207 })
+})
+
+test('repeated text maps to distinct cell positions in both proof crops', () => {
+  const { ocr, layout } = annotations(312)
+  const repeated = [...ocr.cells].filter(([, cell]) => cell.points && ocr.text.slice(cell.start, cell.end) === '一')
+  const [first, second] = repeated.map(([id]) => id)
+  ok(first && second)
+  const selection = projectSelection(ocr, rangeFromCells(ocr, first, second))
+  const proof = proofreadSelection(ocr, layout, selection)
+  const marked = new Set([second])
+  const render = renderCellPolygons(312, proof.layout, marked)
+  equal(proof.scanCells.get(second), ocr.cells.get(second)?.points)
+  ok(proof.scanCells.get(first) !== proof.scanCells.get(second))
+  deepEqual([...render.keys()], [second])
 })
 
 test('the mask leaves the selection clear and measures outward from it', () => {
@@ -132,6 +146,8 @@ test('proofreading includes the implicit grid space before the circled 五', () 
 
   ok(space)
   ok(proof.cellIds.has(space.cell.cellId))
+  equal(proof.scanCells.get(space.cell.cellId)?.length, 4)
+  ok(renderCellPolygons(7296, selectedLayout, new Set([space.cell.cellId])).has(space.cell.cellId))
   equal(proof.scanPolygons.length, selection.polygons.length + 1)
 })
 

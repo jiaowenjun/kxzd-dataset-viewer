@@ -16,7 +16,7 @@ type PositionedCell = {
 
 type ImplicitSpace = {
   band: number
-  cells: { cellId: string; box: GridBox }[]
+  cells: { cellId: string; box: GridBox; points: Polygon | null }[]
   scanPolygon: Polygon | null
 }
 
@@ -159,12 +159,22 @@ function gapBetween(previous: PositionedCell, next: PositionedCell, ocr: OcrText
     const p3 = pointOnCell(next.box, after, gapLeft, nextTop)
     if (p0 && p1 && p2 && p3) scanPolygon = [p0, p1, p2, p3]
   }
+  const points = scanPolygon
+  const gapBox: GridBox = [gapLeft, bottom, gapRight, nextTop]
   return {
     band: previous.band,
-    cells: Array.from({ length: gapHeight }, (_, index) => ({
-      cellId: `proofread-space-${previous.cell.cellId}-${next.cell.cellId}-${index}`,
-      box: [gapLeft, bottom + index, gapRight, bottom + index + 1],
-    })),
+    cells: Array.from({ length: gapHeight }, (_, index) => {
+      const top = bottom + index
+      const box: GridBox = [gapLeft, top, gapRight, top + 1]
+      const corners = points ? [
+        pointOnCell(gapBox, points, gapLeft, top), pointOnCell(gapBox, points, gapRight, top),
+        pointOnCell(gapBox, points, gapRight, top + 1), pointOnCell(gapBox, points, gapLeft, top + 1),
+      ].filter(point => point !== null) : []
+      return {
+        cellId: `proofread-space-${previous.cell.cellId}-${next.cell.cellId}-${index}`,
+        box, points: corners.length === 4 ? corners : null,
+      }
+    }),
     scanPolygon,
   }
 }
@@ -196,11 +206,20 @@ export function proofreadSelection(ocr: OcrText, layout: PageLayout, selection: 
     if (gap) spaces.push(gap)
   }
   const cellIds = new Set(selection.cellIds)
-  for (const space of spaces) for (const cell of space.cells) cellIds.add(cell.cellId)
+  const scanCells = new Map<string, Polygon>()
+  for (const id of cellIds) {
+    const points = ocr.cells.get(id)?.points
+    if (points) scanCells.set(id, points)
+  }
+  for (const space of spaces) for (const { cellId, points } of space.cells) {
+    cellIds.add(cellId)
+    if (points) scanCells.set(cellId, points)
+  }
   const proofLayout = withImplicitSpaces(layout, spaces)
   return {
     cellIds,
     layout: proofLayout,
+    scanCells,
     scanPolygons: [...selection.polygons, ...spaces.flatMap(space => space.scanPolygon ? [space.scanPolygon] : [])],
   }
 }
@@ -216,6 +235,17 @@ export function renderBounds(page: number, layout: PageLayout, padding = 0.1) {
     [left + right * paper.unit, top + bottom * paper.unitV],
   ])
   return cropBounds(corners, sheetScan, paper.unit * padding)
+}
+
+export function renderCellPolygons(page: number, layout: PageLayout, selected: ReadonlySet<string>) {
+  const { x, y } = renderGrid(page, layout)
+  const polygons = new Map<string, Polygon>()
+  const cells = [...layout.raised.map(cell => ({ cell, box: cell.box })), ...positionedCells(layout)]
+  for (const { cell: { cellId }, box: [left, top, right, bottom] } of cells) {
+    if (!selected.has(cellId)) continue
+    polygons.set(cellId, [[x(left), y(top)], [x(right), y(top)], [x(right), y(bottom)], [x(left), y(bottom)]])
+  }
+  return polygons
 }
 
 // 在字格并集的位图上正反各扫一遍，求每个采样点到选区的曼哈顿距离，变暗遮罩的羽化带按它展开。
