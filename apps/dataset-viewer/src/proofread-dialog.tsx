@@ -15,8 +15,26 @@ import { useRenderSmallFont } from './use-render-small-font'
 
 type ScanRef = RefObject<HTMLElement | null>
 
-// 与 dataset.css 的窄屏断点一致：宽屏的校对面板列间距为 32px，窄屏保持 28px。
-const WIDE_QUERY = '(min-width: 721px)'
+export function proofPreviewSize(source: Size, render: Size, viewport: Size,
+  { withCorrection = false, metadataBelow = false } = {}) {
+  // 提交面板的边框、内边距以及位置列和类别栏共占 182px。
+  const gap = viewport.width >= 721 ? 32 : 28
+  const submissionSideWidth = 182 + gap * 3
+  const sourceRatio = source.width / source.height
+  const renderRatio = render.width / render.height
+  const heightLimit = Math.min(render.height * 1.35, viewport.height - 146)
+  const maxWidth = Math.min(1080, viewport.width - 24)
+  const width = Math.min(maxWidth, Math.max(320, Math.ceil(
+    submissionSideWidth + heightLimit * (sourceRatio + renderRatio),
+  )))
+  const cropGap = metadataBelow && viewport.width <= 560 ? 12 : gap
+  const sideWidth = metadataBelow ? 62 + cropGap * 2 : submissionSideWidth
+  const widthForCrops = width - sideWidth - (withCorrection ? cropGap : 0)
+  const cropHeightLimit = metadataBelow ? Math.min(heightLimit, viewport.height - 220) : heightLimit
+  const height = Math.max(1, Math.min(cropHeightLimit,
+    widthForCrops / (sourceRatio + renderRatio * (withCorrection ? 2 : 1))))
+  return { width, height }
+}
 
 const ERROR_TYPES = [
   { key: 'glyph', label: '字错' },
@@ -181,7 +199,7 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
   const proof = preview?.proof
   const render = preview?.render
   const source = useMemo(() => makeScanCrop(proof?.scanPolygons ?? [], data, render?.focus ?? false), [proof, data, render])
-  const [height, setHeight] = useState(0)
+  const [size, setSize] = useState<ReturnType<typeof proofPreviewSize>>()
   const headwords = useMemo(() => data.ocr ? pageHeadwords(data.ocr, layout) : [], [data.ocr, layout])
   const localHeadword = useMemo(() => headwordAt(headwords, range.start)?.text, [headwords, range.start])
   const directoryPage = useMemo(() => data.ocr ? isDirectoryPage(data.ocr, layout) : false, [data.ocr, layout])
@@ -233,20 +251,17 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
     const b = render.bounds
     const resize = () => {
       // 对齐两张裁片的上下沿，各自保留宽高比。短选区放大，长选区完整放进视口。
-      // 左侧位置栏宽 28px，右侧错误类别栏宽 120px；宽屏三处间距 32px，窄屏 28px。
-      const gap = window.matchMedia(WIDE_QUERY).matches ? 32 : 28
-      const width = Math.min(1080, window.innerWidth - 80) - 208 - (gap - 28) * 3
-      setHeight(Math.max(1, Math.min(b.height * 1.35, window.innerHeight - 146,
-        width / (a.width / a.height + b.width / b.height))))
+      setSize(proofPreviewSize(a, b, { width: window.innerWidth, height: window.innerHeight }))
     }
     resize()
     window.addEventListener('resize', resize)
     return () => window.removeEventListener('resize', resize)
   }, [source, render])
 
+  const height = size?.height ?? 0
   const scale = render ? height / render.bounds.height : 1
   return (
-    <dialog ref={dialog} className="proof-dialog" role="dialog" aria-label="勘误" data-render-small-font={font.applied}
+    <dialog ref={dialog} className="proof-dialog" role="dialog" aria-label="勘误" data-render-small-font={font.applied} style={{ width: size?.width }}
       onClose={onClose} onClick={event => {
         event.stopPropagation()
         if (event.target === event.currentTarget) event.currentTarget.close()

@@ -1,13 +1,17 @@
 import { Check, ChevronLeft, CircleX, Clock3, FileText, PencilLine, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { pageId, type PageEntry } from './catalog'
 import { useHomeTheme } from './home-page'
 import { loadAnnotations } from './load-annotations'
 import { MatrixPage } from './renderer/MatrixPage'
+import type { PageLayout } from './renderer/page-layout'
 import { sheetScan } from './ocr-paper'
-import { projectSelection } from './ocr-selection'
-import { makeScanCrop, proofreadRender, type ProofCrop } from './proofread-dialog'
-import { loadDirectory } from './use-page-directory'
+import { graphemes, projectSelection, type OcrText } from './ocr-selection'
+import { readerSelectionHref } from './reader-selection'
+import { makeScanCrop, proofPreviewSize, proofreadRender, type ProofCrop } from './proofread-dialog'
+import { loadDirectory, usePageFonts } from './use-page-directory'
+import { useRenderSmallFont } from './use-render-small-font'
 import type { ScanAnnotations } from './scan-annotations'
 import './corrections-page.css'
 import correctionDemo from './corrections-demo.json'
@@ -34,6 +38,8 @@ export type CorrectionRecord = {
   selectedText: string
   category: CorrectionError
   location: CorrectionLocation
+  original: string
+  corrected?: string
   status: CorrectionStatus
   submittedAt: string
   resolvedAt?: string
@@ -52,12 +58,12 @@ async function readCorrectionRecords(signal: AbortSignal) {
   const response = await fetch(import.meta.env.BASE_URL + '__app/corrections', { signal, cache: 'no-store' })
   if (!response.ok) throw new Error(`勘误记录读取失败（${response.status}）`)
   const payload = await response.json() as CorrectionCollectionResponse
-  if (payload.schemaVersion !== 'kxzd-correction-record/v3' || payload.rangeEncoding !== 'utf-16-half-open'
+  if (payload.schemaVersion !== 'kxzd-correction-record/v4' || payload.rangeEncoding !== 'utf-16-half-open'
     || !Array.isArray(payload.records)) throw new Error('勘误记录格式或版本无效')
   return payload.records
 }
 
-export async function submitCorrectionRecord(input: Omit<CorrectionRecord, 'id' | 'status' | 'submittedAt' | 'resolvedAt'>) {
+export async function submitCorrectionRecord(input: Omit<CorrectionRecord, 'id' | 'status' | 'submittedAt' | 'resolvedAt' | 'original' | 'corrected'>) {
   const response = await fetch(import.meta.env.BASE_URL + '__app/corrections', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
   })
@@ -92,15 +98,17 @@ const ERROR_LABELS: Record<CorrectionError, string> = {
   title: '书名框错',
 }
 
-type CorrectionPreview = {
-  status: 'loading' | 'ready' | 'error'
-  data?: ScanAnnotations
-  entry?: PageEntry
-  sourceUrl?: string
-  crop?: ProofCrop
-  render?: NonNullable<ReturnType<typeof proofreadRender>>
-  message?: string
-}
+type CorrectionPreview =
+  | { status: 'loading' }
+  | { status: 'error'; message: string }
+  | {
+    status: 'ready'
+    data: ScanAnnotations & { ocr: OcrText }
+    entry: PageEntry
+    sourceUrl: string
+    crop: ProofCrop
+    render: NonNullable<ReturnType<typeof proofreadRender>>
+  }
 
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error)
@@ -132,13 +140,56 @@ function useCorrectionPreview(record: CorrectionRecord): CorrectionPreview {
       if (!crop) throw new Error('保存的选区没有可生成的原图裁片')
       const sourcePath = entry.original ?? entry.image
       if (!sourcePath) throw new Error('页面没有可用的原图')
-      if (active) setPreview({ status: 'ready', data, entry, sourceUrl: import.meta.env.BASE_URL + sourcePath, crop, render })
+      if (active) setPreview({ status: 'ready', data: { ...data, ocr: data.ocr }, entry,
+        sourceUrl: import.meta.env.BASE_URL + sourcePath, crop, render })
     })().catch(error => {
       if (active && !controller.signal.aborted) setPreview({ status: 'error', message: errorMessage(error) })
     })
     return () => { active = false; controller.abort() }
   }, [record])
   return preview
+}
+
+function correctedLayout(layout: PageLayout, ocr: OcrText, range: CorrectionRange, corrected: string) {
+  const before = [...graphemes.segment(ocr.text.slice(range.start, range.end))]
+  const after = [...graphemes.segment(corrected)].map(part => part.segment)
+  let start = 0
+  while (start < before.length && before[start].segment === after[start]) start++
+  let end = before.length
+  let replacementEnd = after.length
+  while (end > start && replacementEnd > start && before[end - 1].segment === after[replacementEnd - 1]) {
+    end--
+    replacementEnd--
+  }
+  if (start === end && start === replacementEnd) return layout
+
+  // 保留未变动的前后字格。插入文字附在相邻的选中字格内。
+  if (start === end && start > 0) start--
+  else if (start === end) { end++; replacementEnd++ }
+  const changeStart = range.start + (before[start]?.index ?? 0)
+  const changeEnd = range.start + (before[end]?.index ?? range.end - range.start)
+  const replacement = after.slice(start, replacementEnd)
+  const cells = [...ocr.cells].filter(([, span]) => span.start < changeEnd && span.end > changeStart)
+  const values = new Map<string, string>()
+  cells.forEach(([id, span], index) => {
+    const start = Math.max(span.start, changeStart)
+    const end = Math.min(span.end, changeEnd)
+    const size = [...graphemes.segment(ocr.text.slice(start, end))].length
+    const text = replacement.splice(0, index === cells.length - 1 ? replacement.length : size).join('')
+    values.set(id, ocr.text.slice(span.start, start) + text + ocr.text.slice(end, span.end))
+  })
+  const replace = <T extends { cellId: string; text: string; empty: boolean }>(cell: T): T => {
+    const text = values.get(cell.cellId)
+    return text === undefined ? cell : { ...cell, text, empty: !text.trim() }
+  }
+  return {
+    ...layout,
+    raised: layout.raised.map(replace),
+    bands: layout.bands.map(band => ({
+      ...band,
+      items: band.items.map(item => item.kind === 'large' ? replace(item) : { ...item, cells: item.cells.map(replace) }),
+    })),
+  }
 }
 
 function OriginalCorrectionCrop({ sourceUrl, page, crop, height }: {
@@ -211,7 +262,7 @@ function CorrectionCard({ record, onOpen }: {
           <span className="correction-card__location">第 {record.page} 页 · {record.location.volume} · {record.location.radical} · {record.location.headword}</span>
           <StatusBadge status={record.status} />
         </span>
-        <span className="correction-card__change"><span>{record.selectedText}</span><span aria-hidden>·</span><span>{record.status === 'resolved' ? '已解决' : record.status === 'rejected' ? '已否决' : '待处理'}</span></span>
+        <span className="correction-card__change"><span>{record.original}</span><span aria-hidden>→</span><span>{record.status === 'resolved' ? record.corrected : record.status === 'rejected' ? '已否决' : '待处理'}</span></span>
         <span className="correction-card__meta">提交于 {record.submittedAt}{record.resolvedAt ? ` · 处理于 ${record.resolvedAt}` : ''}</span>
       </button>
       <div className="correction-card__footer">
@@ -228,21 +279,33 @@ function CorrectionDialog({ record, onClose }: {
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const preview = useCorrectionPreview(record)
-  const [height, setHeight] = useState(300)
-  useEffect(() => {
+  const cssFonts = usePageFonts(preview.status === 'ready' ? preview.entry : undefined)
+  const font = useRenderSmallFont(cssFonts, true)
+  const [size, setSize] = useState<ReturnType<typeof proofPreviewSize>>()
+  const resolved = record.status === 'resolved'
+  const corrected = useMemo(() => preview.status === 'ready' && record.status === 'resolved' && record.corrected !== undefined
+    ? correctedLayout(preview.render.render.layout, preview.data.ocr, record.range, record.corrected)
+    : undefined, [preview, record])
+  useLayoutEffect(() => {
     if (!dialog.current?.open) dialog.current?.showModal()
   }, [])
-  useEffect(() => {
-    const resize = () => setHeight(Math.min(820, Math.max(240, window.innerHeight * 0.78)))
+  useLayoutEffect(() => {
+    if (preview.status !== 'ready') return
+    const resize = () => {
+      const viewport = { width: window.innerWidth, height: window.innerHeight }
+      setSize(proofPreviewSize(preview.crop.bounds, preview.render.render.bounds, viewport,
+        { withCorrection: !!corrected, metadataBelow: viewport.width <= 560 || resolved }))
+    }
     resize()
     window.addEventListener('resize', resize)
     return () => window.removeEventListener('resize', resize)
-  }, [])
+  }, [corrected, preview, resolved])
 
-  const renderScale = preview.status === 'ready' ? height / preview.render!.render.bounds.height : 1
+  const height = size?.height ?? 0
+  const renderScale = preview.status === 'ready' ? height / preview.render.render.bounds.height : 1
 
   return (
-    <dialog ref={dialog} className="proof-dialog correction-record-dialog" aria-label="勘误详情"
+    <dialog ref={dialog} className="proof-dialog correction-record-dialog" aria-label="勘误详情" data-render-small-font={font.applied} style={{ width: size?.width }}
       onClose={onClose} onClick={event => {
         event.stopPropagation()
         if (event.target === event.currentTarget) event.currentTarget.close()
@@ -255,22 +318,32 @@ function CorrectionDialog({ record, onClose }: {
           <StatusBadge status={record.status} />
           <button type="button" aria-label="关闭勘误详情" onClick={() => dialog.current?.close()}><X size={18} /></button>
         </header>
-        <div className="proof-body correction-record-body">
-          {preview.status === 'loading' && <p className="correction-preview-message">正在根据页面 ID 和选区还原对比图…</p>}
+        <div className="proof-body correction-record-body" data-resolved={resolved || undefined}>
+          {preview.status === 'loading' && <p className="correction-preview-message">正在加载对比图…</p>}
           {preview.status === 'error' && <p className="correction-preview-message correction-preview-message--error">无法还原选区：{preview.message}</p>}
-          {preview.status === 'ready' && preview.data && preview.render && preview.crop && preview.sourceUrl && <div className="proof-pair correction-record-pair">
-            <figure>
+          {preview.status === 'ready' && size && <div className="proof-pair correction-record-pair">
+            <figure style={{ width: height * preview.crop.bounds.width / preview.crop.bounds.height }}>
               <OriginalCorrectionCrop sourceUrl={preview.sourceUrl} page={preview.data} crop={preview.crop} height={height} />
-              <figcaption>原图选区</figcaption>
+              <figcaption>原图裁片</figcaption>
             </figure>
-            <figure>
-              <div className="proof-crop correction-render-crop" aria-label="提交时渲染图" style={{ height, width: renderScale * preview.render.render.bounds.width }}>
+            <figure style={{ width: renderScale * preview.render.render.bounds.width }}>
+              <div className={preview.render.render.focus ? 'proof-crop proof-render-dimmed' : 'proof-crop'}
+                style={{ height, width: renderScale * preview.render.render.bounds.width }}>
                 <div className="proof-sheet" style={{ transform: `scale(${renderScale}) translate(${-preview.render.render.bounds.x}px, ${-preview.render.render.bounds.y}px)` }}>
                   <MatrixPage page={preview.data.page} layout={preview.render.render.layout} selected={preview.render.proof.cellIds} layers={[]} viewport={sheetScan} zoom="actual" fit="contain" />
                 </div>
               </div>
-              <figcaption>提交时渲染图</figcaption>
+              <figcaption>修复前渲染裁片</figcaption>
             </figure>
+            {corrected && <figure style={{ width: renderScale * preview.render.render.bounds.width }}>
+              <div className={preview.render.render.focus ? 'proof-crop proof-render-dimmed' : 'proof-crop'}
+                style={{ height, width: renderScale * preview.render.render.bounds.width }}>
+                <div className="proof-sheet" style={{ transform: `scale(${renderScale}) translate(${-preview.render.render.bounds.x}px, ${-preview.render.render.bounds.y}px)` }}>
+                  <MatrixPage page={preview.data.page} layout={corrected} selected={preview.render.proof.cellIds} layers={[]} viewport={sheetScan} zoom="actual" fit="contain" />
+                </div>
+              </div>
+              <figcaption>修复后渲染裁片</figcaption>
+            </figure>}
           </div>}
           <aside className="proof-location" aria-label={`勘误所在位置：${record.location.volume}·${record.location.radical}·${record.location.headword}`}>
             <span>{record.location.volume}</span><span className="proof-location-sep" aria-hidden>·</span><span>{record.location.radical}</span><span className="proof-location-sep" aria-hidden>·</span><span>{record.location.headword}</span>
@@ -281,10 +354,9 @@ function CorrectionDialog({ record, onClose }: {
                 <label key={key} className="proof-error-option"><input type="checkbox" checked={record.category === key} readOnly /><span>{label}</span></label>
               ))}
             </fieldset>
-            <div className="correction-record-facts">
-              <p><b>页面 ID</b><span>{record.pageId}</span></p>
-              <p><b>选区</b><span>{record.selectedText}（{record.range.start}–{record.range.end}）</span></p>
-            </div>
+            <Button asChild variant="outline" size="sm">
+              <a href={readerSelectionHref(record)}>查看页面</a>
+            </Button>
           </div>
         </div>
       </div>

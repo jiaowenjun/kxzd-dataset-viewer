@@ -6,7 +6,7 @@ import { FIRST_READING_PAGE, openingPage, type PageDirectory } from './catalog'
 import { loadDirectory, usePageEntry, usePageFonts, useWarmFonts } from './use-page-directory'
 import { useRenderSmallFont } from './use-render-small-font'
 import { widePaneLimits } from './ocr-paper'
-import { OutlineControls, ScanView, SplitButton, useScanAnnotations } from './scan-layers'
+import { OutlineControls, ScanView, SplitButton, useScanAnnotations, type ScanLocation } from './scan-layers'
 import { SearchMenu } from './search-menu'
 import { toc as bookToc } from 'virtual:kxzd/toc-data'
 import { tocForDirectory, tocPlace } from './toc'
@@ -17,6 +17,7 @@ import { nextOpenMenu, type ToolbarMenu } from './use-toolbar-menu'
 import { useScanZoom } from './use-scan-view'
 import { turnButton } from './page-turn'
 import { watchReadingControls } from './reading-controls'
+import { clearReaderSelection, readReaderSelection } from './reader-selection'
 import {
   createOcrStateMessage, createOutlineStateMessage, initialOcrPanel, PREVIEW_OUTLINE_MODES, readOcrRequest,
   readOutlineRequest, selectOcrMode, type PreviewOutlineMode,
@@ -96,7 +97,8 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
   const preview = mode === 'preview'
   const [index, setIndex] = useState<PageDirectory | null>(null)
   const [loadError, setLoadError] = useState('')
-  const [targetPage, setPageNo] = useState(preview ? FIRST_READING_PAGE : initialPage)
+  const [linkedSelection] = useState(() => mode === 'web' ? readReaderSelection(new URLSearchParams(location.search)) : null)
+  const [targetPage, setPageNo] = useState(() => linkedSelection?.page ?? (preview ? FIRST_READING_PAGE : initialPage()))
   // 悬停「线框」菜单里某一勾选行时的预览：只画这一行的线框，其余暂时隐藏（分项一行是它自己，组名一行是整组）。
   const [previewLayers, setPreviewLayers] = useState<readonly OutlineLayer[] | null>(null)
   // 线框：菜单里的勾选是配置（浏览器记住），「线框」按钮只管显隐；预览期间只画预览的那几层。
@@ -116,8 +118,8 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
   const [jumpOpen, setJumpOpen] = useState(false)
   const jumpInput = useRef<HTMLInputElement>(null)
   const [pageInput, setPageInput] = useState('')
-  // 从搜索结果跳页：目标页的正文就绪后选中命中的字词（ScanView 的 locate），用掉即清。
-  const [locate, setLocate] = useState<{ page: number; needle: string; atEnd?: boolean } | null>(null)
+  // 目标页的正文就绪后恢复勘误选区或搜索命中，用掉即清。
+  const [locate, setLocate] = useState<ScanLocation | null>(linkedSelection)
   const located = useCallback(() => setLocate(null), [])
   const shell = useRef<HTMLElement>(null)
   useSystemTheme()
@@ -212,6 +214,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
     }
     if (index.version || mode === 'web') {
       const url = new URL(location.href)
+      if (mode === 'web' && url.searchParams.get('page') !== String(pageNo)) clearReaderSelection(url.searchParams)
       url.searchParams.set('page', String(pageNo))
       history.replaceState(null, '', url)
     }

@@ -2,7 +2,7 @@ use std::{fs, path::PathBuf, sync::Mutex, time::SystemTime};
 
 use serde::{Deserialize, Serialize};
 
-const SCHEMA_VERSION: &str = "kxzd-correction-record/v3";
+const SCHEMA_VERSION: &str = "kxzd-correction-record/v4";
 const RANGE_ENCODING: &str = "utf-16-half-open";
 const DEMO_RECORDS: &str = include_str!("../../dataset-viewer/src/corrections-demo.json");
 
@@ -48,6 +48,9 @@ pub struct CorrectionRecord {
     pub selected_text: String,
     pub category: CorrectionCategory,
     pub location: CorrectionLocation,
+    pub original: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub corrected: Option<String>,
     pub status: CorrectionStatus,
     pub submitted_at: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -77,6 +80,8 @@ pub struct NewCorrection {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CorrectionUpdate {
     pub status: CorrectionStatus,
+    #[serde(default)]
+    pub corrected: Option<String>,
 }
 
 pub struct CorrectionStore {
@@ -128,9 +133,11 @@ impl CorrectionStore {
             page_id: input.page_id,
             page: input.page,
             range: input.range,
+            original: input.selected_text.clone(),
             selected_text: input.selected_text,
             category: input.category,
             location: input.location,
+            corrected: None,
             status: CorrectionStatus::Unresolved,
             submitted_at: now_string(),
             resolved_at: None,
@@ -153,10 +160,22 @@ impl CorrectionStore {
             .iter()
             .position(|record| record.id == id)
             .ok_or_else(|| "找不到勘误记录".to_string())?;
+        if matches!(&input.status, CorrectionStatus::Resolved)
+            && input
+                .corrected
+                .as_deref()
+                .or(records[index].corrected.as_deref())
+                .is_none_or(|text| text.trim().is_empty())
+        {
+            return Err("标记为已解决时必须提供 corrected".into());
+        }
         let previous = records[index].clone();
         {
             let record = &mut records[index];
             record.status = input.status;
+            if input.corrected.is_some() {
+                record.corrected = input.corrected;
+            }
             record.resolved_at =
                 matches!(record.status, CorrectionStatus::Resolved).then(now_string);
         }
@@ -259,21 +278,33 @@ mod tests {
     }
 
     #[test]
-    fn checks_utf16_ranges_and_updates_status_without_text_fields() {
+    fn checks_utf16_ranges_and_requires_corrected_text_for_resolved_status() {
         let store = CorrectionStore::memory();
         let mut invalid = new_record();
         invalid.selected_text = "𠀀".into();
         assert!(store.create(invalid).unwrap_err().contains("UTF-16"));
-        let id = store.collection().records[1].id.clone();
+        let id = store.create(new_record()).unwrap().id;
+        assert!(store
+            .update(
+                &id,
+                CorrectionUpdate {
+                    status: CorrectionStatus::Resolved,
+                    corrected: None,
+                },
+            )
+            .unwrap_err()
+            .contains("corrected"));
         let updated = store
             .update(
                 &id,
                 CorrectionUpdate {
                     status: CorrectionStatus::Resolved,
+                    corrected: Some("壹".into()),
                 },
             )
             .unwrap();
         assert!(matches!(updated.status, CorrectionStatus::Resolved));
+        assert_eq!(updated.corrected.as_deref(), Some("壹"));
     }
 
     #[test]

@@ -140,11 +140,12 @@ mod tests {
         let app = router(Arc::new(CorrectionStore::memory()), None);
         let (status, payload) = send(app.clone(), "GET", "/__app/corrections", None, None).await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(payload["schemaVersion"], "kxzd-correction-record/v3");
+        assert_eq!(payload["schemaVersion"], "kxzd-correction-record/v4");
         assert_eq!(payload["records"].as_array().unwrap().len(), 3);
+        assert_eq!(payload["records"][0]["original"], "廣韻");
+        assert_eq!(payload["records"][1]["corrected"], "壹");
         assert!(payload["records"][0].get("summary").is_none());
         assert!(payload["records"][0].get("detail").is_none());
-        assert!(payload["records"][0].get("original").is_none());
         assert!(payload["records"][0].get("corrected").is_none());
         let (status, created) = send(
             app.clone(),
@@ -157,11 +158,11 @@ mod tests {
         assert_eq!(status, StatusCode::CREATED);
         assert_eq!(created["status"], "unresolved");
         assert_eq!(created["range"]["start"], 1);
+        assert_eq!(created["original"], "一");
         assert!(created.get("summary").is_none());
         assert!(created.get("detail").is_none());
-        assert!(created.get("original").is_none());
         assert!(created.get("corrected").is_none());
-        for field in ["summary", "detail", "original", "corrected"] {
+        for field in ["summary", "detail", "corrected"] {
             let mut legacy_input = input();
             legacy_input[field] = json!("旧字段");
             let (status, _) = send(
@@ -186,7 +187,7 @@ mod tests {
             Some("secret-token".into()),
         );
         let id = "kwyd-00312-glyph";
-        let body = json!({ "status": "resolved" });
+        let body = json!({ "status": "resolved", "corrected": "壹" });
         let (status, _) = send(
             app.clone(),
             "PATCH",
@@ -206,10 +207,10 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(updated["status"], "resolved");
+        assert_eq!(updated["original"], "一");
+        assert_eq!(updated["corrected"], "壹");
         assert!(updated.get("summary").is_none());
         assert!(updated.get("detail").is_none());
-        assert!(updated.get("original").is_none());
-        assert!(updated.get("corrected").is_none());
     }
 
     #[tokio::test]

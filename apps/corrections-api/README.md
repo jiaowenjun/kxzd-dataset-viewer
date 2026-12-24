@@ -26,7 +26,7 @@ Nginx 站点配置需包含 `apps/dataset-viewer/deploy/kxzd.conf` 中的 correc
 
 ### `POST /__app/corrections`
 
-公开提交一条勘误记录。服务端生成 ID 和时间戳，并将状态设为 `unresolved`。请求体最多 64 KiB。`range` 使用 UTF-16 半开区间，与浏览器字符串选区一致。
+公开提交一条勘误记录。服务端生成 ID 和时间戳，将状态设为 `unresolved`，并把提交时的 `selectedText` 保存为 `original`。请求体最多 64 KiB。`range` 使用 UTF-16 半开区间，与浏览器字符串选区一致。
 
 ```json
 {
@@ -39,17 +39,17 @@ Nginx 站点配置需包含 `apps/dataset-viewer/deploy/kxzd.conf` 中的 correc
 }
 ```
 
-完整记录使用当前版本 `kxzd-correction-record/v3`，包含 `id`、`pageId`、`page`、`range`、`selectedText`、`category`、`location`、`status`、`submittedAt` 和可选的 `resolvedAt`。状态值是 `unresolved`、`resolved`、`rejected`。类别值是 `glyph`、`space`、`title`。
+完整记录使用 `kxzd-correction-record/v4`，包含 `id`、`pageId`、`page`、`range`、`selectedText`、`category`、`location`、`original`、`status`、`submittedAt` 和可选的 `corrected`、`resolvedAt`。状态值是 `unresolved`、`resolved`、`rejected`。类别值是 `glyph`、`space`、`title`。
 
 ### `PATCH /__app/corrections/{id}`
 
 管理员状态更新需要 `Authorization: Bearer <KXZD_CORRECTIONS_ADMIN_TOKEN>`。此凭据不能由浏览器公开页面持有。
 
 ```json
-{ "status": "resolved" }
+{ "status": "resolved", "corrected": "壹" }
 ```
 
-`status` 仅允许 `resolved` 或 `rejected`。拒绝示例为 `{ "status": "rejected" }`。服务只接受 v3 持久化文件。旧版持久化文件需要先删除，服务不会迁移其中的记录。
+`status` 仅允许 `resolved` 或 `rejected`。首次标记为已解决时需要提供非空的 `corrected`，即选区修复后的文本。拒绝示例为 `{ "status": "rejected" }`。服务使用 v4 持久化文件。
 
 ## 持久化
 

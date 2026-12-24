@@ -11,6 +11,7 @@ import { MatrixPage } from './renderer/MatrixPage'
 import { cellAt, cellRange, containsPoint, projectSelection, type OcrRange } from './ocr-selection'
 import { LayoutSelection, PlainText } from './ocr-selection-views'
 import { ProofreadDialog } from './proofread-dialog'
+import { matchingReaderRange, type ReaderSelection } from './reader-selection'
 import { bookTitlePath, type Polygon, type ScanAnnotations } from './scan-annotations'
 import { findText } from './search'
 import { useScanView, type useScanZoom } from './use-scan-view'
@@ -178,6 +179,9 @@ export function OutlineControls({ annotations, enabled, onChange, shown, onToggl
   )
 }
 
+// atEnd 用于跨页搜索时选择页尾的命中。
+export type ScanLocation = ReaderSelection | { page: number; needle: string; atEnd?: boolean }
+
 type ScanProps = LayerProps & {
   entry: PageEntry
   directory: PageDirectory
@@ -185,9 +189,7 @@ type ScanProps = LayerProps & {
   preview: boolean
   next?: number
   sizing: ReturnType<typeof useScanZoom>
-  // 从搜索结果跳来：这一页的正文就绪后选中 needle 的命中，用掉后告知 onLocated。
-  // atEnd：跨叶的命中在这一叶只有词头、落在页尾，取最后一处而不是第一处。
-  locate?: { page: number; needle: string; atEnd?: boolean } | null
+  locate?: ScanLocation | null
   onLocated?: () => void
 }
 
@@ -241,14 +243,15 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, cssFonts, ...
   useEffect(() => { setRange(null); setProof(null) }, [ocr])
   useLayoutEffect(() => { setMenuOpen(false) }, [showOcr, ocrMode, ocr])
 
-  // 从搜索结果跳到这一页：正文就绪后选中命中的字词，走的是手动选取同一条路——原图、排版、纯文本一起高亮，
-  // 纯文本面板自己会把选区滚到可见处。放大后命中处可能在面板外，原图面板把它滚进来，排版面板随之同步。
+  // 正文就绪后恢复选区。原图、排版和纯文本共用选区，缩放时同步滚到可见处。
   useEffect(() => {
     const here = props.locate?.page === props.entry.page ? props.locate : undefined
     if (!here || !ocr) return
-    const found = findText(ocr.text, here.needle, here.atEnd)
+    const found = 'range' in here
+      ? matchingReaderRange(ocr.text, here)
+      : findText(ocr.text, here.needle, here.atEnd)
     if (found) {
-      setRange({ ...found, direction: 'forward' })
+      setRange('range' in here ? found : { ...found, direction: 'forward' })
       const first = projectSelection(ocr, found).polygons[0]
       if (first) {
         const { width, height } = props.annotations.data!
