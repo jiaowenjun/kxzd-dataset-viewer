@@ -199,7 +199,7 @@ function useOcrPane(open: boolean) {
   const [present, setPresent] = useState(open)
   useLayoutEffect(() => {
     if (open === present) return
-    // 打开时先让浏览器应用入场起点。关闭时只等面板自身的淡出，窄屏没有过渡，直接卸载。
+    // 打开时先让浏览器应用入场起点。关闭时只等面板自身的淡出，窄屏和减少动态效果时直接卸载。
     const fade = ref.current?.getAnimations().find(a => a instanceof CSSTransition && a.transitionProperty === 'opacity')
     if (open || !fade) {
       setPresent(open)

@@ -2,12 +2,11 @@ import { equal, ok } from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
-// 磨砂控件（dataset.css）与桌面端注入的示例提示条（demo-notice.html）里，带前缀的 backdrop-filter 必须写在无前缀的之前。
+// 查看器磨砂控件里，带前缀的 backdrop-filter 必须写在无前缀的之前。
 // 构建时 Lightning CSS 把紧随其后的带前缀声明当成对前一条的覆盖，只留下 -webkit- 那条；Chromium（Edge、WebView2、Chrome）
 // 只认无前缀的 backdrop-filter，磨砂就整个消失，而 WebKit 两条都认，macOS 版看不出来。
 const sources = [
   ['the viewer stylesheet', new URL('../src/dataset.css', import.meta.url), 4],
-  ['the desktop demo notice', new URL('../../dataset-desktop/src/demo-notice.html', import.meta.url), 1],
 ] as const
 
 for (const [name, url, frosted] of sources) test(`${name} declares the prefixed backdrop filter before the unprefixed one`, () => {

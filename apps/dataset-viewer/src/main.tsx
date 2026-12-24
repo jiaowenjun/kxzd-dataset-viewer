@@ -12,11 +12,11 @@ function App() {
   // 主页作为站点入口，保留带 page 参数的旧链接直接打开查看器。
   const params = new URLSearchParams(window.location.search)
   const desktop = (window as Window & { __KXZD_DESKTOP__?: boolean }).__KXZD_DESKTOP__ === true
-  if (!desktop && params.get('view') === 'corrections') {
+  if (params.get('view') === 'corrections') {
     return <CorrectionsPage initialRecordId={params.get(CORRECTION_ID_PARAM) ?? undefined} />
   }
-  const reader = desktop || params.has('page') || params.get('view') === 'reader'
-  if (!reader) return <HomePage />
+  const reader = params.has('page') || params.get('view') === 'reader'
+  if (!reader) return <HomePage desktop={desktop} />
   const preview = window.self !== window.top && params.get('view') === 'preview'
   return <DatasetApp mode={desktop ? 'desktop' : preview ? 'preview' : 'web'} />
 }

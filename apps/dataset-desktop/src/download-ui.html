@@ -1,6 +1,6 @@
 <style>
-  /* 桌面端下载数据集的界面（apps/dataset-desktop/src/download-ui.html），由回环服务注入首页：
-     一个面板，外加打开了数据集时停在顶部正中的进度条。查看器源码不为此改动。
+  /* 桌面端下载数据集的面板（apps/dataset-desktop/src/download-ui.html），由回环服务注入首页。
+     打开入口只在原生应用菜单中，查看器源码不为此改动。
      颜色跟着查看器的令牌走（dataset.css 的 --dataset-ink、--dataset-muted、--dataset-glass）。
      面板里的文字与按钮由下面的脚本照 /__app/download 的状态填写。 */
   .kxzd-dl {
@@ -54,38 +54,18 @@
   .kxzd-dl-note { min-height: 1.65em; margin-top: 4px; color: var(--dataset-muted, #858585); }
   .kxzd-dl-note[data-problem] { color: var(--kxzd-dl-danger); }
   .kxzd-dl-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
-  .kxzd-dl button, .kxzd-dl-chip {
+  .kxzd-dl button {
     height: 34px; padding: 0 14px; border: 0; border-radius: 10px;
     background: var(--kxzd-dl-soft); color: inherit; font: inherit; font-weight: 550; cursor: pointer;
     transition: background-color 140ms ease, opacity 140ms ease;
   }
   .kxzd-dl button:hover { background: color-mix(in srgb, var(--dataset-ink, #191919) 14%, transparent); }
   .kxzd-dl button:disabled { opacity: .5; cursor: default; }
-  .kxzd-dl button:focus-visible, .kxzd-dl-chip:focus-visible { outline: 2px solid var(--kxzd-dl-accent); outline-offset: 2px; }
+  .kxzd-dl button:focus-visible { outline: 2px solid var(--kxzd-dl-accent); outline-offset: 2px; }
   .kxzd-dl button[data-primary] { background: var(--kxzd-dl-accent); color: var(--kxzd-dl-on-accent); }
   .kxzd-dl button[data-primary]:hover { background: color-mix(in srgb, var(--kxzd-dl-accent) 86%, var(--dataset-ink, #191919)); }
   .kxzd-dl button[data-danger] { color: var(--kxzd-dl-danger); }
 
-  /* 进度条停在顶部、查看器两条工具栏的正中（示例提示条 .kxzd-demo 在同一处，两者不同时出现）；
-     阅读态和沉浸模式跟着工具栏一起收起。 */
-  .kxzd-dl-chip {
-    position: fixed; top: 12px; left: calc(50% - var(--kxzd-bar-shift, 0px)); translate: -50% 0; z-index: 5;
-    display: flex; align-items: center; max-width: calc(100% - 48px); height: 36px; padding: 0 14px;
-    border: 1px solid var(--dataset-glass-border, rgb(25 25 25 / 14%));
-    background: var(--dataset-glass, rgb(255 255 255 / 76%));
-    /* 与查看器的磨砂控件同一顺序：带前缀的在前（并进构建时 Lightning CSS 只留排在后面的那条） */
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
-    box-shadow: 0 2px 5px rgb(14 31 27 / 4%);
-    color: var(--dataset-ink, #191919);
-    font: 13px/1 "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-    font-variant-numeric: tabular-nums; white-space: nowrap;
-    transition: translate 180ms ease, opacity 180ms ease, visibility 180ms;
-  }
-  .kxzd-dl-chip[hidden] { display: none; }
-  .kxzd-dl-chip:hover { background: color-mix(in srgb, var(--dataset-glass, rgb(255 255 255 / 76%)) 70%, var(--dataset-ink, #191919) 6%); }
-  body:has(.dataset-shell[data-mode="reading"]) .kxzd-dl-chip,
-  body:has(.dataset-shell[data-sidebar="immersive"]) .kxzd-dl-chip { translate: -50% -8px; opacity: 0; visibility: hidden; }
   body[data-download-only] { margin: 0; background: #f3f5f2; }
   [data-download-only] .kxzd-dl { position: static; margin: 5vh auto; max-height: none; box-shadow: 0 12px 48px #183c3010; }
   .kxzd-dl-groups { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; margin:12px 0; }
@@ -144,14 +124,11 @@
     </div>
   </div>
 </dialog>
-<button class="kxzd-dl-chip" hidden>下载分集</button>
 <script>
   (() => {
     const standalone = document.body.hasAttribute('data-download-only')
     const dialog = document.querySelector('.kxzd-dl')
     const find = name => dialog.querySelector('.kxzd-dl-' + name)
-    const chip = document.querySelector('.kxzd-dl-chip')
-    const entry = document.querySelector('.kxzd-download-entry')
     const note = find('note')
     const buttons = ['start','pause','place','open','all','only']
     const selected = new Set()
@@ -267,10 +244,6 @@
         showProgress && s.state === 'failed' ? '重试' : showProgress ? '重新校验' : '开始下载'
       find('pause').hidden = !running
       find('open').hidden = standalone || !current || !s.ready || focused
-      chip.hidden = standalone || !!entry
-      const caption = running ? (verifying ? '正在校验' : (updating ? '更新中 ' : '下载中 ') + pct + '%') : '下载分集'
-      chip.textContent = caption
-      if (entry) entry.textContent = caption + '…'
     }
     function update(next) {
       const finished = next.state === 'done' && (status?.state === 'running' || !!status && status.revision !== next.revision)
@@ -369,22 +342,8 @@
       find('close').hidden = find('place').hidden = true
       show()
     } else {
+      window.addEventListener('kxzd-download-datasets', () => show())
       window.addEventListener('kxzd-check-dataset', () => show(true))
-      if (entry) entry.onclick = show
-      chip.onclick = show
-      const balance = () => {
-        const width = (side) => document.querySelector(`.dataset-topbar[data-side="${side}"]`)?.getBoundingClientRect().width ?? 0
-        const shift = width('start') && width('end') ? (width('end') - width('start')) / 2 : 0
-        document.documentElement.style.setProperty('--kxzd-bar-shift', `${shift}px`)
-      }
-      const size = new ResizeObserver(balance)
-      const mounted = new MutationObserver(() => {
-        if (!document.querySelector('.dataset-topbar[data-side="end"]')) return
-        for (const bar of document.querySelectorAll('.dataset-topbar')) size.observe(bar)
-        mounted.disconnect()
-        balance()
-      })
-      mounted.observe(document.body, { childList: true, subtree: true })
     }
     if (!standalone) refresh()
   })()

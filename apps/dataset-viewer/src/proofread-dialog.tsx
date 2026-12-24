@@ -35,24 +35,14 @@ export function proofPreviewSize(source: Size, render: Size, viewport: Size,
   return { width, height }
 }
 
-const ERROR_TYPES = [
-  { key: 'glyph', label: '字错' },
-  { key: 'space', label: '空格错' },
-  { key: 'title', label: '书名框错' },
-] as const
-
-type ProofreadError = typeof ERROR_TYPES[number]['key']
-
 async function saveCorrectionRecord(page: number, range: OcrRange, place: TocPlace, selectedText: string,
-  details: { markedCellIds: readonly string[] } | { category: ProofreadError }) {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-  if ('category' in details) headers['x-kxzd-app'] = '1'
+  markedCellIds: readonly string[]) {
   const response = await fetch(import.meta.env.BASE_URL + '__app/corrections', {
-    method: 'POST', headers,
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       pageId: pageId(page), page,
       range: { start: range.start, end: range.end, direction: range.direction ?? 'none' },
-      selectedText, ...details,
+      selectedText, markedCellIds,
       location: { volume: place.volume ?? '', radical: place.radical ?? '', headword: selectedText },
     }),
   })
@@ -218,7 +208,6 @@ async function previousPageHeadword(directory: PageDirectory, page: number, sign
 }
 
 export function ProofreadDialog({ scan, data, layout, selection, range, directory, place, cssFonts, onClose }: ProofreadProps) {
-  const desktop = (window as Window & { __KXZD_DESKTOP__?: boolean }).__KXZD_DESKTOP__ === true
   const dialog = useRef<HTMLDialogElement>(null)
   const font = useRenderSmallFont(cssFonts, true)
   const preview = useMemo(() => proofreadRender(data, layout, selection), [data, layout, selection])
@@ -230,12 +219,11 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
   const localHeadword = useMemo(() => headwordAt(headwords, range.start)?.text, [headwords, range.start])
   const directoryPage = useMemo(() => data.ocr ? isDirectoryPage(data.ocr, layout) : false, [data.ocr, layout])
   const [previousHeadword, setPreviousHeadword] = useState<string>()
-  const [errors, setErrors] = useState<ReadonlySet<ProofreadError>>(() => new Set())
   const [marked, setMarked] = useState<ReadonlySet<string>>(() => new Set())
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string>()
   const selectedText = data.ocr?.text.slice(range.start, range.end) ?? ''
-  const canSubmit = !!selectedText && !submitting && (!desktop || errors.size > 0)
+  const canSubmit = !!selectedText && !submitting
 
   useEffect(() => {
     setPreviousHeadword(undefined)
@@ -249,13 +237,6 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
 
   const parts = [place.volume, place.radical, localHeadword ?? previousHeadword].filter((part): part is string => !!part)
 
-  const toggleError = (error: ProofreadError) => setErrors(current => {
-    const next = new Set(current)
-    if (next.has(error)) next.delete(error)
-    else next.add(error)
-    return next
-  })
-
   const toggleMarked = (id: string) => setMarked(current => {
     const next = new Set(current)
     if (next.has(id)) next.delete(id)
@@ -268,10 +249,7 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
     if (!canSubmit) return
     setSubmitting(true)
     setSubmitError(undefined)
-    const submission = desktop
-      ? Promise.all([...errors].map(category => saveCorrectionRecord(data.page, range, place, selectedText, { category })))
-      : saveCorrectionRecord(data.page, range, place, selectedText, { markedCellIds: [...marked] })
-    void submission.then(() => {
+    void saveCorrectionRecord(data.page, range, place, selectedText, [...marked]).then(() => {
       dialog.current?.close()
     }).catch(error => {
       const message = error instanceof Error ? error.message : String(error)
@@ -288,12 +266,12 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
     const b = render.bounds
     const resize = () => {
       // 对齐两张裁片的上下沿，各自保留宽高比。短选区放大，长选区完整放进视口。
-      setSize(proofPreviewSize(a, b, { width: window.innerWidth, height: window.innerHeight }, { metadataBelow: !desktop }))
+      setSize(proofPreviewSize(a, b, { width: window.innerWidth, height: window.innerHeight }, { metadataBelow: true }))
     }
     resize()
     window.addEventListener('resize', resize)
     return () => window.removeEventListener('resize', resize)
-  }, [source, render, desktop])
+  }, [source, render])
 
   const height = size?.height ?? 0
   const scale = render ? height / render.bounds.height : 1
@@ -310,12 +288,12 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
           <span>第 {data.page} 页</span>
           <button type="button" aria-label="关闭勘误" onClick={() => dialog.current?.close()}><X size={18} /></button>
         </header>
-        <div className={desktop ? 'proof-body' : 'proof-body proof-body--actions-below'}>
+        <div className="proof-body proof-body--actions-below">
           {source && render && proof ? <div className="proof-pair">
             <figure>
               <ScanCrop scan={scan} page={data} crop={source} height={height}>
-                {!desktop && <ProofCellMarkers bounds={source.bounds} cells={proof.scanCells} marked={marked}
-                  onToggle={toggleMarked} label="原图裁片" />}
+                <ProofCellMarkers bounds={source.bounds} cells={proof.scanCells} marked={marked}
+                  onToggle={toggleMarked} label="原图裁片" />
               </ScanCrop>
             </figure>
             <figure>
@@ -326,8 +304,8 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
                   <MatrixPage page={data.page} layout={render.layout} selected={proof.cellIds} layers={[]}
                     viewport={sheetScan} zoom="actual" fit="contain" />
                 </div>
-                {!desktop && <ProofCellMarkers bounds={render.bounds} cells={render.cells} marked={marked}
-                  onToggle={toggleMarked} label="渲染图裁片" />}
+                <ProofCellMarkers bounds={render.bounds} cells={render.cells} marked={marked}
+                  onToggle={toggleMarked} label="渲染图裁片" />
               </div>
             </figure>
           </div> : <p>此选区没有可对照的字格</p>}
@@ -337,16 +315,7 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
               <span>{part}</span>
             </Fragment>)}
           </aside>}
-          <form className={desktop ? 'proof-errors' : 'proof-controls'} onSubmit={submit}>
-            {desktop && <fieldset aria-label="错误类别">
-              {ERROR_TYPES.map(({ key, label }) => (
-                <label key={key} className="proof-error-option">
-                  <input type="checkbox" name="proofread-error" value={key}
-                    checked={errors.has(key)} onChange={() => toggleError(key)} />
-                  <span>{label}</span>
-                </label>
-              ))}
-            </fieldset>}
+          <form className="proof-controls" onSubmit={submit}>
             {submitError && <p className="proof-submit-error" role="alert">{submitError}</p>}
             <div className="proof-actions">
               <button type="button" onClick={() => dialog.current?.close()}>取消</button>
@@ -354,7 +323,7 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
             </div>
           </form>
         </div>
-        {!desktop && source && render && <p>点击字格可标记勘误重点，再点一次取消。</p>}
+        {source && render && <p>点击字格可标记勘误重点，再点一次取消。</p>}
         {selection.cellIds.size > selection.polygons.length && <p>部分字格缺少原图坐标</p>}
       </div>
     </dialog>

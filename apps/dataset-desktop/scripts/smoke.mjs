@@ -7,14 +7,8 @@ import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
-// 启动检查：把构建好的 App 启动三次——
-//   1. 带着一个路径含中文和空格的数据集目录：本地数据集优先，确认本地服务应答、中文路径的文件读得到、
-//      跑出根目录的请求被拒绝，这时内置示例的文件不出现；
-//   2. 指向一个不是数据集的目录：确认打开的是内置示例（第 312 页），示例的页目、预览、标注、
-//      原图读得到，首页带示例提示条；
-//   3. 从本地的假来源下载数据集：示例首页带着下载界面，接口能开始下载；下到一半让 App 退出，再启动时
-//      自己接着下；下完之后窗口直接换成下好的数据集，目录也被记住。配置目录用 KXZD_CONFIG_DIR 指到
-//      临时目录，不碰这台机器上的设置；下载清单用 KXZD_DOWNLOAD_MANIFEST 换成假来源的。
+// 启动检查：验证本地资源优先、无本地数据时的 Web 首页与在线查看，以及下载中断后的续传和本地优先读取。
+// 下载配置和数据路径都指向临时目录，不碰这台机器上的设置。
 // 然后让 App 退出。macOS 与 Windows 跑的是同一份脚本（app-windows 工作流在 Windows 上跑它）：
 //
 //   node apps/dataset-desktop/scripts/smoke.mjs <可执行文件>
@@ -68,7 +62,12 @@ const startSource = async () => {
     ['data/子集/labels/annotations/kwyd-00312.json', JSON.stringify({
       transcription: '一', layout_detection: {fish_tail_column:{source_register:'{子集上 一部 一}'}}
     })],
-    ['data/丑集/manifest.json', '{"pages":[]}'],
+    ['data/丑集/manifest.json', JSON.stringify({pages:[{page:400,page_id:'kwyd-00400',image_status:'available',image:{path:'images/2.jpg',width:830,height:1441}}]})],
+    ['data/丑集/labels/coverage.json', '{"pages":[]}'],
+    ['data/丑集/images/2.jpg', 'online scan'],
+    ['data/丑集/labels/annotations/kwyd-00400.json', JSON.stringify({
+      transcription: '二', layout_detection: {fish_tail_column:{source_register:'{丑集上 二部 二}'}}
+    })],
   ].map(([name, value]) => ({ name, bytes:Buffer.from(value) }))
   const waiting = []
   let held = 0
@@ -111,7 +110,7 @@ const startSource = async () => {
   }
 }
 
-// 启动一个实例。KXZD_DATASET_DIR 指向不是数据集的目录时 App 打开内置示例——比不带目录稳，
+// 启动一个实例。KXZD_DATASET_DIR 指向不是数据集的目录时 App 回落到在线资源——比不带目录稳，
 // 不受这台机器上记住的目录影响。
 const launch = async (args, env = {}) => {
   const port = await freePort()
@@ -133,13 +132,18 @@ const get = async (instance, path) => {
   const bytes = new Uint8Array(await response.arrayBuffer())
   return { status: response.status, bytes, text: new TextDecoder().decode(bytes) }
 }
+const hasMarketingHomepage = async (instance, index) => {
+  const scriptPath = index.text.match(/<script\b[^>]*\bsrc="([^"]+)"/)?.[1]
+  if (!scriptPath) return false
+  const bundlePath = new URL(scriptPath, instance.origin + '/').pathname
+  const bundle = await get(instance, bundlePath)
+  return bundle.status === 200 && bundle.text.includes('古籍识别，不止于文本') && bundle.text.includes('在线预览')
+}
 const getJson = async (instance, path) => (await fetch(instance.origin + path)).json()
-// 示例提示条、下载界面发出的请求：带自定义头
+// 下载界面发出的请求：带自定义头
 const post = async (instance, path, body) => (await fetch(instance.origin + path, {
   method: 'POST', headers: { 'x-kxzd-app': '1', 'content-type': 'application/json' }, body: JSON.stringify(body)
 })).json()
-const startsWith = (bytes, ...codes) => codes.every((code, at) => bytes[at] === code)
-
 // 等本地服务应答，给出当前状态
 const stateOf = async (instance) => {
   let state
@@ -206,9 +210,8 @@ try {
     expect(image.status === 200 && image.text === 'ok', `中文路径的文件没读到：${image.status} ${image.text.slice(0, 80)}`)
     const index = await get(local, '/')
     expect(index.status === 200 && index.text.includes('id="root"'), `查看器首页没送出：${index.status}`)
-    expect(!index.text.includes('class="kxzd-demo"'), '有本地数据集时不应出现示例提示条')
-    expect(index.text.includes('class="kxzd-dl"'), '已有本地数据集时也要能下载其他集')
-    expect((await get(local, '/catalog/3.json')).status === 404, '有本地数据集时示例的页目不应出现')
+    expect(index.text.includes('class="kxzd-dl"'), '已有本地数据集时也应保留菜单下载面板')
+    expect(!index.text.includes('kxzd-dl-chip') && index.text.includes("window.addEventListener('kxzd-download-datasets'"), '下载入口应只由 App 菜单触发')
     const escape = await get(local, '/C:/Windows/win.ini')
     expect(escape.status === 404, `带盘符的请求应该被拒绝，实际返回 ${escape.status}`)
     console.log(`本地数据集：通过 ${JSON.stringify(state)}`)
@@ -216,36 +219,30 @@ try {
     await stop(local)
   }
 
-  // ---- 2. 没有可用的数据集时打开内置示例 ----
-  const demo = await launch([], { KXZD_DATASET_DIR: notADataset })
-  current = demo
+  // ---- 2. 没有本地数据时显示 Web 首页并读取线上资源 ----
+  source = await startSource()
+  const online = await launch([], { KXZD_DATASET_DIR: notADataset, KXZD_DOWNLOAD_MANIFEST: source.manifest })
+  current = online
   try {
-    const state = await stateOf(demo)
+    const state = await stateOf(online)
     expect(state.problem?.includes('data/catalog.json'), `不是数据集的目录应被拒绝：${JSON.stringify(state)}`)
 
-    const index = await get(demo, '/')
+    const index = await get(online, '/')
     expect(index.status === 200 && index.text.includes('id="root"'), `查看器首页没送出：${index.status}`)
-    expect(index.text.includes('kxzd-demo'), '示例提示条没有注入首页')
-    expect(index.text.includes('class="kxzd-download-entry"') && index.text.includes('class="kxzd-dl"'), '示例首页没带下载界面')
-    expect(index.text.includes('"pages":[312]'), '示例首页应只列出第 312 页')
-    const catalog = await getJson(demo, '/catalog/3.json')
-    expect(catalog.length === 1 && catalog[0].page === 312, '示例目录应只包含第 312 页')
-    for (const path of ['/data/子集/labels/annotations/kwyd-00313.json', '/images/003/kwyd-00313.webp', '/data/子集/images/01_0007_R.jpg']) {
-      expect((await get(demo, path)).status === 404, `示例不应包含第 313 页的文件 ${path}`)
-    }
-    const annotation = await getJson(demo, '/' + catalog[0].annotation)
-    expect(annotation.page_id === 'kwyd-00312', '示例的标注应对应第 312 页')
-    const preview = await get(demo, '/images/003/kwyd-00312.webp')
-    expect(preview.status === 200 && startsWith(preview.bytes, 0x52, 0x49, 0x46, 0x46), `示例的预览图没读到：${preview.status}`)
-    const scan = await get(demo, '/data/%E5%AD%90%E9%9B%86/images/01_0006_L.jpg')
-    expect(scan.status === 200 && startsWith(scan.bytes, 0xff, 0xd8, 0xff) && scan.bytes.length > 1_000_000, `示例的原图没读到：${scan.status} ${scan.bytes.length} 字节`)
-    console.log(`内置示例：通过 ${JSON.stringify(state)}`)
+    expect(await hasMarketingHomepage(online, index), '桌面端应使用包含 Web 营销首页的共享前端')
+    expect(index.text.includes('class="kxzd-dl"') && !index.text.includes('kxzd-dl-chip') && index.text.includes("window.addEventListener('kxzd-download-datasets'"), '下载界面应由菜单打开且不常驻顶栏')
+    const catalog = await getJson(online, '/data/catalog.json')
+    expect(catalog.collections.map(c => c.name).join() === '子集,丑集', '在线目录应包含未下载分集')
+    const manifest = await getJson(online, '/data/丑集/manifest.json')
+    expect(manifest.pages[0].page === 400, '未下载分集的页目应在线读取')
+    expect((await get(online, '/data/丑集/images/2.jpg')).text === 'online scan', '未下载分集的原图应在线读取')
+    expect((await get(online, '/data/丑集/labels/annotations/kwyd-00400.json')).status === 200, '未下载分集的标注应在线读取')
+    console.log(`线上数据源：通过 ${JSON.stringify(state)}`)
   } finally {
-    await stop(demo)
+    await stop(online)
   }
 
-  // ---- 3. 下载数据集：关窗之后接着下，下完直接打开 ----
-  source = await startSource()
+  // ---- 3. 下载数据集：关窗之后接着下，本地资源优先，其他分集在线读取 ----
   const config = join(scratch, '配置 目录')
   const downloadEnv = { KXZD_DATASET_DIR: notADataset, KXZD_CONFIG_DIR: config, KXZD_DOWNLOAD_MANIFEST: source.manifest }
   const downloading = await launch([], downloadEnv)
@@ -271,22 +268,23 @@ try {
     expect(status.files === 6 && status.names.join() === '子集', `清单不对：${JSON.stringify(status)}`)
     await waitUntil(() => source.held() >= 2, '接着下时没有再来要挂起的原图')
     const before = await get(resumed, '/')
-    expect(before.text.includes('kxzd-demo') && before.text.includes('class="kxzd-dl"'), '下载还没完成时首页应是示例加下载界面')
+    expect(await hasMarketingHomepage(resumed, before) && before.text.includes('class="kxzd-dl"'), '下载期间仍应显示 Web 首页和下载面板')
 
     source.release()
     const done = await downloadStatus(resumed, status => status.state === 'done', '下载没有完成')
     expect(done.bytes === done.total && done.finished === 6 && done.ready && done.reused >= 2, `下载的结果不对：${JSON.stringify(done)}`)
 
-    // 窗口里还没有可用的数据集：下完直接换成它
+    // 已下载的分集加入本地资源优先路径
     const after = await get(resumed, '/')
-    expect(!after.text.includes('class="kxzd-demo"') && after.text.includes('class="kxzd-dl"'), '下载后应保留分集入口并关闭示例')
+    expect(after.text.includes('class="kxzd-dl"'), '下载后仍应从菜单打开下载面板')
     const catalog = await getJson(resumed, '/data/catalog.json')
-    expect(catalog.collections.map(c => c.name).join() === '子集', '目录应只包含下好的子集')
+    expect(catalog.collections.map(c => c.name).join() === '子集,丑集', '目录应同时保留本地与在线分集')
     expect(catalog.collections[0].registers[0][1] === '{子集上 一部 一}', '目录未使用本地鱼尾栏')
     const rows = await getJson(resumed, '/__app/reader/子集')
     expect(rows[0][0] === 312 && rows[0][1] === '一', '本地检索文本与标注不符')
     const scan = await get(resumed, '/data/子集/images/1.jpg')
     expect(scan.status === 200 && scan.text === 'jpg 312', `下好的原图读不到：${scan.status} ${scan.text}`)
+    expect((await get(resumed, '/data/丑集/images/2.jpg')).text === 'online scan', '未下载分集仍应在线读取')
     // 目录记住了，下次启动直接进这个数据集
     const settings = JSON.parse(await readFile(join(config, 'settings.json'), 'utf8'))
     expect(resolve(settings.datasetDir) === resolve(done.dir), `没有记住下好的目录：${JSON.stringify(settings)}`)

@@ -233,7 +233,7 @@ function ReaderPreview() {
   )
 }
 
-export function HomePage() {
+export function HomePage({ desktop = false }: { desktop?: boolean }) {
   useHomeTheme()
 
   return (
@@ -259,7 +259,7 @@ export function HomePage() {
             在线预览
             <ArrowRight aria-hidden size={17} />
           </a>
-          <DownloadLink />
+          {!desktop && <DownloadLink />}
         </div>
       </section>
 

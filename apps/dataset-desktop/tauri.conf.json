@@ -5,8 +5,8 @@
   "identifier": "ink.weimo.kxzd-dataset",
   "build": {
     "frontendDist": "http://127.0.0.1/",
-    "beforeBuildCommand": "pnpm viewer && pnpm sample",
-    "beforeDevCommand": "pnpm viewer && pnpm sample"
+    "beforeBuildCommand": "pnpm viewer",
+    "beforeDevCommand": "pnpm viewer"
   },
   "app": {
     "windows": []

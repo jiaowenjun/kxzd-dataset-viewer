@@ -52,6 +52,13 @@ test('the browse link opens page 312 and the embedded preview shows all outline 
   equal(preview.href, new URL('?page=312', base).href)
 })
 
+test('the desktop home page keeps the web preview and leaves dataset downloads to the app menu', () => {
+  const html = renderToStaticMarkup(createElement(HomePage, { desktop: true }))
+  match(html, /href="\?page=312"/)
+  match(html, /康熙字典阅读器实时预览/)
+  doesNotMatch(html, /home-button--secondary/)
+})
+
 test('the home footer shows the viewer version and build date injected at build time', () => {
   const html = renderToStaticMarkup(createElement(HomePage))
   equal(html.match(/<footer\b[^>]*>(.*?)<\/footer>/s)?.[1],

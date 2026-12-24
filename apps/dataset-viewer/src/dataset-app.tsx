@@ -211,8 +211,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
 
   useEffect(() => {
     if (!index) return
-    // 桌面内置示例只有一页，打开示例时保留正式数据集的阅读进度。
-    if (!preview && index.pages.length > 1) {
+    if (!preview) {
       try { localStorage.setItem(PAGE_KEY, String(pageNo)) } catch { /* 当前浏览仍可继续 */ }
     }
     if (index.version || mode === 'web') {
