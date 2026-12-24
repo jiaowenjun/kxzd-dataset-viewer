@@ -151,7 +151,7 @@ function DownloadLink() {
   )
 }
 
-function useHomeTheme() {
+export function useHomeTheme() {
   useEffect(() => {
     const root = document.documentElement
     const media = window.matchMedia('(prefers-color-scheme: dark)')
@@ -243,9 +243,12 @@ export function HomePage() {
           <img className="home-brand__mark" src={kangIcon} width="28" height="28" alt="" />
           <span>康熙字典·武英殿刻本</span>
         </a>
-        <a className="home-github" href={VIEWER_REPOSITORY} target="_blank" rel="noreferrer" aria-label="打开查看器 GitHub 仓库" title="查看器 GitHub 仓库">
-          <GitHubMark />
-        </a>
+        <nav className="home-nav" aria-label="站点导航">
+          <a className="home-nav__link" href="?view=corrections">勘误</a>
+          <a className="home-github" href={VIEWER_REPOSITORY} target="_blank" rel="noreferrer" aria-label="打开查看器 GitHub 仓库" title="查看器 GitHub 仓库">
+            <GitHubMark />
+          </a>
+        </nav>
       </header>
 
       <section className="home-hero" aria-labelledby="home-title">

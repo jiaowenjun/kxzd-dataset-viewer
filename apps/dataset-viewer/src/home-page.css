@@ -47,6 +47,25 @@
   text-decoration: none;
 }
 
+.home-nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.home-nav__link {
+  color: var(--home-muted);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: color 140ms ease, transform 140ms ease;
+}
+
+.home-nav__link:hover {
+  color: var(--home-accent);
+  transform: translateY(-1px);
+}
+
 .home-brand__mark {
   border-radius: 18%;
   box-shadow: 0 5px 18px rgb(14 31 27 / 8%);
@@ -73,6 +92,7 @@
 
 .home-github:focus-visible,
 .home-brand:focus-visible,
+.home-nav__link:focus-visible,
 .home-preview__ocr button:focus-visible,
 .home-button:focus-visible {
   outline: 2px solid var(--home-accent);
@@ -285,6 +305,8 @@
   .home-topbar { min-height: 40px; }
   .home-brand { font-size: 14px; }
   .home-brand__mark { width: 26px; height: 26px; }
+  .home-nav { gap: 9px; }
+  .home-nav__link { font-size: 13px; }
   .home-github { width: 38px; height: 38px; }
   .home-hero { margin-top: 54px; }
   .home-subtitle { margin-top: 14px; font-size: 15px; }

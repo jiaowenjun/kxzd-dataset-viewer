@@ -1,5 +1,6 @@
 .DS_Store
 /var/
+/var
 /tmp/
 node_modules/
 **/node_modules/

@@ -60,6 +60,10 @@ test('the home footer shows the viewer version and build date injected at build 
 
 test('the top bar links to the viewer repository', () => {
   const html = renderToStaticMarkup(createElement(HomePage))
+  const corrections = html.match(/<a [^>]*home-nav__link[^>]*>/)?.[0]
+  ok(corrections)
+  equal(corrections.match(/href="([^"]+)"/)?.[1], '?view=corrections')
+  match(html, /<a [^>]*home-nav__link[^>]*>勘误<\/a>/)
   const link = html.match(/<a [^>]*home-github[^>]*>/)?.[0]
   ok(link)
   equal(link.match(/href="([^"]+)"/)?.[1], 'https://github.com/jiaowenjun/kxzd-dataset-viewer')

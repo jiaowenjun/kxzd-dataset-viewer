@@ -1,6 +1,6 @@
 import { PencilLine, X } from 'lucide-react'
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react'
-import type { PageDirectory } from './catalog'
+import { pageId, type PageDirectory } from './catalog'
 import { loadAnnotations } from './load-annotations'
 import { sheetScan } from './ocr-paper'
 import type { OcrRange, projectSelection } from './ocr-selection'
@@ -26,8 +26,30 @@ const ERROR_TYPES = [
 
 type ProofreadError = typeof ERROR_TYPES[number]['key']
 
+async function saveCorrectionRecords(data: ScanAnnotations, range: OcrRange, place: TocPlace,
+  errors: readonly ProofreadError[]) {
+  if (!(window as Window & { __KXZD_DESKTOP__?: boolean }).__KXZD_DESKTOP__ || !data.ocr) return
+  const selectedText = data.ocr.text.slice(range.start, range.end)
+  if (!selectedText) return
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', 'x-kxzd-app': '1' }
+  await Promise.all(errors.map(async category => {
+    const response = await fetch('./__app/corrections', {
+      method: 'POST', headers,
+      body: JSON.stringify({
+        pageId: pageId(data.page), page: data.page,
+        range: { start: range.start, end: range.end, direction: range.direction ?? 'none' },
+        selectedText, category,
+        location: { volume: place.volume ?? '', radical: place.radical ?? '', headword: selectedText },
+        original: selectedText, summary: `${ERROR_TYPES.find(item => item.key === category)?.label ?? '勘误'}待核对`,
+        detail: `来自第 ${data.page} 页阅读选区，请根据原图核对。`,
+      }),
+    })
+    if (!response.ok) throw new Error(`勘误记录提交失败（${response.status}）`)
+  }))
+}
+
 // 遮罩只栅格化字格，不缩小底图。按小字格的比例生成，随裁片一起缩放。
-function makeScanCrop(polygons: Polygon[], page: Size, focus: boolean) {
+export function makeScanCrop(polygons: Polygon[], page: Size, focus: boolean) {
   const unit = page.width / 20
   // 跨列选区四周留十分之一格的边距。单列选区裁到选区本身，免得两侧露出相邻列的窄条。
   const bounds = cropBounds(polygons, page, focus ? unit * 0.1 : 0)
@@ -56,7 +78,25 @@ function makeScanCrop(polygons: Polygon[], page: Size, focus: boolean) {
   return { bounds, dim: { image: `url(${canvas.toDataURL()})`, radius: unit * 0.03 } }
 }
 
-type ProofCrop = NonNullable<ReturnType<typeof makeScanCrop>>
+export type ProofCrop = NonNullable<ReturnType<typeof makeScanCrop>>
+
+export function proofreadRender(data: ScanAnnotations, layout: PageLayout,
+  selection: ReturnType<typeof projectSelection>) {
+  const proof = proofreadSelection(data.ocr!, layout, selection)
+  const selected = cropLayout(proof.layout, proof.cellIds)
+  // 单列选区只显示选区本身：不加遮罩，也不留边距，免得两侧露出相邻列的窄条。
+  const focus = !singleColumn(selected)
+  const bounds = renderBounds(data.page, selected, focus ? 0.1 : 0)
+  if (!bounds) return null
+  return {
+    proof,
+    render: {
+      bounds,
+      focus,
+      layout: focus ? cropContext(data.page, proof.layout, bounds, proof.cellIds) : selected,
+    },
+  }
+}
 
 // 直接从阅读器已解码的图像裁切，不包含线框与选区黄底。高清图到达后原位替换预览裁片。
 function ScanCrop({ scan, page, crop, height }: { scan: ScanRef; page: Size; crop: ProofCrop; height: number }) {
@@ -138,21 +178,9 @@ async function previousPageHeadword(directory: PageDirectory, page: number, sign
 export function ProofreadDialog({ scan, data, layout, selection, range, directory, place, cssFonts, onSubmit, onClose }: ProofreadProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const font = useRenderSmallFont(cssFonts, true)
-  const proof = useMemo(() => data.ocr && proofreadSelection(data.ocr, layout, selection), [data.ocr, layout, selection])
-  const render = useMemo(() => {
-    if (!proof) return null
-    const selected = cropLayout(proof.layout, proof.cellIds)
-    // 单列选区只显示选区本身：不加遮罩，也不留边距，免得两侧露出相邻列的窄条。
-    // 字格边缘不在整数像素上，按裁片范围取上下文仍会带进不到 1 像素的相邻字格，所以直接用选区。
-    const focus = !singleColumn(selected)
-    const bounds = renderBounds(data.page, selected, focus ? 0.1 : 0)
-    if (!bounds) return null
-    return {
-      bounds,
-      focus,
-      layout: focus ? cropContext(data.page, proof.layout, bounds, proof.cellIds) : selected,
-    }
-  }, [data.page, proof])
+  const preview = useMemo(() => proofreadRender(data, layout, selection), [data, layout, selection])
+  const proof = preview?.proof
+  const render = preview?.render
   const source = useMemo(() => makeScanCrop(proof?.scanPolygons ?? [], data, render?.focus ?? false), [proof, data, render])
   const [height, setHeight] = useState(0)
   const headwords = useMemo(() => data.ocr ? pageHeadwords(data.ocr, layout) : [], [data.ocr, layout])
@@ -160,6 +188,8 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
   const directoryPage = useMemo(() => data.ocr ? isDirectoryPage(data.ocr, layout) : false, [data.ocr, layout])
   const [previousHeadword, setPreviousHeadword] = useState<string>()
   const [errors, setErrors] = useState<ReadonlySet<ProofreadError>>(() => new Set())
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string>()
 
   useEffect(() => {
     setPreviousHeadword(undefined)
@@ -182,9 +212,19 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!errors.size) return
-    onSubmit?.([...errors])
-    dialog.current?.close()
+    if (!errors.size || submitting) return
+    const selectedErrors = [...errors]
+    setSubmitting(true)
+    setSubmitError(undefined)
+    void saveCorrectionRecords(data, range, place, selectedErrors).then(() => {
+      onSubmit?.(selectedErrors)
+      dialog.current?.close()
+    }).catch(error => {
+      const message = error instanceof Error ? error.message : String(error)
+      setSubmitError(message || '勘误记录提交失败')
+    }).finally(() => {
+      setSubmitting(false)
+    })
   }
 
   useLayoutEffect(() => {
@@ -251,9 +291,10 @@ export function ProofreadDialog({ scan, data, layout, selection, range, director
                 </label>
               ))}
             </fieldset>
+            {submitError && <p className="proof-submit-error" role="alert">{submitError}</p>}
             <div className="proof-actions">
               <button type="button" onClick={() => dialog.current?.close()}>取消</button>
-              <button type="submit" disabled={!errors.size}>提交</button>
+              <button type="submit" disabled={!errors.size || submitting}>{submitting ? '提交中…' : '提交'}</button>
             </div>
           </form>
         </div>

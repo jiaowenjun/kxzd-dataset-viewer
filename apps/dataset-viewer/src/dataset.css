@@ -523,6 +523,8 @@ textarea.ocr-text { max-width: var(--ocr-text-max, none); }
 .proof-actions button[type="submit"]:hover { background: var(--float-accent); filter: brightness(1.06); }
 .dark .proof-actions button[type="submit"] { color: #10241d; }
 .proof-actions button:disabled { opacity: 0.45; cursor: default; pointer-events: none; }
+.proof-submit-error { margin: 0; color: #a34c4c !important; font-size: 12px !important; line-height: 1.4; text-align: left !important; }
+.dark .proof-submit-error { color: #df9b9b !important; }
 .proof-crop {
   position: relative; overflow: hidden; isolation: isolate; pointer-events: none;
   outline: 1px solid var(--dataset-glass-border); outline-offset: -1px;

@@ -15,6 +15,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod download;
+mod corrections;
 mod server;
 mod settings;
 mod site;
@@ -161,7 +162,8 @@ fn main() {
       let downloader = Arc::new(
         download::Downloader::new(manifest, config_dir.clone(), default_dir).context("建不出 HTTP 客户端")?,
       );
-      let server = Arc::new(Server::new(port, dataset, Arc::new(Viewer), Arc::new(Sample), downloader.clone(), pick));
+      let server = Arc::new(Server::new(port, dataset, Arc::new(Viewer), Arc::new(Sample), downloader.clone(), pick)
+        .with_corrections(config_dir.join("corrections.json")));
 
       let (menu, reveal) = build_menu(&handle)?;
       app.set_menu(menu)?;

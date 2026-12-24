@@ -10,11 +10,12 @@
 //! 下载界面（download-ui.html）照示例提示条的做法由服务端注入首页。
 
 use std::{borrow::Cow, future::Future, path::PathBuf, pin::Pin, sync::{Arc, RwLock}};
-use axum::{Router, body::Body, extract::{Path, Query, Request, State}, http::{header, HeaderMap, HeaderValue, Method, StatusCode}, middleware::Next, response::{IntoResponse, Response}, routing::{any, get, post}, Json};
+use axum::{Router, body::Body, extract::{Path, Query, Request, State}, http::{header, HeaderMap, HeaderValue, Method, StatusCode}, middleware::Next, response::{IntoResponse, Response}, routing::{any, get, patch, post}, Json};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio_util::io::ReaderStream;
 
+use crate::corrections::{CorrectionStore, CorrectionUpdate, NewCorrection};
 use crate::download::{reader, Downloader};
 use crate::site::{annotation_file, dataset_problem, resolve};
 
@@ -70,6 +71,8 @@ pub struct Server {
   pick_folder: PickFolder,
   /// 当前选中的数据集目录（启动时可以原样记下一个暂不可用的路径）。
   dataset: RwLock<(Option<PathBuf>, String)>,
+  /// 勘误记录保存在应用配置目录，和数据集目录分开。
+  corrections: Arc<CorrectionStore>,
   /// 最近一次被拒绝的选择，供示例提示条说明原因。
   rejected: RwLock<Option<String>>,
   /// 数据集换成另一个可用目录后的回调（记住目录、刷新菜单等）。
@@ -102,9 +105,16 @@ impl Server {
       downloader,
       pick_folder,
       dataset: RwLock::new((dataset.map(absolute), new_dataset_id())),
+      corrections: Arc::new(CorrectionStore::memory()),
       rejected: RwLock::new(None),
       changed: RwLock::new(None),
     }
+  }
+
+  /// 给桌面应用接入持久化勘误文件。测试和下载界面继续使用内存存储。
+  pub fn with_corrections(mut self, path: PathBuf) -> Self {
+    self.corrections = Arc::new(CorrectionStore::load(path));
+    self
   }
 
   pub fn set_listener(&self, listener: impl Fn(&Snapshot) + Send + Sync + 'static) {
@@ -132,6 +142,8 @@ impl Server {
       .route("/assets/{*path}", any(serve_asset))
       .route("/annotations/{*path}", any(serve_annotation))
       .route("/__app/state", get(serve_state))
+      .route("/__app/corrections", get(list_corrections).post(create_correction))
+      .route("/__app/corrections/{id}", patch(update_correction))
       .route("/__app/pick", post(pick_dataset))
       .route("/__app/open", post(open_dataset))
       .route("/__app/download", get(download_status))
@@ -543,6 +555,42 @@ async fn serve_state(State(server): State<Arc<Server>>) -> Json<Snapshot> {
   Json(server.snapshot())
 }
 
+/// 勘误列表是前端详情页唯一需要的后端读接口。演示记录在没有持久化文件时
+/// 由 CorrectionStore 提供，第一次提交后才写入应用配置目录。
+async fn list_corrections(State(server): State<Arc<Server>>) -> Response {
+  let mut response = Json(server.corrections.collection()).into_response();
+  response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+  response
+}
+
+async fn create_correction(
+  State(server): State<Arc<Server>>, headers: HeaderMap, Json(input): Json<NewCorrection>,
+) -> Response {
+  if !from_app_page(&headers, server.port) {
+    return StatusCode::FORBIDDEN.into_response();
+  }
+  match server.corrections.create(input) {
+    Ok(record) => (StatusCode::CREATED, Json(record)).into_response(),
+    Err(message) => problem(StatusCode::BAD_REQUEST, message),
+  }
+}
+
+/// 管理员动作暂复用本地 App 来源校验。远程部署接入认证后，只需在这一处
+/// 替换校验，记录格式和状态流转不变。
+async fn update_correction(
+  State(server): State<Arc<Server>>, headers: HeaderMap, Path(id): Path<String>,
+  Json(input): Json<CorrectionUpdate>,
+) -> Response {
+  if !from_app_page(&headers, server.port) {
+    return StatusCode::FORBIDDEN.into_response();
+  }
+  match server.corrections.update(&id, input) {
+    Ok(record) => Json(record).into_response(),
+    Err(message) if message == "找不到勘误记录" => problem(StatusCode::NOT_FOUND, message),
+    Err(message) => problem(StatusCode::BAD_REQUEST, message),
+  }
+}
+
 /// 只应答 App 自己的页面：带着自定义头，而且 Host 是本机的回环地址。别的网站把自己的域名
 /// 解析到 127.0.0.1（DNS 重绑定）时，浏览器认为那是它自己的源、会直接带上自定义头，这时
 /// 只有 Host 对不上。
@@ -809,6 +857,92 @@ mod tests {
 
   async fn send_from_app(router: &Router, method: &str, uri: &str) -> Response {
     router.clone().oneshot(app_request(method, uri, None)).await.unwrap()
+  }
+
+  fn correction_input() -> serde_json::Value {
+    serde_json::json!({
+      "pageId": "kwyd-00312",
+      "page": 312,
+      "range": { "start": 1, "end": 2, "direction": "forward" },
+      "selectedText": "一",
+      "category": "glyph",
+      "location": { "volume": "子集上", "radical": "一部", "headword": "一" },
+      "original": "一",
+      "summary": "字形有误",
+      "detail": "请复核扫描原稿"
+    })
+  }
+
+  #[tokio::test]
+  async fn correction_routes_list_demo_records_and_protect_writes() {
+    let router = server(None).router();
+    let list = send(&router, "GET", "/__app/corrections").await;
+    assert_eq!(list.status(), StatusCode::OK);
+    assert_eq!(list.headers()[header::CACHE_CONTROL], "no-store");
+    let payload: serde_json::Value = serde_json::from_str(&text(list).await).unwrap();
+    assert_eq!(payload["schemaVersion"], "kxzd-correction-record/v1");
+    assert_eq!(payload["rangeEncoding"], "utf-16-half-open");
+    assert_eq!(payload["records"].as_array().unwrap().len(), 3);
+
+    let denied = router.clone().oneshot(Request::builder()
+      .method("POST")
+      .uri("/__app/corrections")
+      .header(header::CONTENT_TYPE, "application/json")
+      .body(Body::from(correction_input().to_string()))
+      .unwrap()).await.unwrap();
+    assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+  }
+
+  #[tokio::test]
+  async fn correction_routes_create_and_admin_update_records() {
+    let router = server(None).router();
+    let created = router.clone().oneshot(app_request("POST", "/__app/corrections", Some(correction_input()))).await.unwrap();
+    assert_eq!(created.status(), StatusCode::CREATED);
+    let created: serde_json::Value = serde_json::from_str(&text(created).await).unwrap();
+    assert_eq!(created["status"], "unresolved");
+    let id = created["id"].as_str().unwrap();
+
+    let resolved = router.clone().oneshot(app_request(
+      "PATCH",
+      &format!("/__app/corrections/{id}"),
+      Some(serde_json::json!({ "status": "resolved", "corrected": "壹" })),
+    )).await.unwrap();
+    assert_eq!(resolved.status(), StatusCode::OK);
+    let resolved: serde_json::Value = serde_json::from_str(&text(resolved).await).unwrap();
+    assert_eq!(resolved["status"], "resolved");
+    assert_eq!(resolved["corrected"], "壹");
+    assert!(resolved["resolvedAt"].as_str().is_some());
+
+    let resolved_existing = router.clone().oneshot(app_request(
+      "PATCH",
+      &format!("/__app/corrections/{id}"),
+      Some(serde_json::json!({ "status": "resolved" })),
+    )).await.unwrap();
+    assert_eq!(resolved_existing.status(), StatusCode::OK);
+    let resolved_existing: serde_json::Value = serde_json::from_str(&text(resolved_existing).await).unwrap();
+    assert_eq!(resolved_existing["corrected"], "壹");
+
+    let reopen = router.clone().oneshot(app_request(
+      "PATCH",
+      &format!("/__app/corrections/{id}"),
+      Some(serde_json::json!({ "status": "unresolved" })),
+    )).await.unwrap();
+    assert_eq!(reopen.status(), StatusCode::BAD_REQUEST);
+
+    let rejected = router.clone().oneshot(app_request(
+      "PATCH",
+      &format!("/__app/corrections/{id}"),
+      Some(serde_json::json!({ "status": "rejected", "detail": "原稿核对后保留现状" })),
+    )).await.unwrap();
+    assert_eq!(rejected.status(), StatusCode::OK);
+    let rejected: serde_json::Value = serde_json::from_str(&text(rejected).await).unwrap();
+    assert_eq!(rejected["status"], "rejected");
+    assert_eq!(rejected["detail"], "原稿核对后保留现状");
+
+    let missing = router.clone().oneshot(app_request(
+      "PATCH", "/__app/corrections/missing", Some(serde_json::json!({ "status": "rejected" })),
+    )).await.unwrap();
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
   }
 
   async fn text(response: Response) -> String {
