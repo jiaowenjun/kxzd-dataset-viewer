@@ -22,7 +22,7 @@ pnpm dev
 - `DATASET_RELEASE_DIR` 可指定已有站点数据，供本地预览和逐页字体复用。
 - `DATASET_GENERATED_DIR` 指向查看器生成的检索和目录 JSON 目录。开发机应放到移动工作卷，CI runner 可使用工作区临时目录。
 - 正式 Web 发布构建校验 [dataset.lock.json](../../dataset.lock.json) 中的数据仓库提交、总目录摘要和逐集清单 SHA-256。更新输入时先在数据仓库完成数据变更，再在本仓库更新锁文件。
-- 正文检索索引与目录树由 `scripts/import-search.ts` 和 `scripts/import-toc.ts` 从 `DATASET_DIR` 生成到 `DATASET_GENERATED_DIR`。本地联调读取当前 checkout，正式完整站点构建先核对锁文件。派生内容不提交到 Git，构建和测试入口会自动生成。
+- 正文检索索引与目录树由 `scripts/import-data.ts` 从 `DATASET_DIR` 一次读取标注并生成到 `DATASET_GENERATED_DIR`。生成目录记录输入文件的大小、修改时间和生成代码的摘要。数据或生成代码变化时自动重建，也可运行 `pnpm generate:data --force` 强制重建。本地联调读取当前 checkout，正式完整站点构建先核对锁文件。派生内容不提交到 Git，构建和测试入口会自动生成。
 
 ## 开发命令
 

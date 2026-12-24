@@ -1,5 +1,5 @@
 // 目录：各叶鱼尾栏转写里的卷名和部名汇总成 集 → 卷 → 部 三层，最多展开到部。
-// 数据由 scripts/import-toc.ts 生成到外置目录，再由 Vite 虚拟模块提供。
+// 数据由 scripts/import-data.ts 生成到外置目录，再由 Vite 虚拟模块提供。
 
 import { FIRST_READING_PAGE, type PageDirectory } from './catalog.ts'
 

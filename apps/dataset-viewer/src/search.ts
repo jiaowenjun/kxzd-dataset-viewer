@@ -1,6 +1,6 @@
 // 全书检索：各叶正文转写去掉空白后依次相接，连读的叶直接相接、跨叶的字词也查得到，其余叶间以换行分隔；
 // 查找是线性的子串扫描，二百多万字不必建倒排索引。
-// 数据由 scripts/import-search.ts 生成到外置目录，再由 Vite 虚拟模块提供；打开搜索菜单时才载入正文。
+// 数据由 scripts/import-data.ts 生成到外置目录，再由 Vite 虚拟模块提供；打开搜索菜单时才载入正文。
 import type { PageDirectory } from './catalog.ts'
 import { tocStarts, type TocNode } from './toc.ts'
 

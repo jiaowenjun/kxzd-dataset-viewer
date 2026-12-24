@@ -22,7 +22,11 @@ export type DatasetPage = {
   coverageStatus?: CoveragePage['status']
 }
 
-export type DatasetSource = { pages: DatasetPage[] }
+export type DatasetSource = {
+  pages: DatasetPage[]
+  // 清单、覆盖状态和标注文件用于校验派生数据缓存是否仍然有效。
+  sourceFiles: string[]
+}
 
 function readJson<T>(file: string): T {
   return JSON.parse(readFileSync(file, 'utf8')) as T
@@ -39,6 +43,7 @@ function inside(root: string, relativePath: string, label: string) {
 export function readDataset(datasetRoot: string, statusFor = (item: CoveragePage) => item.status): DatasetSource {
   const root = resolve(datasetRoot)
   const dataRoot = resolve(root, 'data')
+  const sourceFiles = [resolve(dataRoot, 'catalog.json')]
   const catalog = readJson<{ schema_version: string; collections: CollectionRef[] }>(
     resolve(dataRoot, 'catalog.json'),
   )
@@ -49,13 +54,16 @@ export function readDataset(datasetRoot: string, statusFor = (item: CoveragePage
   const pages = [...catalog.collections].sort((a, b) => a.order - b.order).flatMap(collection => {
     const manifestPath = inside(dataRoot, collection.manifest, `分集 ${collection.id} 清单`)
     const collectionRoot = dirname(manifestPath)
+    sourceFiles.push(manifestPath)
     const manifest = readJson<{
       schema_version: string
       collection_id: string
       collection_name: string
       pages: ManifestPage[]
     }>(manifestPath)
-    const coverage = readJson<{ pages: CoveragePage[] }>(resolve(collectionRoot, 'labels/coverage.json')).pages
+    const coveragePath = resolve(collectionRoot, 'labels/coverage.json')
+    sourceFiles.push(coveragePath)
+    const coverage = readJson<{ pages: CoveragePage[] }>(coveragePath).pages
     if (manifest.schema_version !== 'kxzd-collection-manifest/1.0' ||
         manifest.collection_id !== collection.id || manifest.collection_name !== collection.name ||
         !Array.isArray(manifest.pages) || !Array.isArray(coverage)) {
@@ -74,6 +82,7 @@ export function readDataset(datasetRoot: string, statusFor = (item: CoveragePage
       const coverageStatus = coverageByPage.get(item.page)
       const annotationFile = resolve(collectionRoot, 'labels/annotations', `${item.page_id}.json`)
       const hasAnnotation = existsSync(annotationFile)
+      if (hasAnnotation) sourceFiles.push(annotationFile)
       if (hasAnnotation === Boolean(coverageStatus))
         throw new Error(`标注与覆盖状态冲突：${collection.name} 第 ${item.page} 页`)
       if (coverageStatus) coverageByPage.delete(item.page)
@@ -101,13 +110,13 @@ export function readDataset(datasetRoot: string, statusFor = (item: CoveragePage
     return pages
   })
 
-  return { pages }
+  return { pages, sourceFiles }
 }
 
 // 标注校验仍使用完整的 readDataset。查看器的派生数据只包含已开放的页码。
 export function readViewerDataset(datasetRoot: string): DatasetSource {
-  const { pages } = readDataset(datasetRoot, viewerCoverageStatus)
-  return { pages: pages.filter(page => page.page >= FIRST_READING_PAGE) }
+  const dataset = readDataset(datasetRoot, viewerCoverageStatus)
+  return { ...dataset, pages: dataset.pages.filter(page => page.page >= FIRST_READING_PAGE) }
 }
 
 export function datasetIndex(dataset: DatasetSource): DatasetIndex {

@@ -142,7 +142,7 @@ NODE
   viewer_build="$tmpdir/viewer"
   export VIEWER_BUILD_DIR="$viewer_build"
   if [[ -n $generated_override || ! -s $generated_dir/search-data.json || ! -s $generated_dir/toc-data.json ]]; then
-    pnpm --dir "$root/apps/dataset-viewer" generate:data
+    pnpm --dir "$root/apps/dataset-viewer" generate:data --force
   else
     echo "复用锁定数据生成缓存：$generated_dir"
   fi

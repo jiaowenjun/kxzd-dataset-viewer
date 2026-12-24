@@ -4,7 +4,7 @@
   "version": "0.1.2",
   "type": "module",
   "scripts": {
-    "generate:data": "node scripts/import-search.ts && node scripts/import-toc.ts",
+    "generate:data": "node scripts/import-data.ts",
     "dev": "pnpm generate:data && vite",
     "test": "pnpm generate:data && node --test test/*.test.ts",
     "build": "pnpm generate:data && tsc -b && vite build && node scripts/viewer/local.ts",
