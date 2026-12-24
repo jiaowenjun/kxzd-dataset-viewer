@@ -353,7 +353,7 @@ button { color: inherit; }
   initial-value: 0;
 }
 .scan-pane:has(+ .ocr-pane) { --scan-split: 1; width: 100%; max-width: var(--pane-cap); justify-self: end; }
-@media (width > 720px) and (prefers-reduced-motion: no-preference) {
+@media (width > 720px) {
   /* 淡出时保留右栏的尺寸，原图同时向中线移动。 */
   .scan-pane:has(+ .ocr-pane[inert]) { --scan-split: 0; }
   .ocr-pane {
@@ -645,10 +645,11 @@ textarea.ocr-text { max-width: var(--ocr-text-max, none); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
-  .scan-pane, .ocr-pane { transition-property: none; }
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; }
+  /* 宽屏切栏始终保留原图位移和 OCR 显隐过渡，面板内容及其他控件仍跟随系统。 */
+  :not(.scan-pane, .ocr-pane), *::before, *::after { transition-duration: .01ms !important; }
 }
 @media (max-width: 720px) and (prefers-reduced-motion: reduce) {
   /* 即使是极短的过渡，继承的 visibility 也会逐层延迟，切换时会短暂露出原图。 */
-  .scan-pane, .scan-pane * { transition-property: none; }
+  .scan-pane, .scan-pane *, .ocr-pane { transition-property: none; }
 }
