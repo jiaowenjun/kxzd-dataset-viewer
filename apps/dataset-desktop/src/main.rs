@@ -118,7 +118,7 @@ fn main() {
         })
         .setup(|app| {
             let handle = app.handle().clone();
-            // 联调用：KXZD_CONFIG_DIR 把配置目录（记住的目录、下载的记录）和下载的默认位置一并指到别处
+            // 联调用：KXZD_CONFIG_DIR 把配置目录（记住的目录、下载状态）和下载的默认位置一并指到别处
             let (config_dir, data_dir) = match std::env::var_os("KXZD_CONFIG_DIR") {
                 Some(dir) => {
                     let dir = PathBuf::from(dir);
@@ -160,10 +160,13 @@ fn main() {
                 download::Downloader::new(manifest, config_dir.clone(), default_dir)
                     .context("建不出 HTTP 客户端")?,
             );
-            let server = Arc::new(
-                Server::new(port, dataset, Arc::new(Viewer), downloader.clone(), pick)
-                    .with_corrections(config_dir.join("corrections.json"))?,
-            );
+            let server = Arc::new(Server::new(
+                port,
+                dataset,
+                Arc::new(Viewer),
+                downloader.clone(),
+                pick,
+            ));
 
             let (menu, reveal) = build_menu(&handle)?;
             app.set_menu(menu)?;

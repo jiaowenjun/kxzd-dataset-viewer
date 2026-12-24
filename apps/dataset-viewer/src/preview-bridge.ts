@@ -4,6 +4,12 @@ export type PreviewOcrState = { selected: OcrMode | null; available: boolean }
 export const PREVIEW_OUTLINE_MODES = ['largeGlyph', 'smallGlyph', 'bookTitle'] as const
 export type PreviewOutlineMode = typeof PREVIEW_OUTLINE_MODES[number]
 export type PreviewOutlineState = { selected: PreviewOutlineMode | null; available: PreviewOutlineMode[] }
+export type ViewerMode = 'web' | 'desktop' | 'preview'
+
+export function resolveViewerMode(desktop: boolean, embeddedPreview: boolean): ViewerMode {
+  if (embeddedPreview) return 'preview'
+  return desktop ? 'desktop' : 'web'
+}
 
 export const SELECT_PREVIEW_OCR = 'kxzd-preview-ocr-select'
 export const SELECT_PREVIEW_OUTLINE = 'kxzd-preview-outline-select'

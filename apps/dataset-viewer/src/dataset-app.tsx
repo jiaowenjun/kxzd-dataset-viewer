@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
-import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Maximize2, Type } from 'lucide-react'
+import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Type } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu'
 import { FIRST_READING_PAGE, openingPage, type PageDirectory } from './catalog'
@@ -23,6 +23,7 @@ import {
   readOutlineRequest, selectOcrMode, type PreviewOutlineMode,
 } from './preview-bridge'
 import { ZoomControls } from './zoom-controls'
+import { ReaderNavigation } from './reader-navigation'
 
 const PAGE_KEY = 'kangxi-dataset-page'
 // 与 dataset.css 里窄屏切换单面板的断点保持一致。
@@ -338,18 +339,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
         <div className="dataset-toprow">
           {/* 顶栏：「目录」「搜索」是集 → 卷 → 部 的跳转入口与全书检索。 */}
           <TopBar side="start" label="顶部工具栏">
-            {mode === 'web' && (
-              <IconButton label="返回推广页" disabled={false} onClick={() => window.location.assign('./')}>
-                <ArrowLeft size={22} />
-              </IconButton>
-            )}
-            {preview && (
-              <Button asChild variant="ghost" size="icon">
-                <a href={`?page=${pageNo}`} target="_top" aria-label="打开当前页阅读" title="打开当前页阅读">
-                  <Maximize2 size={22} />
-                </a>
-              </Button>
-            )}
+            <ReaderNavigation mode={mode} pageNo={pageNo} />
             <TocMenu toc={toc} available={available} page={pageNo} open={openMenu === 'toc'} onOpenChange={menuChanged('toc')} onSelect={setPageNo} />
             <SearchMenu directory={index} toc={toc} available={available} open={openMenu === 'search'} onOpenChange={menuChanged('search')}
               query={searchQuery} onQueryChange={setSearchQuery}

@@ -2,13 +2,20 @@ import { deepEqual, equal } from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   createOcrStateMessage, createOutlineStateMessage, initialOcrPanel, readOcrStateMessage, readOcrRequest,
-  readOutlineRequest, readOutlineStateMessage, SELECT_PREVIEW_OUTLINE, selectOcrMode,
+  readOutlineRequest, readOutlineStateMessage, resolveViewerMode, SELECT_PREVIEW_OUTLINE, selectOcrMode,
 } from '../src/preview-bridge.ts'
 
 test('the preview starts with the OCR panel hidden so no text segment is selected, the full reader opens the layout panel', () => {
   deepEqual(initialOcrPanel(true), { mode: 'layout', visible: false })
   deepEqual(readOcrStateMessage(createOcrStateMessage(initialOcrPanel(true), true)), { selected: null, available: true })
   deepEqual(initialOcrPanel(false), { mode: 'layout', visible: true })
+})
+
+test('an embedded desktop preview keeps preview mode instead of taking the desktop reader mode', () => {
+  equal(resolveViewerMode(true, true), 'preview')
+  equal(resolveViewerMode(true, false), 'desktop')
+  equal(resolveViewerMode(false, true), 'preview')
+  equal(resolveViewerMode(false, false), 'web')
 })
 
 test('selecting a segment switches modes, selecting it again hides the panel without forgetting the mode', () => {

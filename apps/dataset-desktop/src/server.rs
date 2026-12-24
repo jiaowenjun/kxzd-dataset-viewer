@@ -10,7 +10,7 @@
 //! 下载面板（download-ui.html）由服务端注入共享首页。
 
 use axum::{
-    body::Body,
+    body::{to_bytes, Body},
     extract::{Path, Query, Request, State},
     http::{header, HeaderMap, HeaderValue, Method, StatusCode},
     middleware::Next,
@@ -31,7 +31,6 @@ use tokio_util::io::ReaderStream;
 
 use crate::download::{reader, Downloader};
 use crate::site::{annotation_file, dataset_problem, resolve};
-use kxzd_corrections_api::CorrectionStore;
 
 /// 桌面端独有的数据集下载面板，由原生 App 菜单打开。
 const DOWNLOAD_UI: &str = include_str!("download-ui.html");
@@ -40,6 +39,10 @@ const FONT_CSS: &[u8] = include_bytes!("../../dataset-viewer/scripts/viewer/font
 /// 桌面特有操作发起请求时带的请求头。跨站页面发不出带自定义头的请求
 /// （预检不会被应答），所以别的网页无法替用户弹出目录选择框、下载数据集。
 const APP_HEADER: &str = "x-kxzd-app";
+
+/// Web 端唯一的勘误服务。桌面端保持同源路径，由回环服务代理到这里。
+const CORRECTIONS_ENDPOINT: &str = "https://weimo.ink/kxzd-dataset/__app/corrections";
+const CORRECTIONS_BODY_LIMIT: usize = 64 * 1024;
 
 /// 回环服务端口候选（按序尝试，全部被占才回退随机端口）。
 ///
@@ -78,8 +81,9 @@ pub struct Server {
     pick_folder: PickFolder,
     /// 当前选中的数据集目录（启动时可以原样记下一个暂不可用的路径）。
     dataset: RwLock<(Option<PathBuf>, String)>,
-    /// 勘误记录保存在应用配置目录，和数据集目录分开。
-    corrections: Arc<CorrectionStore>,
+    /// 勘误记录集中保存在 Web 服务端，桌面端只做代理。
+    corrections_client: reqwest::Client,
+    corrections_url: reqwest::Url,
     rejected: RwLock<Option<String>>,
     /// 数据集换成另一个可用目录后的回调（记住目录、刷新菜单等）。
     changed: RwLock<Option<DatasetListener>>,
@@ -109,16 +113,12 @@ impl Server {
             downloader,
             pick_folder,
             dataset: RwLock::new((dataset.map(absolute), new_dataset_id())),
-            corrections: Arc::new(CorrectionStore::memory()),
+            corrections_client: reqwest::Client::new(),
+            corrections_url: reqwest::Url::parse(CORRECTIONS_ENDPOINT)
+                .expect("勘误 API 地址必须是有效 URL"),
             rejected: RwLock::new(None),
             changed: RwLock::new(None),
         }
-    }
-
-    /// Web 与桌面端共用 corrections-api 的校验、数据格式与持久化实现。
-    pub fn with_corrections(mut self, path: PathBuf) -> anyhow::Result<Self> {
-        self.corrections = Arc::new(CorrectionStore::load(path).map_err(anyhow::Error::msg)?);
-        Ok(self)
     }
 
     pub fn set_listener(&self, listener: impl Fn(&Snapshot) + Send + Sync + 'static) {
@@ -154,10 +154,13 @@ impl Server {
             .route("/__app/download/check", post(check_update))
             .route("/__app/download/update", post(apply_update))
             .route("/__app/download/place", post(place_download))
+            .route(
+                "/__app/corrections",
+                get(proxy_corrections_get).post(proxy_corrections_post),
+            )
             .route("/{*path}", any(serve_file))
             .layer(axum::middleware::from_fn(log_requests))
             .with_state(self.clone())
-            .merge(kxzd_corrections_api::router(self.corrections.clone(), None))
     }
 
     /// 当前可用的数据集目录。选过但不可用（外置盘没接上、不是数据集目录）时
@@ -710,6 +713,78 @@ async fn serve_state(State(server): State<Arc<Server>>) -> Json<Snapshot> {
     Json(server.snapshot())
 }
 
+async fn proxy_corrections_get(State(server): State<Arc<Server>>) -> Response {
+    let result = server
+        .corrections_client
+        .get(server.corrections_url.clone())
+        .send()
+        .await;
+    proxy_corrections_response(result).await
+}
+
+async fn proxy_corrections_post(State(server): State<Arc<Server>>, request: Request) -> Response {
+    let body = match to_bytes(request.into_body(), CORRECTIONS_BODY_LIMIT).await {
+        Ok(body) => body,
+        Err(_) => {
+            return proxy_corrections_error(StatusCode::PAYLOAD_TOO_LARGE, "勘误提交内容过大")
+        }
+    };
+    let result = server
+        .corrections_client
+        .post(server.corrections_url.clone())
+        .header(header::CONTENT_TYPE, "application/json")
+        .body(body)
+        .send()
+        .await;
+    proxy_corrections_response(result).await
+}
+
+async fn proxy_corrections_response(result: Result<reqwest::Response, reqwest::Error>) -> Response {
+    let response = match result {
+        Ok(response) => response,
+        Err(error) => {
+            tracing::warn!(%error, "线上勘误服务请求失败");
+            return proxy_corrections_error(StatusCode::BAD_GATEWAY, "线上勘误服务暂时不可用");
+        }
+    };
+    let status =
+        StatusCode::from_u16(response.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+    let body = match response.bytes().await {
+        Ok(body) => body,
+        Err(error) => {
+            tracing::warn!(%error, "线上勘误服务响应读取失败");
+            return proxy_corrections_error(StatusCode::BAD_GATEWAY, "线上勘误服务响应无效");
+        }
+    };
+    (
+        status,
+        [
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/json"),
+            ),
+            (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+        ],
+        Body::from(body.to_vec()),
+    )
+        .into_response()
+}
+
+fn proxy_corrections_error(status: StatusCode, message: &str) -> Response {
+    (
+        status,
+        [
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/json"),
+            ),
+            (header::CACHE_CONTROL, HeaderValue::from_static("no-store")),
+        ],
+        Body::from(serde_json::json!({ "error": message }).to_string()),
+    )
+        .into_response()
+}
+
 /// 只应答 App 自己的页面：带着自定义头，而且 Host 是本机的回环地址。别的网站把自己的域名
 /// 解析到 127.0.0.1（DNS 重绑定）时，浏览器认为那是它自己的源、会直接带上自定义头，这时
 /// 只有 Host 对不上。
@@ -886,7 +961,7 @@ mod tests {
     use super::*;
     use crate::download::{
         testing::{self, sample, settle},
-        Downloader, State,
+        Downloader, State as DownloadState,
     };
     use axum::body::to_bytes;
     use std::{path::Path, sync::Mutex};
@@ -1005,9 +1080,62 @@ mod tests {
         })
     }
 
+    async fn mock_corrections(
+        axum::extract::State(requests): axum::extract::State<Arc<Mutex<Vec<(Method, Vec<u8>)>>>>,
+        request: Request,
+    ) -> Response {
+        let (parts, body) = request.into_parts();
+        let body = to_bytes(body, CORRECTIONS_BODY_LIMIT).await.unwrap();
+        requests
+            .lock()
+            .unwrap()
+            .push((parts.method.clone(), body.to_vec()));
+        let (status, response_body) = if parts.method == Method::GET {
+            (
+                StatusCode::OK,
+                serde_json::json!({
+                    "schemaVersion": "kxzd-correction-record/v6",
+                    "rangeEncoding": "utf-16-half-open",
+                    "records": []
+                })
+                .to_string(),
+            )
+        } else {
+            (StatusCode::CREATED, r#"{"id":"online-record"}"#.into())
+        };
+        (
+            status,
+            [(header::CONTENT_TYPE, "application/json")],
+            Body::from(response_body),
+        )
+            .into_response()
+    }
+
     #[tokio::test]
-    async fn correction_routes_match_the_web_api_and_accept_web_submissions() {
-        let router = server(None).router();
+    async fn correction_routes_proxy_web_list_and_submissions_to_the_online_api() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let mock_url = format!(
+            "http://{}/__app/corrections",
+            listener.local_addr().unwrap()
+        );
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
+        let mock_requests = requests.clone();
+        let mock_server = tokio::spawn(async move {
+            let app = Router::new()
+                .route("/__app/corrections", any(mock_corrections))
+                .with_state(mock_requests);
+            axum::serve(listener, app)
+                .with_graceful_shutdown(async {
+                    let _ = shutdown_rx.await;
+                })
+                .await
+                .unwrap();
+        });
+
+        let mut desktop = Server::new(39312, None, Arc::new(TestAssets), idle(), picker(None));
+        desktop.corrections_url = reqwest::Url::parse(&mock_url).unwrap();
+        let router = Arc::new(desktop).router();
         let list = send(&router, "GET", "/__app/corrections").await;
         assert_eq!(list.status(), StatusCode::OK);
         assert_eq!(list.headers()[header::CACHE_CONTROL], "no-store");
@@ -1028,14 +1156,20 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(created.status(), StatusCode::CREATED);
+        assert_eq!(created.headers()[header::CACHE_CONTROL], "no-store");
         let created: serde_json::Value = serde_json::from_str(&text(created).await).unwrap();
-        assert_eq!(created["status"], "unresolved");
-        assert_eq!(created["original"], "一");
+        assert_eq!(created["id"], "online-record");
+        let captured = requests.lock().unwrap();
+        assert_eq!(captured.len(), 2);
+        assert_eq!(captured[0], (Method::GET, Vec::new()));
+        assert_eq!(captured[1].0, Method::POST);
         assert_eq!(
-            created["markedCellIds"],
-            serde_json::json!(["cell-p0312-b3-l0-e0-g0"])
+            serde_json::from_slice::<serde_json::Value>(&captured[1].1).unwrap(),
+            correction_input()
         );
-        assert!(created.get("category").is_none());
+        drop(captured);
+        let _ = shutdown_tx.send(());
+        mock_server.await.unwrap();
     }
 
     async fn text(response: Response) -> String {
@@ -1686,7 +1820,7 @@ mod tests {
             error["error"].as_str().unwrap().contains("已经有文件"),
             "{error}"
         );
-        assert_eq!(downloader.status().record.state, State::Absent);
+        assert_eq!(downloader.status().record.state, DownloadState::Absent);
 
         // 不给目录就下到默认目录
         let response = server
@@ -1695,7 +1829,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(settle(&downloader).await.record.state, State::Done);
+        assert_eq!(settle(&downloader).await.record.state, DownloadState::Done);
     }
 
     #[tokio::test]
@@ -1762,9 +1896,9 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(response.status(), StatusCode::OK);
-        assert_eq!(downloader.status().record.state, State::Running);
+        assert_eq!(downloader.status().record.state, DownloadState::Running);
         let status = settle(&downloader).await;
-        assert_eq!(status.record.state, State::Done, "{status:?}");
+        assert_eq!(status.record.state, DownloadState::Done, "{status:?}");
         let dir = Path::new(status.dir.as_deref().unwrap());
 
         let local_path = "data/子集/images/1.jpg";
@@ -1843,7 +1977,7 @@ mod tests {
             .await
             .unwrap();
         let done = settle(&downloader).await;
-        assert_eq!(done.record.state, State::Done);
+        assert_eq!(done.record.state, DownloadState::Done);
         let catalog = text(send(&router, "GET", "/data/catalog.json").await).await;
         assert!(catalog.contains("子集") && catalog.contains("丑集"));
         std::fs::remove_file(dir.join("data/子集/labels/coverage.json")).unwrap();

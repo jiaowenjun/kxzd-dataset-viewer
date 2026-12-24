@@ -14,7 +14,6 @@ axum = "0.8"
 fastrand = "2"
 fs4 = "1"
 httpdate = "1"
-kxzd-corrections-api = { path = "../corrections-api" }
 mime_guess = "2"
 # 不用 reqwest 默认的 rustls：它要编 aws-lc 的 C 代码，本机交叉检查 Windows 分支时没有那套编译器。
 # native-tls 在 Windows 上走 SChannel、macOS 上走系统框架；system-proxy 让系统里设的代理照常生效。
