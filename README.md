@@ -34,6 +34,8 @@ pnpm --dir apps/dataset-viewer install --frozen-lockfile
 make dev
 ```
 
+`make dev` 会同时启动 Rust 勘误 API 和 Web 查看器。API 默认监听 `127.0.0.1:39315`，勘误 JSON 默认写入 `var/corrections/corrections.json`。可通过 `KXZD_CORRECTIONS_DATA`、`KXZD_CORRECTIONS_BIND` 和 `KXZD_CORRECTIONS_API` 覆盖路径或地址。设置 `KXZD_CORRECTIONS_ADMIN_TOKEN` 后，后端也会启用管理员状态更新接口。
+
 桌面端还需安装自己的依赖，并准备 Rust、Tauri 和字体处理用 Python 环境。具体步骤见 [Web 查看器说明](apps/dataset-viewer/README.md) 和 [桌面端说明](apps/dataset-desktop/README.md)。
 
 正式构建使用 [dataset.lock.json](dataset.lock.json) 固定的数据仓库提交，并核对 `data/catalog.json` 和各分集 `manifest.json` 摘要。全书检索与目录索引生成到 `DATASET_GENERATED_DIR`。数据仓库 `var/`、`tmp/`、缓存、预览和构建产物按工作区的[磁盘使用规范](docs/repository-boundary.md#磁盘和生成文件)写入移动硬盘。
