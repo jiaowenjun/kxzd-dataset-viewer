@@ -14,7 +14,6 @@ import { loadDirectory, usePageFonts } from './use-page-directory'
 import { useRenderSmallFont } from './use-render-small-font'
 import type { ScanAnnotations } from './scan-annotations'
 import './corrections-page.css'
-import correctionDemo from './corrections-demo.json'
 
 export type CorrectionError = 'glyph' | 'space' | 'title'
 export type CorrectionStatus = 'unresolved' | 'resolved' | 'rejected'
@@ -45,9 +44,6 @@ export type CorrectionRecord = {
   resolvedAt?: string
 }
 
-// 勘误接口不可用时显示的前端演示数据。
-export const DEMO_CORRECTIONS: readonly CorrectionRecord[] = correctionDemo.records as readonly CorrectionRecord[]
-
 type CorrectionCollectionResponse = {
   schemaVersion?: string
   rangeEncoding?: string
@@ -72,8 +68,8 @@ export async function submitCorrectionRecord(input: Omit<CorrectionRecord, 'id' 
 }
 
 function useCorrectionRecords() {
-  const [records, setRecords] = useState<readonly CorrectionRecord[]>(DEMO_CORRECTIONS)
-  const [source, setSource] = useState<'loading' | 'backend' | 'demo'>('loading')
+  const [records, setRecords] = useState<readonly CorrectionRecord[]>([])
+  const [source, setSource] = useState<'loading' | 'backend' | 'error'>('loading')
   const [loadError, setLoadError] = useState<string>()
   useEffect(() => {
     const controller = new AbortController()
@@ -83,7 +79,7 @@ function useCorrectionRecords() {
       setLoadError(undefined)
     }).catch(error => {
       if (controller.signal.aborted) return
-      setSource('demo')
+      setSource('error')
       setLoadError(errorMessage(error))
     })
     return () => controller.abort()
@@ -251,6 +247,11 @@ function StatusBadge({ status }: { status: CorrectionStatus }) {
   return <span className="correction-status correction-status--open"><Clock3 aria-hidden size={13} />未解决</span>
 }
 
+export function formatCorrectionDate(value: string) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '未知日期' : date.toISOString().slice(0, 10)
+}
+
 function CorrectionCard({ record, onOpen }: {
   record: CorrectionRecord
   onOpen: () => void
@@ -263,7 +264,10 @@ function CorrectionCard({ record, onOpen }: {
           <StatusBadge status={record.status} />
         </span>
         <span className="correction-card__change"><span>{record.original}</span><span aria-hidden>→</span><span>{record.status === 'resolved' ? record.corrected : record.status === 'rejected' ? '已否决' : '待处理'}</span></span>
-        <span className="correction-card__meta">提交于 {record.submittedAt}{record.resolvedAt ? ` · 处理于 ${record.resolvedAt}` : ''}</span>
+        <span className="correction-card__meta">
+          提交于 {formatCorrectionDate(record.submittedAt)}
+          {record.resolvedAt && ` · 处理于 ${formatCorrectionDate(record.resolvedAt)}`}
+        </span>
       </button>
       <div className="correction-card__footer">
         <span className="correction-card__type">{ERROR_LABELS[record.category]}</span>
@@ -388,19 +392,18 @@ export function CorrectionsPage({ initialRecordId }: { initialRecordId?: string 
           <div><p className="corrections-kicker">COMMUNITY NOTES</p><h1 id="corrections-title">勘误记录</h1><p>记录阅读中发现的问题，帮助我们一起完善康熙字典数据。</p></div>
           <div className="corrections-summary"><span><strong>{records.length}</strong>条记录</span><i aria-hidden /><span><strong>{records.filter(record => record.status === 'resolved').length}</strong>条已解决</span><i aria-hidden /><span><strong>{records.filter(record => record.status === 'rejected').length}</strong>条已否决</span></div>
         </div>
-        <div className={`corrections-notice ${source === 'demo' ? 'corrections-notice--warning' : ''}`}>
+        {source !== 'backend' && <div className={`corrections-notice${source === 'error' ? ' corrections-notice--warning' : ''}`} role="status">
           <PencilLine aria-hidden size={17} />
           <span>{source === 'loading'
             ? '正在读取勘误记录…'
-            : source === 'backend'
-              ? '勘误记录已连接服务端，列表状态来自持久化数据。'
-              : `当前后端不可用，正在显示演示数据。${loadError ? `（${loadError}）` : ''}`}</span>
-        </div>
+            : `暂时无法读取勘误记录。${loadError ? `（${loadError}）` : ''}`}</span>
+        </div>}
+        {source === 'backend' && records.length === 0 && <p className="corrections-notice" role="status">暂无勘误记录</p>}
         <div className="corrections-list" aria-label="勘误记录列表">
           {records.map(record => <CorrectionCard key={record.id} record={record} onOpen={() => selectRecord(record.id)} />)}
         </div>
       </section>
-      <footer className="corrections-footer"><a href="?">返回首页</a><span aria-hidden>·</span><span>{source === 'backend' ? '记录由 Rust 服务保存' : '勘误记录演示页'}</span></footer>
+      <footer className="corrections-footer"><a href="?">返回首页</a></footer>
       {selected && <CorrectionDialog record={selected} onClose={() => selectRecord()} />}
     </main>
   )

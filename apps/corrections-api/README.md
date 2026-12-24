@@ -16,13 +16,13 @@ cargo run --manifest-path apps/corrections-api/Cargo.toml
 
 正式运行时，设置 `KXZD_CORRECTIONS_DATA` 为服务专用的持久化文件，并设置随机的 `KXZD_CORRECTIONS_ADMIN_TOKEN`。令牌只保存在服务环境或权限受限的环境文件中，禁止放入前端变量、静态资源或 Git。生产服务应绑定回环地址，并通过 HTTPS Nginx 代理。
 
-Nginx 站点配置需包含 `apps/dataset-viewer/deploy/kxzd.conf` 中的 corrections location，并确保它指向同一端口。这里只提供配置示例，没有修改服务器或部署线上服务。
+在 txy 上，systemd 单元见 [kxzd-corrections-api.service](deploy/kxzd-corrections-api.service)。服务从 `/etc/kxzd-corrections-api.env` 读取管理员令牌，记录保存在 `/var/lib/kxzd-corrections-api/corrections.json`。Nginx 配置需包含 `apps/dataset-viewer/deploy/kxzd.conf` 中的 corrections location。
 
 ## HTTP 接口
 
 ### `GET /__app/corrections`
 
-返回 `CorrectionCollection`，首次启动时从查看器的三条虚构记录初始化。读取结果使用 `Cache-Control: no-store`。
+返回 `CorrectionCollection`。首次启动时 `records` 为空数组。读取结果使用 `Cache-Control: no-store`。
 
 ### `POST /__app/corrections`
 
@@ -53,4 +53,4 @@ Nginx 站点配置需包含 `apps/dataset-viewer/deploy/kxzd.conf` 中的 correc
 
 ## 持久化
 
-数据以带 `schemaVersion` 和 `rangeEncoding` 的 JSON 文档原子写入配置文件。文件存在但无法解析或版本不匹配时服务会拒绝启动，避免把损坏数据当作演示记录覆盖。文件不存在时，三条示例记录作为初始内容载入，并在首次成功提交或管理员更新时写入文件。
+数据以带 `schemaVersion` 和 `rangeEncoding` 的 JSON 文档原子写入配置文件。文件存在但无法解析或版本不匹配时服务会拒绝启动。文件不存在时列表为空，首次成功提交时写入文件。读取已有文件时会跳过旧版内置的三条示例，保留用户提交。

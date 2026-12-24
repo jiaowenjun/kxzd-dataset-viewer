@@ -14,35 +14,22 @@ const server = await createServer({
   server: { middlewareMode: true, watch: null, ws: false }, optimizeDeps: { noDiscovery: true },
 })
 after(() => server.close())
-const { CorrectionsPage, DEMO_CORRECTIONS } = await server.ssrLoadModule('/src/corrections-page.tsx') as typeof import('../src/corrections-page.tsx')
+const { CorrectionsPage, formatCorrectionDate } = await server.ssrLoadModule('/src/corrections-page.tsx') as typeof import('../src/corrections-page.tsx')
 
-test('the corrections page renders demo records and administrator statuses', () => {
+test('the corrections page starts empty while loading records', () => {
   const html = renderToStaticMarkup(createElement(CorrectionsPage))
-  equal(DEMO_CORRECTIONS.length, 3)
   match(html, /<h1[^>]*>勘误记录<\/h1>/)
   match(html, /正在读取勘误记录/)
-  equal((html.match(/class="correction-card"/g) ?? []).length, DEMO_CORRECTIONS.length)
-  match(html, /已解决/)
-  match(html, /未解决/)
-  match(html, /已否决/)
+  match(html, /<strong>0<\/strong>条记录/)
+  ok(!html.includes('class="correction-card"'))
   ok(!html.includes('赞同'))
   ok(!html.includes('不赞同'))
 })
 
-test('the demo records contain the data needed by the proofread-style panel', () => {
-  const resolved = DEMO_CORRECTIONS.find(record => record.status === 'resolved')
-  ok(resolved)
-  ok(resolved.resolvedAt)
-  equal(resolved.pageId, 'kwyd-00312')
-  deepEqual(resolved.range, { start: 18, end: 19, direction: 'forward' })
-  equal(resolved.selectedText, '一')
-  equal(resolved.original, resolved.selectedText)
-  equal(resolved.corrected, '壹')
-  equal(resolved.category, 'glyph')
-  ok(DEMO_CORRECTIONS.every(record => !Object.hasOwn(record, 'summary') && !Object.hasOwn(record, 'detail')))
-  const html = renderToStaticMarkup(createElement(CorrectionsPage))
-  match(html, /href="\?"/) // 首页导航由 home-page.test.ts 覆盖，这里确认详情页提供返回入口。
-  match(html, /class="corrections-notice /)
+test('correction dates display UTC calendar dates for both date strings and API timestamps', () => {
+  equal(formatCorrectionDate('2026-12-24'), '2026-12-24')
+  equal(formatCorrectionDate('Thu, 24 Dec 2026 05:07:48 GMT'), '2026-12-24')
+  equal(formatCorrectionDate('invalid'), '未知日期')
 })
 
 test('a link to the reader preserves the exact occurrence and UTF-16 selection direction', () => {
@@ -60,35 +47,19 @@ test('a link to the reader preserves the exact occurrence and UTF-16 selection d
   equal(params.toString(), 'page=312')
 })
 
-test('a return link reopens the same correction and is cleared with the reader selection', () => {
-  const record = DEMO_CORRECTIONS.find(record => record.status === 'resolved')
-  ok(record)
+test('a return link preserves the correction ID until the reader selection is cleared', () => {
+  const record = {
+    id: 'correction-1',
+    page: 312,
+    range: { start: 18, end: 19, direction: 'forward' as const },
+    selectedText: '一',
+  }
   const params = new URLSearchParams(readerSelectionHref(record, record.id))
   const returnId = params.get(CORRECTION_ID_PARAM)
   equal(returnId, record.id)
   const detailParams = new URLSearchParams(correctionsHref(returnId ?? undefined))
   equal(detailParams.get('view'), 'corrections')
   equal(detailParams.get(CORRECTION_ID_PARAM), record.id)
-  const html = renderToStaticMarkup(createElement(CorrectionsPage, { initialRecordId: returnId ?? undefined }))
-  const dialog = html.match(/<dialog\b[\s\S]*?<\/dialog>/)?.[0]
-  ok(dialog)
-  match(dialog, /已解决/)
-  match(dialog, /查看页面/)
   clearReaderSelection(params)
   equal(params.toString(), 'page=312')
-})
-
-test('the three screenshot examples are page 312 ranges with distinct categories', () => {
-  equal(DEMO_CORRECTIONS.length, 3)
-  deepEqual(DEMO_CORRECTIONS.map(record => record.pageId), ['kwyd-00312', 'kwyd-00312', 'kwyd-00312'])
-  deepEqual(DEMO_CORRECTIONS.map(record => record.page), [312, 312, 312])
-  deepEqual(new Set(DEMO_CORRECTIONS.map(record => record.category)), new Set(['title', 'glyph', 'space']))
-  for (const record of DEMO_CORRECTIONS) {
-    ok(Number.isInteger(record.range.start))
-    ok(Number.isInteger(record.range.end))
-    ok(record.range.start < record.range.end)
-    ok(record.range.direction)
-    ok(record.selectedText.length > 0)
-    ok(record.location.volume && record.location.radical && record.location.headword)
-  }
 })

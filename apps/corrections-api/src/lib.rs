@@ -141,12 +141,7 @@ mod tests {
         let (status, payload) = send(app.clone(), "GET", "/__app/corrections", None, None).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(payload["schemaVersion"], "kxzd-correction-record/v4");
-        assert_eq!(payload["records"].as_array().unwrap().len(), 3);
-        assert_eq!(payload["records"][0]["original"], "廣韻");
-        assert_eq!(payload["records"][1]["corrected"], "壹");
-        assert!(payload["records"][0].get("summary").is_none());
-        assert!(payload["records"][0].get("detail").is_none());
-        assert!(payload["records"][0].get("corrected").is_none());
+        assert_eq!(payload["records"], json!([]));
         let (status, created) = send(
             app.clone(),
             "POST",
@@ -177,7 +172,7 @@ mod tests {
         }
         let (status, listed) = send(app, "GET", "/__app/corrections", None, None).await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(listed["records"].as_array().unwrap().len(), 4);
+        assert_eq!(listed["records"], json!([created]));
     }
 
     #[tokio::test]
@@ -186,7 +181,16 @@ mod tests {
             Arc::new(CorrectionStore::memory()),
             Some("secret-token".into()),
         );
-        let id = "kwyd-00312-glyph";
+        let (status, created) = send(
+            app.clone(),
+            "POST",
+            "/__app/corrections",
+            None,
+            Some(input()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED);
+        let id = created["id"].as_str().unwrap();
         let body = json!({ "status": "resolved", "corrected": "壹" });
         let (status, _) = send(
             app.clone(),
@@ -219,7 +223,7 @@ mod tests {
         let (status, _) = send(
             app,
             "PATCH",
-            "/__app/corrections/kwyd-00312-glyph",
+            "/__app/corrections/not-configured",
             Some("anything"),
             Some(json!({ "status": "rejected" })),
         )

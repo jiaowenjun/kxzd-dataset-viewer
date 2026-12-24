@@ -4,7 +4,11 @@ use serde::{Deserialize, Serialize};
 
 const SCHEMA_VERSION: &str = "kxzd-correction-record/v4";
 const RANGE_ENCODING: &str = "utf-16-half-open";
-const DEMO_RECORDS: &str = include_str!("../../dataset-viewer/src/corrections-demo.json");
+const LEGACY_DEMO_IDS: [&str; 3] = [
+    "kwyd-00312-title-box",
+    "kwyd-00312-glyph",
+    "kwyd-00312-space",
+];
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -93,7 +97,7 @@ impl CorrectionStore {
     pub fn memory() -> Self {
         Self {
             path: PathBuf::new(),
-            records: Mutex::new(demo_records()),
+            records: Mutex::new(Vec::new()),
         }
     }
 
@@ -107,9 +111,13 @@ impl CorrectionStore {
                 {
                     return Err("勘误记录文件的 schemaVersion 或 rangeEncoding 不受支持".into());
                 }
-                collection.records
+                collection
+                    .records
+                    .into_iter()
+                    .filter(|record| !LEGACY_DEMO_IDS.contains(&record.id.as_str()))
+                    .collect()
             }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => demo_records(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
             Err(error) => return Err(format!("打开勘误记录文件失败：{error}")),
         };
         Ok(Self {
@@ -239,12 +247,6 @@ fn now_string() -> String {
     httpdate::fmt_http_date(SystemTime::now())
 }
 
-fn demo_records() -> Vec<CorrectionRecord> {
-    serde_json::from_str::<CorrectionCollection>(DEMO_RECORDS)
-        .map(|collection| collection.records)
-        .unwrap_or_default()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -269,12 +271,12 @@ mod tests {
     }
 
     #[test]
-    fn seeds_examples_and_creates_unresolved_records() {
+    fn starts_empty_and_creates_unresolved_records() {
         let store = CorrectionStore::memory();
-        assert_eq!(store.collection().records.len(), 3);
+        assert!(store.collection().records.is_empty());
         let created = store.create(new_record()).unwrap();
         assert!(matches!(created.status, CorrectionStatus::Unresolved));
-        assert_eq!(store.collection().records.len(), 4);
+        assert_eq!(store.collection().records.len(), 1);
     }
 
     #[test]
@@ -308,18 +310,19 @@ mod tests {
     }
 
     #[test]
-    fn persistent_store_round_trips_records() {
+    fn persistent_store_preserves_submissions_and_omits_old_samples() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("corrections.json");
-        let created = CorrectionStore::load(path.clone())
-            .unwrap()
-            .create(new_record())
-            .unwrap();
+        let store = CorrectionStore::load(path.clone()).unwrap();
+        assert!(store.collection().records.is_empty());
+        let created = store.create(new_record()).unwrap();
+        let mut records = vec![created.clone()];
+        records.extend(LEGACY_DEMO_IDS.map(|id| CorrectionRecord {
+            id: id.into(),
+            ..created.clone()
+        }));
+        store.persist(&records).unwrap();
         let loaded = CorrectionStore::load(path).unwrap();
-        assert!(loaded
-            .collection()
-            .records
-            .iter()
-            .any(|record| record.id == created.id));
+        assert_eq!(loaded.collection().records, vec![created]);
     }
 }

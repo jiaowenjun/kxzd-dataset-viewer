@@ -1,0 +1,18 @@
+[Unit]
+Description=KXZD corrections API
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=kxzd-corrections-api
+StateDirectoryMode=0700
+Environment=KXZD_CORRECTIONS_BIND=127.0.0.1:39315
+Environment=KXZD_CORRECTIONS_DATA=/var/lib/kxzd-corrections-api/corrections.json
+EnvironmentFile=-/etc/kxzd-corrections-api.env
+ExecStart=/opt/kxzd-corrections-api/kxzd-corrections-api
+Restart=on-failure
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

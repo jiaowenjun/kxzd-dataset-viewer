@@ -73,7 +73,7 @@ if [[ -n $viewer_version ]]; then
 fi
 
 lock_commit=$(node -e 'const fs=require("node:fs");process.stdout.write(JSON.parse(fs.readFileSync(process.argv[1],"utf8")).dataset.sourceCommit)' "$root/dataset.lock.json")
-expected_data=${lock_commit:0:12}
+expected_data=$(node -e 'const {dataset} = require(process.argv[1]); process.stdout.write(dataset.releaseVersion ?? dataset.sourceCommit.slice(0, 12))' "$root/dataset.lock.json")
 scan_id=${lock_commit:0:8}
 first_reading_page=$(node -p 'require(process.argv[1]).FIRST_READING_PAGE' "$root/apps/dataset-viewer/src/catalog.ts")
 generated_dir=${generated_dir:-"$work_root/var/generated/$scan_id/from-$first_reading_page"}
