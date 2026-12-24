@@ -8,7 +8,7 @@ use std::{fs, path::PathBuf, sync::Mutex, time::SystemTime};
 
 use serde::{Deserialize, Serialize};
 
-const SCHEMA_VERSION: &str = "kxzd-correction-record/v1";
+const SCHEMA_VERSION: &str = "kxzd-correction-record/v3";
 const RANGE_ENCODING: &str = "utf-16-half-open";
 const DEMO_RECORDS: &str = include_str!("../../dataset-viewer/src/corrections-demo.json");
 
@@ -54,11 +54,6 @@ pub struct CorrectionRecord {
   pub selected_text: String,
   pub category: CorrectionCategory,
   pub location: CorrectionLocation,
-  pub original: String,
-  #[serde(skip_serializing_if = "Option::is_none")]
-  pub corrected: Option<String>,
-  pub summary: String,
-  pub detail: String,
   pub status: CorrectionStatus,
   pub submitted_at: String,
   #[serde(skip_serializing_if = "Option::is_none")]
@@ -82,21 +77,12 @@ pub struct NewCorrection {
   pub selected_text: String,
   pub category: CorrectionCategory,
   pub location: CorrectionLocation,
-  pub original: String,
-  #[serde(default)]
-  pub corrected: Option<String>,
-  pub summary: String,
-  pub detail: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CorrectionUpdate {
   pub status: CorrectionStatus,
-  #[serde(default)]
-  pub corrected: Option<String>,
-  #[serde(default)]
-  pub detail: Option<String>,
 }
 
 pub struct CorrectionStore {
@@ -115,6 +101,9 @@ impl CorrectionStore {
     let records = fs::read(&path)
       .ok()
       .and_then(|bytes| serde_json::from_slice::<CorrectionCollection>(&bytes).ok())
+      .filter(|collection| {
+        collection.schema_version == SCHEMA_VERSION && collection.range_encoding == RANGE_ENCODING
+      })
       .map(|collection| collection.records)
       .unwrap_or_else(demo_records);
     Self { path: Some(path), records: Mutex::new(records) }
@@ -138,10 +127,6 @@ impl CorrectionStore {
       selected_text: input.selected_text,
       category: input.category,
       location: input.location,
-      original: input.original,
-      corrected: input.corrected,
-      summary: input.summary,
-      detail: input.detail,
       status: CorrectionStatus::Unresolved,
       submitted_at: now_string(),
       resolved_at: None,
@@ -163,16 +148,10 @@ impl CorrectionStore {
     let mut records = self.records.lock().expect("勘误记录锁中毒");
     let index = records.iter().position(|record| record.id == id)
       .ok_or_else(|| "找不到勘误记录".to_string())?;
-    if matches!(&input.status, CorrectionStatus::Resolved)
-      && input.corrected.as_deref().or(records[index].corrected.as_deref()).map_or(true, str::is_empty) {
-      return Err("标记为已解决时必须提供 corrected".into());
-    }
     let previous = records[index].clone();
     {
       let record = &mut records[index];
       record.status = input.status;
-      if input.corrected.is_some() { record.corrected = input.corrected; }
-      if let Some(detail) = input.detail { record.detail = detail; }
       record.resolved_at = matches!(record.status, CorrectionStatus::Resolved)
         .then(|| now_string());
     }
@@ -224,11 +203,8 @@ fn validate_input(input: &NewCorrection) -> Result<(), String> {
   if !matches!(input.range.direction.as_str(), "forward" | "backward" | "none") {
     return Err("range.direction 无效".into());
   }
-  if input.selected_text.is_empty() || input.original.is_empty() {
-    return Err("selectedText 和 original 不能为空".into());
-  }
-  if input.summary.trim().is_empty() || input.detail.trim().is_empty() {
-    return Err("summary 和 detail 不能为空".into());
+  if input.selected_text.is_empty() {
+    return Err("selectedText 不能为空".into());
   }
   Ok(())
 }
@@ -253,7 +229,6 @@ mod tests {
       range: CorrectionRange { start: 1, end: 2, direction: "forward".into() },
       selected_text: "一".into(), category: CorrectionCategory::Glyph,
       location: CorrectionLocation { volume: "子集上".into(), radical: "一部".into(), headword: "一".into() },
-      original: "一".into(), corrected: None, summary: "字形有误".into(), detail: "请复核扫描原稿".into(),
     }
   }
 
@@ -267,12 +242,10 @@ mod tests {
   }
 
   #[test]
-  fn update_requires_corrected_text_for_resolved_records() {
+  fn update_changes_status_without_text_fields() {
     let store = CorrectionStore::memory();
     let id = store.collection().records[1].id.clone();
-    let error = store.update(&id, CorrectionUpdate { status: CorrectionStatus::Resolved, corrected: None, detail: None }).unwrap_err();
-    assert!(error.contains("corrected"));
-    let record = store.update(&id, CorrectionUpdate { status: CorrectionStatus::Resolved, corrected: Some("一".into()), detail: None }).unwrap();
+    let record = store.update(&id, CorrectionUpdate { status: CorrectionStatus::Resolved }).unwrap();
     assert!(matches!(record.status, CorrectionStatus::Resolved));
   }
 
@@ -281,7 +254,6 @@ mod tests {
     let store = CorrectionStore::memory();
     let mut value = input();
     value.selected_text = "𠀀".into();
-    value.original = value.selected_text.clone();
     value.range = CorrectionRange { start: 1, end: 2, direction: "forward".into() };
     let error = store.create(value).unwrap_err();
     assert!(error.contains("UTF-16"));

@@ -2,7 +2,7 @@ use std::{fs, path::PathBuf, sync::Mutex, time::SystemTime};
 
 use serde::{Deserialize, Serialize};
 
-const SCHEMA_VERSION: &str = "kxzd-correction-record/v1";
+const SCHEMA_VERSION: &str = "kxzd-correction-record/v3";
 const RANGE_ENCODING: &str = "utf-16-half-open";
 const DEMO_RECORDS: &str = include_str!("../../dataset-viewer/src/corrections-demo.json");
 
@@ -48,11 +48,6 @@ pub struct CorrectionRecord {
     pub selected_text: String,
     pub category: CorrectionCategory,
     pub location: CorrectionLocation,
-    pub original: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub corrected: Option<String>,
-    pub summary: String,
-    pub detail: String,
     pub status: CorrectionStatus,
     pub submitted_at: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -76,21 +71,12 @@ pub struct NewCorrection {
     pub selected_text: String,
     pub category: CorrectionCategory,
     pub location: CorrectionLocation,
-    pub original: String,
-    #[serde(default)]
-    pub corrected: Option<String>,
-    pub summary: String,
-    pub detail: String,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CorrectionUpdate {
     pub status: CorrectionStatus,
-    #[serde(default)]
-    pub corrected: Option<String>,
-    #[serde(default)]
-    pub detail: Option<String>,
 }
 
 pub struct CorrectionStore {
@@ -145,10 +131,6 @@ impl CorrectionStore {
             selected_text: input.selected_text,
             category: input.category,
             location: input.location,
-            original: input.original,
-            corrected: input.corrected,
-            summary: input.summary,
-            detail: input.detail,
             status: CorrectionStatus::Unresolved,
             submitted_at: now_string(),
             resolved_at: None,
@@ -171,25 +153,10 @@ impl CorrectionStore {
             .iter()
             .position(|record| record.id == id)
             .ok_or_else(|| "找不到勘误记录".to_string())?;
-        if matches!(&input.status, CorrectionStatus::Resolved)
-            && input
-                .corrected
-                .as_deref()
-                .or(records[index].corrected.as_deref())
-                .is_none_or(|value| value.trim().is_empty())
-        {
-            return Err("标记为已解决时必须提供 corrected".into());
-        }
         let previous = records[index].clone();
         {
             let record = &mut records[index];
             record.status = input.status;
-            if input.corrected.is_some() {
-                record.corrected = input.corrected;
-            }
-            if let Some(detail) = input.detail {
-                record.detail = detail;
-            }
             record.resolved_at =
                 matches!(record.status, CorrectionStatus::Resolved).then(now_string);
         }
@@ -243,14 +210,8 @@ fn validate_input(input: &NewCorrection) -> Result<(), String> {
     ) {
         return Err("range.direction 无效".into());
     }
-    if input.selected_text.is_empty() || input.original.is_empty() {
-        return Err("selectedText 和 original 不能为空".into());
-    }
-    if input.original != input.selected_text {
-        return Err("original 必须与 selectedText 一致".into());
-    }
-    if input.summary.trim().is_empty() || input.detail.trim().is_empty() {
-        return Err("summary 和 detail 不能为空".into());
+    if input.selected_text.is_empty() {
+        return Err("selectedText 不能为空".into());
     }
     Ok(())
 }
@@ -285,10 +246,6 @@ mod tests {
                 radical: "一部".into(),
                 headword: "一".into(),
             },
-            original: "一".into(),
-            corrected: None,
-            summary: "字形有误".into(),
-            detail: "请复核扫描原稿".into(),
         }
     }
 
@@ -302,33 +259,21 @@ mod tests {
     }
 
     #[test]
-    fn checks_utf16_ranges_and_requires_replacement_for_resolved_status() {
+    fn checks_utf16_ranges_and_updates_status_without_text_fields() {
         let store = CorrectionStore::memory();
         let mut invalid = new_record();
         invalid.selected_text = "𠀀".into();
         assert!(store.create(invalid).unwrap_err().contains("UTF-16"));
         let id = store.collection().records[1].id.clone();
-        assert!(store
-            .update(
-                &id,
-                CorrectionUpdate {
-                    status: CorrectionStatus::Resolved,
-                    corrected: None,
-                    detail: None
-                }
-            )
-            .is_err());
         let updated = store
             .update(
                 &id,
                 CorrectionUpdate {
                     status: CorrectionStatus::Resolved,
-                    corrected: Some("壹".into()),
-                    detail: None,
                 },
             )
             .unwrap();
-        assert_eq!(updated.corrected.as_deref(), Some("壹"));
+        assert!(matches!(updated.status, CorrectionStatus::Resolved));
     }
 
     #[test]

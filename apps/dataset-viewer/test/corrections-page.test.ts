@@ -24,19 +24,21 @@ test('the corrections page renders demo records and administrator statuses', () 
   match(html, /已解决/)
   match(html, /未解决/)
   match(html, /已否决/)
+  ok(!html.includes('修正后渲染图'))
   ok(!html.includes('赞同'))
   ok(!html.includes('不赞同'))
 })
 
-test('the demo records carry the detail data needed by the proofread-style panel', () => {
+test('the demo records contain the data needed by the proofread-style panel', () => {
   const resolved = DEMO_CORRECTIONS.find(record => record.status === 'resolved')
   ok(resolved)
-  ok(resolved.corrected)
   ok(resolved.resolvedAt)
   equal(resolved.pageId, 'kwyd-00312')
   deepEqual(resolved.range, { start: 64, end: 66, direction: 'forward' })
   equal(resolved.selectedText, '廣韻')
   equal(resolved.category, 'title')
+  ok(DEMO_CORRECTIONS.every(record => !Object.hasOwn(record, 'original')
+    && !Object.hasOwn(record, 'corrected') && !Object.hasOwn(record, 'summary') && !Object.hasOwn(record, 'detail')))
   const html = renderToStaticMarkup(createElement(CorrectionsPage))
   match(html, /href="\?"/) // 首页导航由 home-page.test.ts 覆盖，这里确认详情页提供返回入口。
   match(html, /class="corrections-notice /)

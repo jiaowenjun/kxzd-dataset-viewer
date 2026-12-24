@@ -41,8 +41,6 @@ async function saveCorrectionRecords(data: ScanAnnotations, range: OcrRange, pla
         range: { start: range.start, end: range.end, direction: range.direction ?? 'none' },
         selectedText, category,
         location: { volume: place.volume ?? '', radical: place.radical ?? '', headword: selectedText },
-        original: selectedText, summary: `${ERROR_TYPES.find(item => item.key === category)?.label ?? '勘误'}待核对`,
-        detail: `来自第 ${data.page} 页阅读选区，请根据原图核对。`,
       }),
     })
     if (!response.ok) throw new Error(`勘误记录提交失败（${response.status}）`)

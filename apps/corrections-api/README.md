@@ -35,24 +35,21 @@ Nginx 站点配置需包含 `apps/dataset-viewer/deploy/kxzd.conf` 中的 correc
   "range": { "start": 18, "end": 19, "direction": "forward" },
   "selectedText": "一",
   "category": "glyph",
-  "location": { "volume": "子集上", "radical": "一部", "headword": "一" },
-  "original": "一",
-  "summary": "字形待核对",
-  "detail": "请根据扫描原稿复核。"
+  "location": { "volume": "子集上", "radical": "一部", "headword": "一" }
 }
 ```
 
-完整记录使用当前版本 `kxzd-correction-record/v1`，包含 `id`、`pageId`、`page`、`range`、`selectedText`、`category`、`location`、`original`、可选的 `corrected`、`summary`、`detail`、`status`、`submittedAt` 和可选的 `resolvedAt`。状态值是 `unresolved`、`resolved`、`rejected`。类别值是 `glyph`、`space`、`title`。
+完整记录使用当前版本 `kxzd-correction-record/v3`，包含 `id`、`pageId`、`page`、`range`、`selectedText`、`category`、`location`、`status`、`submittedAt` 和可选的 `resolvedAt`。状态值是 `unresolved`、`resolved`、`rejected`。类别值是 `glyph`、`space`、`title`。
 
 ### `PATCH /__app/corrections/{id}`
 
 管理员状态更新需要 `Authorization: Bearer <KXZD_CORRECTIONS_ADMIN_TOKEN>`。此凭据不能由浏览器公开页面持有。
 
 ```json
-{ "status": "resolved", "corrected": "壹", "detail": "已对照原稿修正。" }
+{ "status": "resolved" }
 ```
 
-`status` 仅允许 `resolved` 或 `rejected`。标记为已解决时必须提供非空 `corrected`，前端会据此生成修正后的渲染图。拒绝示例为 `{ "status": "rejected", "detail": "与原稿一致。" }`。
+`status` 仅允许 `resolved` 或 `rejected`。拒绝示例为 `{ "status": "rejected" }`。服务只接受 v3 持久化文件。旧版持久化文件需要先删除，服务不会迁移其中的记录。
 
 ## 持久化
 

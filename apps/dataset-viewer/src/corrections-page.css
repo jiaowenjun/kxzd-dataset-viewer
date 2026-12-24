@@ -36,10 +36,8 @@
 .correction-card__main { display: block; width: 100%; padding: 18px 20px 14px; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
 .correction-card__heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .correction-card__location, .correction-card__meta { color: var(--correction-muted); font-size: 12px; }
-.correction-card__main > strong { display: block; margin-top: 11px; font-size: 16px; font-weight: 650; }
 .correction-card__change { display: inline-flex; align-items: center; gap: 11px; margin-top: 10px; color: var(--correction-accent); font-size: 19px; font-weight: 650; }
 .correction-card__change span:nth-child(2) { color: var(--correction-muted); font-size: 15px; }
-.correction-card__detail { display: block; margin-top: 8px; color: var(--correction-muted); font-size: 13px; line-height: 1.55; }
 .correction-card__meta { display: block; margin-top: 9px; }
 .correction-card__footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 20px; border-top: 1px solid var(--correction-line); }
 .correction-card__type { color: var(--correction-muted); font-size: 12px; }
@@ -73,7 +71,6 @@
 .correction-record-pair figcaption { color: var(--correction-muted); font-size: 22px; font-weight: 620; }
 .correction-real-crop, .correction-render-crop { max-width: 100%; }
 .correction-real-crop canvas { display: block; }
-.correction-render-crop--corrected { outline-color: color-mix(in srgb, var(--correction-accent) 70%, var(--dataset-glass-border)); }
 .correction-preview-message { flex: 1; margin: 44px 12px; color: var(--correction-muted); text-align: center; }
 .correction-preview-message--error { color: #a34c4c; }
 .correction-record-body > .proof-location { width: 74px; }
@@ -88,8 +85,6 @@
 .correction-record-facts p { display: flex; align-items: baseline; justify-content: space-between; gap: 18px; margin: 0; color: var(--correction-muted); font-size: 21px; font-weight: 560; text-align: left; }
 .correction-record-facts p b { color: var(--dataset-ink); font-weight: 650; }
 .correction-record-facts p span { color: var(--correction-accent); font-size: 25px; font-weight: 720; }
-.correction-record-facts .correction-record-explanation { display: block; margin-top: 4px; line-height: 1.45; }
-.correction-record-facts .correction-record-explanation b { display: block; }
 @media (max-width: 720px) {
   .corrections-page { padding-inline: max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-left)); }
   .corrections-content { margin-top: 50px; }

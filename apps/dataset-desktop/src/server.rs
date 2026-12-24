@@ -866,10 +866,7 @@ mod tests {
       "range": { "start": 1, "end": 2, "direction": "forward" },
       "selectedText": "一",
       "category": "glyph",
-      "location": { "volume": "子集上", "radical": "一部", "headword": "一" },
-      "original": "一",
-      "summary": "字形有误",
-      "detail": "请复核扫描原稿"
+      "location": { "volume": "子集上", "radical": "一部", "headword": "一" }
     })
   }
 
@@ -880,7 +877,7 @@ mod tests {
     assert_eq!(list.status(), StatusCode::OK);
     assert_eq!(list.headers()[header::CACHE_CONTROL], "no-store");
     let payload: serde_json::Value = serde_json::from_str(&text(list).await).unwrap();
-    assert_eq!(payload["schemaVersion"], "kxzd-correction-record/v1");
+    assert_eq!(payload["schemaVersion"], "kxzd-correction-record/v3");
     assert_eq!(payload["rangeEncoding"], "utf-16-half-open");
     assert_eq!(payload["records"].as_array().unwrap().len(), 3);
 
@@ -905,12 +902,15 @@ mod tests {
     let resolved = router.clone().oneshot(app_request(
       "PATCH",
       &format!("/__app/corrections/{id}"),
-      Some(serde_json::json!({ "status": "resolved", "corrected": "壹" })),
+      Some(serde_json::json!({ "status": "resolved" })),
     )).await.unwrap();
     assert_eq!(resolved.status(), StatusCode::OK);
     let resolved: serde_json::Value = serde_json::from_str(&text(resolved).await).unwrap();
     assert_eq!(resolved["status"], "resolved");
-    assert_eq!(resolved["corrected"], "壹");
+    assert!(resolved.get("original").is_none());
+    assert!(resolved.get("corrected").is_none());
+    assert!(resolved.get("summary").is_none());
+    assert!(resolved.get("detail").is_none());
     assert!(resolved["resolvedAt"].as_str().is_some());
 
     let resolved_existing = router.clone().oneshot(app_request(
@@ -920,7 +920,7 @@ mod tests {
     )).await.unwrap();
     assert_eq!(resolved_existing.status(), StatusCode::OK);
     let resolved_existing: serde_json::Value = serde_json::from_str(&text(resolved_existing).await).unwrap();
-    assert_eq!(resolved_existing["corrected"], "壹");
+    assert_eq!(resolved_existing["status"], "resolved");
 
     let reopen = router.clone().oneshot(app_request(
       "PATCH",
@@ -932,12 +932,13 @@ mod tests {
     let rejected = router.clone().oneshot(app_request(
       "PATCH",
       &format!("/__app/corrections/{id}"),
-      Some(serde_json::json!({ "status": "rejected", "detail": "原稿核对后保留现状" })),
+      Some(serde_json::json!({ "status": "rejected" })),
     )).await.unwrap();
     assert_eq!(rejected.status(), StatusCode::OK);
     let rejected: serde_json::Value = serde_json::from_str(&text(rejected).await).unwrap();
     assert_eq!(rejected["status"], "rejected");
-    assert_eq!(rejected["detail"], "原稿核对后保留现状");
+    assert!(rejected.get("summary").is_none());
+    assert!(rejected.get("detail").is_none());
 
     let missing = router.clone().oneshot(app_request(
       "PATCH", "/__app/corrections/missing", Some(serde_json::json!({ "status": "rejected" })),

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "kxzd-correction-record/v1",
+  "schemaVersion": "kxzd-correction-record/v3",
   "rangeEncoding": "utf-16-half-open",
   "records": [
     {
@@ -10,10 +10,6 @@
       "selectedText": "廣韻",
       "category": "title",
       "location": { "volume": "子集上", "radical": "一部", "headword": "一" },
-      "original": "廣韻",
-      "corrected": "廣韻",
-      "summary": "书名框边界需要调整",
-      "detail": "书名框应完整覆盖「廣韻」两个字格，并与字格边界对齐。已根据第 312 页扫描原稿修正框线位置。",
       "status": "resolved",
       "submittedAt": "2026-11-28",
       "resolvedAt": "2026-11-29"
@@ -26,9 +22,6 @@
       "selectedText": "一",
       "category": "glyph",
       "location": { "volume": "子集上", "radical": "一部", "headword": "一" },
-      "original": "一",
-      "summary": "字形识别有误",
-      "detail": "该字头对应扫描原稿中的「一」。当前数据仍需复核字形映射，先保留为未解决记录。",
       "status": "unresolved",
       "submittedAt": "2026-12-01"
     },
@@ -40,10 +33,6 @@
       "selectedText": "一一生二 又廣韻",
       "category": "space",
       "location": { "volume": "子集上", "radical": "一部", "headword": "一" },
-      "original": "一一生二 又廣韻",
-      "corrected": "一一生二又廣韻",
-      "summary": "字格之间多出空格",
-      "detail": "「二」与「又」之间的空格需要按扫描原稿复核。该条记录作为已否决状态示例保留，后端接入后将记录管理员的处理理由。",
       "status": "rejected",
       "submittedAt": "2026-12-03"
     }

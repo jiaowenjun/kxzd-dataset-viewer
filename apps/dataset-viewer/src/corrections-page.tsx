@@ -8,7 +8,6 @@ import { sheetScan } from './ocr-paper'
 import { projectSelection } from './ocr-selection'
 import { makeScanCrop, proofreadRender, type ProofCrop } from './proofread-dialog'
 import { loadDirectory } from './use-page-directory'
-import type { PageLayout } from './renderer/page-layout'
 import type { ScanAnnotations } from './scan-annotations'
 import './corrections-page.css'
 import correctionDemo from './corrections-demo.json'
@@ -35,16 +34,12 @@ export type CorrectionRecord = {
   selectedText: string
   category: CorrectionError
   location: CorrectionLocation
-  original: string
-  corrected?: string
-  summary: string
-  detail: string
   status: CorrectionStatus
   submittedAt: string
   resolvedAt?: string
 }
 
-// 前端演示数据。后端接入后，这组数据将由勘误记录接口替换。
+// 勘误接口不可用时显示的前端演示数据。
 export const DEMO_CORRECTIONS: readonly CorrectionRecord[] = correctionDemo.records as readonly CorrectionRecord[]
 
 type CorrectionCollectionResponse = {
@@ -57,7 +52,7 @@ async function readCorrectionRecords(signal: AbortSignal) {
   const response = await fetch(import.meta.env.BASE_URL + '__app/corrections', { signal, cache: 'no-store' })
   if (!response.ok) throw new Error(`勘误记录读取失败（${response.status}）`)
   const payload = await response.json() as CorrectionCollectionResponse
-  if (payload.schemaVersion !== 'kxzd-correction-record/v1' || payload.rangeEncoding !== 'utf-16-half-open'
+  if (payload.schemaVersion !== 'kxzd-correction-record/v3' || payload.rangeEncoding !== 'utf-16-half-open'
     || !Array.isArray(payload.records)) throw new Error('勘误记录格式或版本无效')
   return payload.records
 }
@@ -146,29 +141,6 @@ function useCorrectionPreview(record: CorrectionRecord): CorrectionPreview {
   return preview
 }
 
-function correctedLayout(layout: PageLayout, data: ScanAnnotations, selected: ReadonlySet<string>, corrected: string) {
-  if (!data.ocr || !corrected) return layout
-  const cells = [...selected]
-    .map(id => ({ id, span: data.ocr!.cells.get(id) }))
-    .filter((item): item is { id: string; span: NonNullable<typeof item.span> } => !!item.span)
-    .sort((a, b) => a.span.start - b.span.start)
-  const replacement = Array.from(corrected)
-  const values = new Map<string, string>()
-  cells.forEach((cell, index) => values.set(cell.id, replacement[index] ?? ''))
-  const replace = <T extends { cellId: string; text: string }>(cell: T): T => {
-    const text = values.get(cell.cellId)
-    return text === undefined ? cell : { ...cell, text }
-  }
-  return {
-    ...layout,
-    raised: layout.raised.map(replace),
-    bands: layout.bands.map(band => ({
-      ...band,
-      items: band.items.map(item => item.kind === 'large' ? replace(item) : { ...item, cells: item.cells.map(replace) }),
-    })),
-  }
-}
-
 function OriginalCorrectionCrop({ sourceUrl, page, crop, height }: {
   sourceUrl: string
   page: ScanAnnotations
@@ -239,9 +211,7 @@ function CorrectionCard({ record, onOpen }: {
           <span className="correction-card__location">第 {record.page} 页 · {record.location.volume} · {record.location.radical} · {record.location.headword}</span>
           <StatusBadge status={record.status} />
         </span>
-        <strong>{record.summary}</strong>
-        <span className="correction-card__change"><span>{record.original}</span><span aria-hidden>→</span><span>{record.status === 'resolved' ? record.corrected : record.status === 'rejected' ? '已否决' : '待处理'}</span></span>
-        <span className="correction-card__detail">{record.detail}</span>
+        <span className="correction-card__change"><span>{record.selectedText}</span><span aria-hidden>·</span><span>{record.status === 'resolved' ? '已解决' : record.status === 'rejected' ? '已否决' : '待处理'}</span></span>
         <span className="correction-card__meta">提交于 {record.submittedAt}{record.resolvedAt ? ` · 处理于 ${record.resolvedAt}` : ''}</span>
       </button>
       <div className="correction-card__footer">
@@ -269,9 +239,6 @@ function CorrectionDialog({ record, onClose }: {
     return () => window.removeEventListener('resize', resize)
   }, [])
 
-  const corrected = preview.status === 'ready' && record.status === 'resolved' && record.corrected
-    ? correctedLayout(preview.render!.render.layout, preview.data!, preview.render!.proof.cellIds, record.corrected)
-    : undefined
   const renderScale = preview.status === 'ready' ? height / preview.render!.render.bounds.height : 1
 
   return (
@@ -291,7 +258,7 @@ function CorrectionDialog({ record, onClose }: {
         <div className="proof-body correction-record-body">
           {preview.status === 'loading' && <p className="correction-preview-message">正在根据页面 ID 和选区还原对比图…</p>}
           {preview.status === 'error' && <p className="correction-preview-message correction-preview-message--error">无法还原选区：{preview.message}</p>}
-          {preview.status === 'ready' && preview.data && preview.render && preview.crop && preview.sourceUrl && <div className={`proof-pair correction-record-pair ${corrected ? 'correction-record-pair--resolved' : ''}`}>
+          {preview.status === 'ready' && preview.data && preview.render && preview.crop && preview.sourceUrl && <div className="proof-pair correction-record-pair">
             <figure>
               <OriginalCorrectionCrop sourceUrl={preview.sourceUrl} page={preview.data} crop={preview.crop} height={height} />
               <figcaption>原图选区</figcaption>
@@ -304,14 +271,6 @@ function CorrectionDialog({ record, onClose }: {
               </div>
               <figcaption>提交时渲染图</figcaption>
             </figure>
-            {corrected && <figure>
-              <div className="proof-crop correction-render-crop correction-render-crop--corrected" aria-label="修正后渲染图" style={{ height, width: renderScale * preview.render.render.bounds.width }}>
-                <div className="proof-sheet" style={{ transform: `scale(${renderScale}) translate(${-preview.render.render.bounds.x}px, ${-preview.render.render.bounds.y}px)` }}>
-                  <MatrixPage page={preview.data.page} layout={corrected} selected={preview.render.proof.cellIds} layers={[]} viewport={sheetScan} zoom="actual" fit="contain" />
-                </div>
-              </div>
-              <figcaption>修正后渲染图</figcaption>
-            </figure>}
           </div>}
           <aside className="proof-location" aria-label={`勘误所在位置：${record.location.volume}·${record.location.radical}·${record.location.headword}`}>
             <span>{record.location.volume}</span><span className="proof-location-sep" aria-hidden>·</span><span>{record.location.radical}</span><span className="proof-location-sep" aria-hidden>·</span><span>{record.location.headword}</span>
@@ -323,11 +282,8 @@ function CorrectionDialog({ record, onClose }: {
               ))}
             </fieldset>
             <div className="correction-record-facts">
-              <p><b>原文</b><span>{record.original}</span></p>
-              <p><b>{record.status === 'resolved' ? '修正' : '建议'}</b><span>{record.corrected ?? '待核对'}</span></p>
               <p><b>页面 ID</b><span>{record.pageId}</span></p>
               <p><b>选区</b><span>{record.selectedText}（{record.range.start}–{record.range.end}）</span></p>
-              <p className="correction-record-explanation">{record.detail}</p>
             </div>
           </div>
         </div>

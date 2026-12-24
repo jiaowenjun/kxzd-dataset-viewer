@@ -107,8 +107,7 @@ mod tests {
           "pageId": "kwyd-00312", "page": 312,
           "range": { "start": 1, "end": 2, "direction": "forward" },
           "selectedText": "一", "category": "glyph",
-          "location": { "volume": "子集上", "radical": "一部", "headword": "一" },
-          "original": "一", "summary": "字形有误", "detail": "请复核扫描原稿"
+          "location": { "volume": "子集上", "radical": "一部", "headword": "一" }
         })
     }
 
@@ -141,8 +140,12 @@ mod tests {
         let app = router(Arc::new(CorrectionStore::memory()), None);
         let (status, payload) = send(app.clone(), "GET", "/__app/corrections", None, None).await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(payload["schemaVersion"], "kxzd-correction-record/v1");
+        assert_eq!(payload["schemaVersion"], "kxzd-correction-record/v3");
         assert_eq!(payload["records"].as_array().unwrap().len(), 3);
+        assert!(payload["records"][0].get("summary").is_none());
+        assert!(payload["records"][0].get("detail").is_none());
+        assert!(payload["records"][0].get("original").is_none());
+        assert!(payload["records"][0].get("corrected").is_none());
         let (status, created) = send(
             app.clone(),
             "POST",
@@ -154,19 +157,36 @@ mod tests {
         assert_eq!(status, StatusCode::CREATED);
         assert_eq!(created["status"], "unresolved");
         assert_eq!(created["range"]["start"], 1);
+        assert!(created.get("summary").is_none());
+        assert!(created.get("detail").is_none());
+        assert!(created.get("original").is_none());
+        assert!(created.get("corrected").is_none());
+        for field in ["summary", "detail", "original", "corrected"] {
+            let mut legacy_input = input();
+            legacy_input[field] = json!("旧字段");
+            let (status, _) = send(
+                app.clone(),
+                "POST",
+                "/__app/corrections",
+                None,
+                Some(legacy_input),
+            )
+            .await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "field {field}");
+        }
         let (status, listed) = send(app, "GET", "/__app/corrections", None, None).await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(listed["records"].as_array().unwrap().len(), 4);
     }
 
     #[tokio::test]
-    async fn admin_status_update_requires_bearer_token_and_adds_corrected_preview_text() {
+    async fn admin_status_update_requires_bearer_token() {
         let app = router(
             Arc::new(CorrectionStore::memory()),
             Some("secret-token".into()),
         );
         let id = "kwyd-00312-glyph";
-        let body = json!({ "status": "resolved", "corrected": "壹" });
+        let body = json!({ "status": "resolved" });
         let (status, _) = send(
             app.clone(),
             "PATCH",
@@ -186,7 +206,10 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(updated["status"], "resolved");
-        assert_eq!(updated["corrected"], "壹");
+        assert!(updated.get("summary").is_none());
+        assert!(updated.get("detail").is_none());
+        assert!(updated.get("original").is_none());
+        assert!(updated.get("corrected").is_none());
     }
 
     #[tokio::test]
