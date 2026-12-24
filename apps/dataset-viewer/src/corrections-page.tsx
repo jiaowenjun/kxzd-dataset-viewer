@@ -48,26 +48,23 @@ export type CorrectionRecord = {
 export const DEMO_CORRECTIONS: readonly CorrectionRecord[] = correctionDemo.records as readonly CorrectionRecord[]
 
 type CorrectionCollectionResponse = {
+  schemaVersion?: string
+  rangeEncoding?: string
   records?: CorrectionRecord[]
-}
-
-function appRequestHeaders() {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
-  if ((window as Window & { __KXZD_DESKTOP__?: boolean }).__KXZD_DESKTOP__) headers['x-kxzd-app'] = '1'
-  return headers
 }
 
 async function readCorrectionRecords(signal: AbortSignal) {
   const response = await fetch(import.meta.env.BASE_URL + '__app/corrections', { signal, cache: 'no-store' })
   if (!response.ok) throw new Error(`勘误记录读取失败（${response.status}）`)
   const payload = await response.json() as CorrectionCollectionResponse
-  if (!Array.isArray(payload.records)) throw new Error('勘误记录格式无效')
+  if (payload.schemaVersion !== 'kxzd-correction-record/v1' || payload.rangeEncoding !== 'utf-16-half-open'
+    || !Array.isArray(payload.records)) throw new Error('勘误记录格式或版本无效')
   return payload.records
 }
 
 export async function submitCorrectionRecord(input: Omit<CorrectionRecord, 'id' | 'status' | 'submittedAt' | 'resolvedAt'>) {
   const response = await fetch(import.meta.env.BASE_URL + '__app/corrections', {
-    method: 'POST', headers: appRequestHeaders(), body: JSON.stringify(input),
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
   })
   if (!response.ok) throw new Error(`勘误记录提交失败（${response.status}）`)
   return response.json() as Promise<CorrectionRecord>
@@ -75,14 +72,23 @@ export async function submitCorrectionRecord(input: Omit<CorrectionRecord, 'id' 
 
 function useCorrectionRecords() {
   const [records, setRecords] = useState<readonly CorrectionRecord[]>(DEMO_CORRECTIONS)
+  const [source, setSource] = useState<'loading' | 'backend' | 'demo'>('loading')
+  const [loadError, setLoadError] = useState<string>()
   useEffect(() => {
     const controller = new AbortController()
-    void readCorrectionRecords(controller.signal).then(setRecords).catch(() => {
-      // Web 静态站点没有 Rust API 时继续显示演示记录。
+    void readCorrectionRecords(controller.signal).then(payload => {
+      setRecords(payload)
+      setSource('backend')
+      setLoadError(undefined)
+    }).catch(error => {
+      if (controller.signal.aborted) return
+      setSource('demo')
+      setLoadError(errorMessage(error))
     })
     return () => controller.abort()
   }, [])
-  return records
+
+  return { records, source, loadError }
 }
 
 const ERROR_LABELS: Record<CorrectionError, string> = {
@@ -332,7 +338,7 @@ function CorrectionDialog({ record, onClose }: {
 
 export function CorrectionsPage() {
   useHomeTheme()
-  const records = useCorrectionRecords()
+  const { records, source, loadError } = useCorrectionRecords()
   const [selectedId, setSelectedId] = useState<string>()
   const selected = useMemo(() => records.find(record => record.id === selectedId), [records, selectedId])
 
@@ -350,12 +356,19 @@ export function CorrectionsPage() {
           <div><p className="corrections-kicker">COMMUNITY NOTES</p><h1 id="corrections-title">勘误记录</h1><p>记录阅读中发现的问题，帮助我们一起完善康熙字典数据。</p></div>
           <div className="corrections-summary"><span><strong>{records.length}</strong>条记录</span><i aria-hidden /><span><strong>{records.filter(record => record.status === 'resolved').length}</strong>条已解决</span><i aria-hidden /><span><strong>{records.filter(record => record.status === 'rejected').length}</strong>条已否决</span></div>
         </div>
-        <div className="corrections-notice"><PencilLine aria-hidden size={17} /><span>以下是前端演示数据，记录状态由管理员在后端维护。</span></div>
+        <div className={`corrections-notice ${source === 'demo' ? 'corrections-notice--warning' : ''}`}>
+          <PencilLine aria-hidden size={17} />
+          <span>{source === 'loading'
+            ? '正在读取勘误记录…'
+            : source === 'backend'
+              ? '勘误记录已连接服务端，列表状态来自持久化数据。'
+              : `当前后端不可用，正在显示演示数据。${loadError ? `（${loadError}）` : ''}`}</span>
+        </div>
         <div className="corrections-list" aria-label="勘误记录列表">
           {records.map(record => <CorrectionCard key={record.id} record={record} onOpen={() => setSelectedId(record.id)} />)}
         </div>
       </section>
-      <footer className="corrections-footer"><a href="?">返回首页</a><span aria-hidden>·</span><span>勘误记录将在后端接入后持续更新</span></footer>
+      <footer className="corrections-footer"><a href="?">返回首页</a><span aria-hidden>·</span><span>{source === 'backend' ? '记录由 Rust 服务保存' : '勘误记录演示页'}</span></footer>
       {selected && <CorrectionDialog record={selected} onClose={() => setSelectedId(undefined)} />}
     </main>
   )

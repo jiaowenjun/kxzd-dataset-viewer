@@ -19,7 +19,7 @@ test('the corrections page renders demo records and administrator statuses', () 
   const html = renderToStaticMarkup(createElement(CorrectionsPage))
   equal(DEMO_CORRECTIONS.length, 3)
   match(html, /<h1[^>]*>勘误记录<\/h1>/)
-  match(html, /前端演示数据/)
+  match(html, /正在读取勘误记录/)
   equal((html.match(/class="correction-card"/g) ?? []).length, DEMO_CORRECTIONS.length)
   match(html, /已解决/)
   match(html, /未解决/)
@@ -39,7 +39,7 @@ test('the demo records carry the detail data needed by the proofread-style panel
   equal(resolved.category, 'title')
   const html = renderToStaticMarkup(createElement(CorrectionsPage))
   match(html, /href="\?"/) // 首页导航由 home-page.test.ts 覆盖，这里确认详情页提供返回入口。
-  match(html, /class="corrections-notice"/)
+  match(html, /class="corrections-notice /)
 })
 
 test('the three screenshot examples are page 312 ranges with distinct categories', () => {

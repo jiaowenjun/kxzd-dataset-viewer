@@ -28,6 +28,7 @@
 .corrections-summary strong { color: var(--dataset-ink); font-size: 21px; font-variant-numeric: tabular-nums; }
 .corrections-summary i { width: 1px; height: 24px; background: var(--correction-line); }
 .corrections-notice { display: flex; align-items: center; gap: 9px; margin-top: 30px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--correction-accent) 22%, var(--correction-line)); border-radius: 11px; background: color-mix(in srgb, var(--correction-accent) 6%, var(--correction-paper)); color: var(--correction-muted); font-size: 13px; line-height: 1.5; }
+.corrections-notice--warning { border-color: color-mix(in srgb, #b97826 34%, var(--correction-line)); background: color-mix(in srgb, #b97826 7%, var(--correction-paper)); }
 .corrections-notice svg { flex: none; color: var(--correction-accent); }
 .corrections-list { display: grid; gap: 14px; margin-top: 16px; }
 .correction-card { overflow: hidden; border: 1px solid var(--correction-line); border-radius: 16px; background: var(--correction-paper); box-shadow: 0 10px 30px rgb(14 31 27 / 5%); transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease; }

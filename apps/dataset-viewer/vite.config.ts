@@ -96,6 +96,11 @@ export default defineConfig(({ mode }) => {
       'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion),
       'import.meta.env.VITE_BUILD_DATE': JSON.stringify(buildDate),
     },
-    server: { host: '127.0.0.1', port: 5176, strictPort: true },
+    server: {
+      host: '127.0.0.1', port: 5176, strictPort: true,
+      proxy: {
+        '/__app/corrections': process.env.KXZD_CORRECTIONS_API ?? 'http://127.0.0.1:39315',
+      },
+    },
   }
 })

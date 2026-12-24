@@ -28,12 +28,13 @@ type ProofreadError = typeof ERROR_TYPES[number]['key']
 
 async function saveCorrectionRecords(data: ScanAnnotations, range: OcrRange, place: TocPlace,
   errors: readonly ProofreadError[]) {
-  if (!(window as Window & { __KXZD_DESKTOP__?: boolean }).__KXZD_DESKTOP__ || !data.ocr) return
+  if (!data.ocr) return
   const selectedText = data.ocr.text.slice(range.start, range.end)
   if (!selectedText) return
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', 'x-kxzd-app': '1' }
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if ((window as Window & { __KXZD_DESKTOP__?: boolean }).__KXZD_DESKTOP__) headers['x-kxzd-app'] = '1'
   await Promise.all(errors.map(async category => {
-    const response = await fetch('./__app/corrections', {
+    const response = await fetch(import.meta.env.BASE_URL + '__app/corrections', {
       method: 'POST', headers,
       body: JSON.stringify({
         pageId: pageId(data.page), page: data.page,
