@@ -100,25 +100,23 @@
     <div class="kxzd-dl-update kxzd-dl-title-row" hidden>
       <p class="kxzd-dl-release" role="status"></p>
       <button class="kxzd-dl-check" disabled>检查数据集更新</button>
-      <button class="kxzd-dl-apply" data-primary hidden>立即更新</button>
+      <button class="kxzd-dl-apply" data-primary hidden>下载更新</button>
     </div>
     <div class="kxzd-dl-groups" role="group" aria-label="选择分集"></div>
     <p class="kxzd-dl-lead kxzd-dl-description">字体可单独下载。每集包含原图、标注、清单和元数据，校验通过的文件会直接复用。</p>
     <div class="kxzd-dl-row">
-      <span class="kxzd-dl-destination">保存到</span><span class="kxzd-dl-dir"></span><button class="kxzd-dl-place" disabled>更改…</button>
+      <span class="kxzd-dl-destination">数据集目录</span><span class="kxzd-dl-dir"></span><button class="kxzd-dl-place" disabled>更改…</button>
     </div>
     <div class="kxzd-dl-row"><strong class="kxzd-dl-summary"></strong></div>
     <div class="kxzd-dl-bar" role="progressbar" aria-label="本批下载进度" aria-valuemin="0" aria-valuemax="100"><div class="kxzd-dl-fill"></div></div>
     <div class="kxzd-dl-progress">
-      <span class="kxzd-dl-amount" role="status">正在读取下载记录…</span>
+      <span class="kxzd-dl-amount" role="status">正在识别本地数据…</span>
       <span class="kxzd-dl-rate"></span>
       <span class="kxzd-dl-active"></span>
     </div>
     <div class="kxzd-dl-note" role="alert"></div>
     <div class="kxzd-dl-actions">
-      <button class="kxzd-dl-manage" hidden>管理分集</button>
       <button class="kxzd-dl-close">关闭</button>
-      <button class="kxzd-dl-open" hidden>打开已下载分集</button>
       <button class="kxzd-dl-pause" hidden>暂停下载</button>
       <button class="kxzd-dl-start" data-primary disabled>开始下载</button>
     </div>
@@ -130,10 +128,9 @@
     const dialog = document.querySelector('.kxzd-dl')
     const find = name => dialog.querySelector('.kxzd-dl-' + name)
     const note = find('note')
-    const buttons = ['start','pause','place','open','all','only']
+    const buttons = ['start','pause','place','all','only']
     const selected = new Set()
-    let status, chosen, busy = false, timer
-    let updateOnly = false
+    let status, busy = false, timer, changed = false
     let offer, checking = false, checked = false, checkError = ''
     const units = n => n >= 2 ** 30 ? (n / 2 ** 30).toFixed(2) + ' GiB' :
       n >= 2 ** 20 ? (n / 2 ** 20).toFixed(1) + ' MiB' :
@@ -155,41 +152,42 @@
     function render() {
       if (!status) return
       const s = status, running = s.state === 'running'
-      const current = !chosen || chosen === (s.dir || s.defaultDir)
-      const same = current && selected.size === s.names.length && s.names.every(name => selected.has(name))
-      const updating = current && !!s.targetVersion
-      const focused = (updateOnly || updating) && s.canCheck && current && (s.state === 'done' || updating)
-      dialog.querySelector('h2').textContent = focused ? '康熙字典 OCR · 数据集更新' : '康熙字典 OCR · 分集下载'
-      for (const name of ['select','groups','description','place']) find(name).hidden = focused || (standalone && name === 'place')
-      find('destination').textContent = focused ? '下载目录' : '保存到'
-      find('manage').hidden = !focused || updating || standalone
-      find('manage').disabled = busy
-      const showProgress = (same || updating) && !['none','missing'].includes(s.state)
+      const updating = !!s.targetVersion
+      const showProgress = running || s.state === 'paused' || s.state === 'failed'
       const dir = find('dir')
-      dir.textContent = dir.title = chosen || s.dir || s.defaultDir
-      find('rev').textContent = [s.version, s.revision.slice(0,8)].filter(Boolean).join(' · ')
-      const apply = current && offer && !offer.fresh && offer.revision !== s.revision
+      dir.textContent = dir.title = s.dir || s.defaultDir
+      find('rev').textContent = s.localOnly ? '本地数据 ' + s.version :
+        [s.version, s.revision.slice(0,8)].filter(Boolean).join(' · ')
+      const apply = offer && !offer.fresh && offer.files > 0 && !s.newerThan
       const canCheck = ['done','none'].includes(s.state) || updating
       find('update').hidden = !s.canCheck
-      find('check').disabled = busy || running || !canCheck || !current
+      find('check').disabled = busy || running || !canCheck
       find('check').hidden = running || !!apply
       find('apply').hidden = running || !apply
       find('apply').disabled = busy
-      find('apply').textContent = updating ? (s.state === 'paused' ? '继续更新' : '重试更新') : '立即更新'
+      find('apply').textContent = updating ? (s.state === 'paused' ? '继续更新' : '重试更新') : '下载更新'
       const message = find('release')
       message.toggleAttribute('data-problem', !!checkError)
-      message.textContent = checking ? '正在检查 ModelScope 数据版本…' :
+      message.textContent = checking ? '正在检查 ModelScope 版本并比对本地文件…' :
         checkError ? checkError :
-        !current ? '仅更新上次下载目录中的分集。' :
+        s.newerThan && s.newerThan === s.version ? '本地版本更新，包含 ' + s.newerThan + ' 发布后的数据改动。' :
+        s.newerThan ? '本地版本更新，无需下载 ModelScope ' + s.newerThan + '。' :
         updating && running ? '正在更新至 ' + s.targetVersion + '，完成前可继续阅读原版本。' :
         running ? '本批下载完成后可检查更新。' :
-        s.state === 'missing' ? '请先接入下载目录所在的磁盘。' :
+        s.state === 'missing' ? '请先接入数据集目录所在的磁盘。' :
         !canCheck ? '请先完成当前下载，再检查更新。' :
-        apply ? s.version + ' → ' + offer.version + ' · ' + (offer.names.length ? '字体和已下载的 ' + offer.names.length + ' 集' : '仅字体') +
-          '\n预计下载 ' + offer.files + ' 个文件（' + units(offer.bytes) + '），复用 ' + offer.reused.toLocaleString() + ' 个文件。' :
-        checked ? (s.state === 'none' ? '将下载最新数据集 ' : '已是最新数据集 ') + s.version :
-        '只更新此目录中已下载的字体和分集。'
-      let files = selected.size ? 1 : 0, total = selected.size ? s.catalogBytes : 0
+        apply ? '更新至 ' + offer.version + '，下载 ' + offer.files.toLocaleString() + ' 个文件（' +
+          units(offer.bytes) + '），复用 ' + offer.reused.toLocaleString() + ' 个文件。' :
+        checked || offer ? (offer?.fresh ? '将下载最新数据集 ' : '已与 ModelScope 一致 ') + (offer?.version || s.version) :
+        '联网检查此目录中的字体和分集。'
+      const hasFonts = s.completed.includes(s.groups[0].name)
+      const allDone = s.groups.every(g => s.completed.includes(g.name))
+      const pending = choices().filter(n => !s.completed.includes(n))
+      const count = s.completed.length - Number(hasFonts)
+      find('select').hidden = allDone || updating || !!apply || !!s.newerThan
+      find('only').textContent = hasFonts ? '取消选择' : '仅选字体'
+      find('description').hidden = allDone || !!apply || !!s.newerThan
+      let files = pending.length && !count ? 1 : 0, total = files ? s.catalogBytes : 0
       const groups = find('groups')
       for (const [i, group] of s.groups.entries()) {
         if (!groups.children[i]) {
@@ -205,21 +203,19 @@
           groups.append(label)
         }
         const label = groups.children[i], input = label.querySelector('input')
-        input.checked = !i || selected.has(group.name)
-        input.disabled = !i || running || busy || updating
-        label.querySelector('em').textContent = (i ? '' : '必选 ') + (current && s.completed.includes(group.name) ? '已完成' : '')
+        const done = s.completed.includes(group.name)
+        input.checked = !i || done || selected.has(group.name)
+        input.disabled = !i || done || running || busy || updating || !!apply || !!s.newerThan
+        label.querySelector('em').textContent = done ? '已下载' : i ? '' : '必选'
         label.querySelector('small').textContent = units(group.bytes)
         label.title = group.files.toLocaleString() + ' 个文件'
-        if (input.checked) { files += group.files; total += group.bytes }
+        if (input.checked && !done) { files += group.files; total += group.bytes }
       }
-      find('summary').textContent = (selected.size ? '字体 + ' + selected.size + ' 集' : '仅字体') +
-        '　·　' + files.toLocaleString() + ' 个文件　·　' + units(total)
-      if (focused) {
-        find('summary').textContent = '已下载　' + s.completed.join('、')
-        find('bar').hidden = find('progress').hidden = !updating
-      } else {
-        find('bar').hidden = find('progress').hidden = false
-      }
+      const installed = [hasFonts && '字体', count && count + ' 集'].filter(Boolean).join('和 ')
+      find('summary').textContent = showProgress ? (updating ? '数据集更新' : '分集下载') :
+        files && !apply && !s.newerThan ? '待下载　' + files.toLocaleString() + ' 个文件　·　约 ' + units(total) :
+        installed ? '已下载　' + installed : '请选择需要下载的分集'
+      find('bar').hidden = find('progress').hidden = !showProgress
       const verifying = updating && running && !s.active.length && s.finished < s.files && !s.bytes
       const pct = showProgress ? verifying ? percent(s.finished, s.files) : s.state === 'done' ? 100 : percent(s.bytes, s.total) : 0
       find('fill').style.width = pct + '%'
@@ -234,65 +230,58 @@
       find('active').textContent = s.active.map(f =>
         f.path + '　' + percent(f.bytes,f.size) + '%' + (f.recovery ? '　' + f.recovery : '')
       ).join('\n')
-      showError(current && (showProgress || s.state === 'missing') && s.error)
+      showError(s.error)
       if (!note.textContent && s.free != null) note.textContent = '磁盘可用 ' + units(s.free)
-      for (const name of buttons) find(name).disabled = busy || (running && !['pause','open'].includes(name))
+      for (const name of buttons) find(name).disabled = busy || (running && name !== 'pause')
       if (updating) find('only').disabled = find('all').disabled = true
-      find('start').hidden = running || focused
+      find('start').hidden = running || updating || !!apply || !!s.newerThan || (!showProgress && !files) || s.state === 'missing'
       find('pause').textContent = updating ? '暂停更新' : '暂停下载'
       find('start').textContent = showProgress && s.state === 'paused' ? '继续下载' :
-        showProgress && s.state === 'failed' ? '重试' : showProgress ? '重新校验' : '开始下载'
+        showProgress && s.state === 'failed' ? '重试' : '开始下载'
       find('pause').hidden = !running
-      find('open').hidden = standalone || !current || !s.ready || focused
     }
     function update(next) {
-      const finished = next.state === 'done' && (status?.state === 'running' || !!status && status.revision !== next.revision)
-      if (finished || next.state === 'running' && !next.targetVersion) {
+      const finished = next.state === 'done' && status?.state === 'running'
+      if (status?.dir !== next.dir || finished || next.state === 'running') {
         checked = !!(finished && status?.targetVersion)
-        offer = undefined
         checkError = ''
-      }
-      offer = next.offer
-      if (next.targetVersion && next.state === 'running') updateOnly = true
-      if (!status || next.state === 'running') {
         selected.clear()
+      }
+      if (['running','paused','failed'].includes(next.state)) {
         for (const name of next.names) selected.add(name)
       }
+      offer = next.offer
       status = next
       render()
-      if (finished && !standalone && next.ready && next.names.length) {
-        request('state').then(state => {
-          if (state.datasetDir === next.dir) location.reload()
-        }).catch(error => showError(error.message))
-      }
+      if (finished && !standalone && next.ready) location.reload()
     }
     async function refresh() {
       clearTimeout(timer)
       if (busy) return
       try {
-        const query = chosen ? '?dir=' + encodeURIComponent(chosen) : ''
-        const next = await request('download' + query)
+        const next = await request('download')
         if (!busy) update(next)
       } catch (error) { showError(error.message) }
-      if (!busy && (!status || status.state === 'running' || standalone)) timer = setTimeout(refresh, status?.state === 'running' ? 500 : 2000)
+      if (!busy && (!status || status.state === 'running')) timer = setTimeout(refresh, 500)
     }
     async function check() {
       if (busy || !status?.canCheck || status.state === 'running' || find('check').disabled) return
-      if (status.state === 'done' && !standalone) updateOnly = true
       busy = checking = true
       checkError = ''
       offer = undefined
       clearTimeout(timer)
       render()
       try {
-        await request('download/check', {})
+        const result = await request('download/check', {})
         checked = true
+        status.newerThan = result?.newerThan
       } catch (error) {
         checked = false
         checkError = error.message + (status.state === 'none' ? '。可以下载内置版本。' : '。已保留本地数据。')
       } finally {
         busy = checking = false
-        await refresh()
+        if (status.newerThan || checkError) render()
+        else await refresh()
       }
     }
     async function action(name, body = {}) {
@@ -300,20 +289,27 @@
       busy = true
       clearTimeout(timer)
       render()
-      if (name === 'download/start') find('amount').textContent = '正在检查已有文件和磁盘空间…'
+      if (name === 'download/start') find('summary').textContent = '正在检查已有文件和磁盘空间…'
       if (name === 'download/pause') find('amount').textContent = '正在暂停…'
       try {
         const result = await request(name, body)
-        if (name === 'open') { location.reload(); return }
-        if (name === 'download/place') {
-          if (result.dir) chosen = result.dir
-        } else {
-          chosen = undefined
+        if (name === 'download/place' && result.dir) {
+          changed = true
+          selected.clear()
+          find('dir').textContent = result.dir
+          find('summary').textContent = '正在识别本地数据…'
+          find('groups').replaceChildren()
+          find('update').hidden = true
+          find('start').hidden = true
+          checked = false
+          checkError = ''
+          status = undefined
+        } else if (name !== 'download/place') {
           update(result)
         }
         busy = false
         render()
-        await refresh()
+        if (!status || status.state === 'running') await refresh()
       } catch (error) {
         busy = false
         render()
@@ -321,20 +317,17 @@
         if (status?.state === 'running') timer = setTimeout(refresh,500)
       }
     }
-    find('manage').onclick = () => { updateOnly = false; render() }
     find('check').onclick = check
     find('apply').onclick = () => action('download/update', {revision:offer.revision})
-    find('all').onclick = () => { for (const g of status.groups.slice(1)) selected.add(g.name); render() }
+    find('all').onclick = () => { for (const g of status.groups.slice(1)) if (!status.completed.includes(g.name)) selected.add(g.name); render() }
     find('only').onclick = () => { selected.clear(); render() }
-    find('start').onclick = () => action('download/start',{names:choices(),dir:chosen})
+    find('start').onclick = () => action('download/start',{names:choices()})
     find('pause').onclick = () => action('download/pause')
     find('place').onclick = () => action('download/place')
-    find('open').onclick = () => action('open',{dir:status.dir})
     find('close').onclick = () => dialog.close()
+    dialog.onclose = () => { if (changed) location.reload() }
     const show = async (force = false) => {
       if (!dialog.open) standalone ? dialog.show() : dialog.showModal()
-      updateOnly = force === true
-      if (updateOnly) chosen = undefined
       await refresh()
       if ((force === true && !status?.targetVersion) || (status?.state === 'none' && !checked)) await check()
     }
@@ -345,6 +338,5 @@
       window.addEventListener('kxzd-download-datasets', () => show())
       window.addEventListener('kxzd-check-dataset', () => show(true))
     }
-    if (!standalone) refresh()
   })()
 </script>

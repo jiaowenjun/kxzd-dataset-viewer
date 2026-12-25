@@ -17,6 +17,7 @@ pub struct Offer {
 pub(super) struct Candidate {
     pub dir: PathBuf,
     pub previous: Option<Record>,
+    pub completed: Vec<String>,
     pub target: Arc<Manifest>,
     pub offer: Offer,
 }
@@ -72,22 +73,35 @@ impl Downloader {
         Ok(())
     }
 
+    pub(super) fn local_newer(
+        &self,
+        dir: &Path,
+        current: &Manifest,
+        version: &str,
+    ) -> Result<bool> {
+        let newer = (!current.version.is_empty()
+            && release::number(&current.version)? > release::number(version)?)
+            || local::newer(dir, version)?;
+        *self.newer_than.lock().unwrap() = newer.then(|| version.to_owned());
+        Ok(newer)
+    }
+
     pub async fn check_update(self: &Arc<Self>) -> Result<Option<Offer>> {
-        let _guard = self.control.lock().await;
-        self.idle()?;
+        let _guard = self.changing().await?;
         let dir = self.last_dir();
         check_volume(&dir)?;
+        ensure!(
+            dir.is_dir() || (dir == self.default_dir && !dir.exists()),
+            "请先接入数据集所在的磁盘"
+        );
         recover_if_needed(&dir)?;
         ensure!(
             self.manifest.base == release::base(&self.manifest.revision),
             "自定义下载源不检查官方更新"
         );
-        ensure!(
-            self.saved(&dir).state != State::Missing,
-            "请先接入已下载数据所在的磁盘"
-        );
         let current = self.installed(&dir)?;
         *self.candidate.lock().unwrap() = None;
+        *self.newer_than.lock().unwrap() = None;
         let Some(target) = self
             .latest(&current)
             .await
@@ -102,40 +116,40 @@ impl Downloader {
     }
 
     pub(super) fn offer(&self, target: Manifest) -> Result<Offer> {
+        *self.candidate.lock().unwrap() = None;
         let dir = self.last_dir();
         let current = self.installed(&dir)?;
-        let previous = Record::load(&dir)?;
         ensure!(
-            target.revision != current.revision
-                && (current.version.is_empty()
-                    || release::number(&target.version)? > release::number(&current.version)?),
-            "数据版本没有更新"
+            !self.local_newer(&dir, &current, &target.version)?,
+            "本地版本更新，已保留本地数据。"
         );
+        let previous = Record::load(&dir)?;
+        if let Some(record) = &previous {
+            ensure!(record.state == State::Done, "请先完成或重新校验当前批次");
+        }
+        let found = local::inspect(&dir, &current);
+        let mut names = found.present;
+        if let Some(record) = &previous {
+            for name in &record.completed {
+                if name != FONT && !names.contains(name) {
+                    names.push(name.clone());
+                }
+            }
+        }
+        let fresh = previous.is_none() && names.is_empty() && found.completed.is_empty();
         let mut offer = Offer {
             version: target.version.clone(),
             revision: target.revision.clone(),
-            names: vec![],
+            names,
             files: 0,
             bytes: 0,
             reused: 0,
-            fresh: previous.is_none(),
+            fresh,
         };
-        if let Some(record) = &previous {
-            ensure!(record.state == State::Done, "请先完成或重新校验当前批次");
-            offer.names = record
-                .completed
-                .iter()
-                .filter(|n| *n != FONT)
-                .cloned()
-                .collect();
-            let before: HashMap<_, _> = current.files.iter().map(|f| (&f.path, f)).collect();
+        if !fresh {
             for i in target.plan(&offer.names)? {
                 let f = &target.files[i];
-                if before
-                    .get(&f.path)
-                    .is_some_and(|old| old.sha256 == f.sha256 && old.size == f.size)
-                    && fs::metadata(dir.join(&f.path)).is_ok_and(|s| s.len() == f.size)
-                {
+                if transfer::matches_file(&dir.join(&f.path), f)? {
                     offer.reused += 1;
                 } else {
                     offer.files += 1;
@@ -146,6 +160,7 @@ impl Downloader {
         *self.candidate.lock().unwrap() = Some(Candidate {
             dir,
             previous,
+            completed: found.completed,
             target: Arc::new(target),
             offer: offer.clone(),
         });
@@ -156,7 +171,7 @@ impl Downloader {
         let _guard = self.control.lock().await;
         self.idle()?;
         let dir = self.last_dir();
-        let (target, offer, previous) = {
+        let (target, offer, previous, completed) = {
             let pending = self.candidate.lock().unwrap();
             let c = pending
                 .as_ref()
@@ -165,18 +180,27 @@ impl Downloader {
             (
                 c.target.clone(),
                 c.offer.clone(),
-                c.previous.clone().context("请先选择要下载的分集")?,
+                c.previous.clone(),
+                c.completed.clone(),
             )
         };
         check_volume(&dir)?;
         ensure!(dir.is_dir() && !dir.is_symlink(), "下载目录不可用");
+        ensure!(!offer.fresh && offer.files > 0, "没有需要更新的数据");
+        ensure!(
+            !self.local_newer(&dir, self.installed(&dir)?.as_ref(), &target.version)?,
+            "本地版本更新，已保留本地数据。"
+        );
         let lock = lock_dir(&dir)?;
         recover(&dir)?;
-        let record = Record::load(&dir)?.context("没有找到下载记录")?;
+        let record = Record::load(&dir)?;
         ensure!(
-            record.revision == previous.revision
-                && record.completed == previous.completed
-                && record.state == State::Done,
+            match (&record, &previous) {
+                (Some(r), Some(p)) =>
+                    r.revision == p.revision && r.completed == p.completed && r.state == State::Done,
+                (None, None) => true,
+                _ => false,
+            },
             "已安装分集有变化，请重新检查"
         );
         let stage = staging(&dir, &target.revision)?;
@@ -186,10 +210,13 @@ impl Downloader {
         ensure!(!output.is_symlink(), "更新暂存路径不可用");
         fs::create_dir_all(&output)?;
         let record = Record {
-            revision: previous.revision,
+            revision: previous
+                .as_ref()
+                .map(|p| p.revision.clone())
+                .unwrap_or_default(),
             names: offer.names,
             state: State::Running,
-            completed: record.completed,
+            completed,
             files: offer.files + offer.reused,
             total: offer.bytes,
             ..Default::default()
@@ -208,7 +235,7 @@ impl Downloader {
         let mut changed = vec![];
         let mut refresh = HashSet::new();
         let mut needed = 0;
-        // 检查时用清单估算。安装时校验磁盘内容，同大小损坏的文件也会补下载。
+        // 确认安装后再次校验，以磁盘当前内容为准。
         for i in target.plan(&names)? {
             if job.stop.is_cancelled() {
                 return Ok(());
@@ -279,7 +306,9 @@ impl Downloader {
         }
         let replacements = paths.len();
         let retained: HashSet<_> = target.files.iter().map(|f| &f.path).collect();
-        for i in old.plan(&names)? {
+        // 只清理旧下载记录管理且内容未改动的文件，手动目录的额外文件保持原样。
+        let managed = dir.join(RECORD).is_file();
+        for i in old.plan(&names)?.into_iter().filter(|_| managed) {
             let f = &old.files[i];
             if !retained.contains(&f.path) {
                 let (path, _) = transfer::destination(dir, &f.path)?;
@@ -293,11 +322,18 @@ impl Downloader {
         }
         let mut done = job.progress.lock().unwrap().record.clone();
         done.revision = target.revision.clone();
+        ensure!(
+            !local::newer(dir, &target.version)?,
+            "本地版本更新，已保留本地数据。"
+        );
+        done.completed = std::iter::once(FONT.to_owned()).chain(names).collect();
+        done.transaction = Some(format!("{:032x}", fastrand::u128(..)));
         done.state = State::Done;
         self.save_manifest(dir, target)?;
         switch(dir, &done, paths, replacements)?;
         *self.cached.lock().unwrap() = Some(target.clone());
-        job.progress.lock().unwrap().record.revision = done.revision;
+        done.state = State::Running;
+        job.progress.lock().unwrap().record = done;
         *self.candidate.lock().unwrap() = None;
         Ok(())
     }
@@ -319,6 +355,8 @@ pub(super) fn recover_if_needed(dir: &Path) -> Result<()> {
 pub(crate) const JOURNAL: &str = ".kxzd-switch.json";
 #[derive(Deserialize, Serialize)]
 struct Journal {
+    #[serde(default)]
+    transaction: Option<String>,
     revision: String,
     files: Vec<(String, bool)>,
 }
@@ -336,6 +374,7 @@ fn switch(dir: &Path, done: &Record, paths: Vec<String>, replacements: usize) ->
         })
         .collect::<Result<Vec<_>>>()?;
     let journal = Journal {
+        transaction: done.transaction.clone(),
         revision: done.revision.clone(),
         files: files_to_move,
     };
@@ -364,7 +403,7 @@ fn switch(dir: &Path, done: &Record, paths: Vec<String>, replacements: usize) ->
     result
 }
 
-// 仅在持有该目录的下载锁时调用。记录仍是旧提交说明替换中途退出，逆序撤销。
+// 持锁恢复。只有记录中的事务编号相同才算提交成功，也适用于修复同一版本及首次接管。
 pub(super) fn recover(dir: &Path) -> Result<()> {
     let log = dir.join(JOURNAL);
     if !log.try_exists()? {
@@ -379,8 +418,10 @@ pub(super) fn recover(dir: &Path) -> Result<()> {
         !stage.is_symlink() && !backup.is_symlink() && !files.is_symlink(),
         "更新目录路径异常"
     );
-    let record = Record::load(dir)?.context("下载记录丢失")?;
-    if record.revision == journal.revision {
+    let record = Record::load(dir)?;
+    if record
+        .is_some_and(|r| r.revision == journal.revision && r.transaction == journal.transaction)
+    {
         if stage.try_exists()? {
             if let Err(e) = fs::remove_dir_all(&stage) {
                 tracing::warn!("清理更新备份失败 {e}");
@@ -420,6 +461,41 @@ mod tests {
     use super::*;
 
     #[test]
+    fn repairing_the_same_version_or_a_manual_book_rolls_back_until_committed() -> Result<()> {
+        for manual in [false, true] {
+            let home = tempfile::tempdir()?;
+            let dir = home.path();
+            let rev = "a".repeat(40);
+            let stage = staging(dir, &rev)?;
+            fs::create_dir_all(stage.join("backup/fonts"))?;
+            fs::create_dir_all(stage.join("files"))?;
+            fs::create_dir_all(dir.join("fonts"))?;
+            fs::write(stage.join("backup/fonts/a"), "old")?;
+            fs::write(dir.join("fonts/a"), "new")?;
+            if !manual {
+                Record {
+                    revision: rev.clone(),
+                    state: State::Done,
+                    ..Default::default()
+                }
+                .save(dir)?;
+            }
+            replace(
+                &dir.join(JOURNAL),
+                &Journal {
+                    transaction: Some("pending".into()),
+                    revision: rev,
+                    files: vec![("fonts/a".into(), true)],
+                },
+            )?;
+            recover_if_needed(dir)?;
+            assert_eq!(fs::read(dir.join("fonts/a"))?, b"old");
+            assert_eq!(fs::read(stage.join("files/fonts/a"))?, b"new");
+        }
+        Ok(())
+    }
+
+    #[test]
     fn interrupted_switch_restores_replaced_and_removed_files_and_keeps_new_bytes_for_retry(
     ) -> Result<()> {
         let home = tempfile::tempdir()?;
@@ -443,6 +519,7 @@ mod tests {
         replace(
             &dir.join(JOURNAL),
             &Journal {
+                transaction: None,
                 revision: rev,
                 files: vec![
                     ("fonts/a".into(), true),

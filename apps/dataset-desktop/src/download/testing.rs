@@ -107,6 +107,34 @@ pub(crate) fn downloader(manifest: Manifest) -> (Arc<Downloader>, tempfile::Temp
     (Arc::new(downloader), home)
 }
 
+#[test]
+fn a_legacy_directory_is_read_without_rewriting_configuration() {
+    let home = tempfile::tempdir().unwrap();
+    let config = home.path().join("config");
+    let default = home.path().join("数据集");
+    let manual = home.path().join("手动数据集");
+    std::fs::create_dir_all(manual.join("data")).unwrap();
+    std::fs::write(manual.join("data/catalog.json"), "{\"collections\":[]}").unwrap();
+    std::fs::create_dir_all(&config).unwrap();
+    std::fs::write(config.join(POINTER), serde_json::to_vec(&manual).unwrap()).unwrap();
+
+    let downloader = Downloader::with(
+        fixture("http://127.0.0.1:1"),
+        config.clone(),
+        default.clone(),
+        Duration::from_millis(5),
+        false,
+    )
+    .unwrap();
+
+    assert_eq!(
+        downloader.status().default_dir,
+        default.display().to_string()
+    );
+    assert_eq!(downloader.status().dir, Some(manual.display().to_string()));
+    assert!(config.join(POINTER).exists());
+}
+
 /// 等任务收尾（暂停、出错、下完都算）。
 pub(crate) async fn settle(downloader: &Downloader) -> Status {
     let deadline = std::time::Instant::now() + Duration::from_secs(30);
@@ -725,7 +753,7 @@ async fn fresh_installs_use_the_checked_version_and_reject_older_releases() {
     assert_eq!(done.version, "v0.0.10");
     assert_eq!(next.ranges(FONT_FILE), [None]);
     assert!(first.ranges(FONT_FILE).is_empty());
-    assert!(d.offer(next.manifest.clone()).is_err());
+    assert_eq!(d.offer(next.manifest.clone()).unwrap().files, 0);
     next.manifest.revision = "c".repeat(40);
     next.manifest.version = "v0.0.9".into();
     assert!(d.offer(next.manifest).is_err());
@@ -750,7 +778,7 @@ async fn paused_update_resumes_only_changed_bytes_and_repairs_disk_corruption() 
         ],
     );
     let offer = d.offer(next.manifest.clone()).unwrap();
-    assert_eq!(offer.files, 1);
+    assert_eq!(offer.files, 2);
     d.apply_update(&offer.revision).await.unwrap();
     next.requested(FONT_FILE, 2).await;
     assert!(d.start(None, None).await.is_err());
@@ -871,4 +899,200 @@ async fn every_release_replaces_search_and_toc_from_the_verified_annotations() -
         assert!(source.ranges(name).is_empty());
     }
     Ok(())
+}
+
+fn manual_book(dir: &Path) {
+    for (name, text) in &CONTENT[..5] {
+        let path = dir.join(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+}
+
+#[tokio::test]
+async fn manual_book_is_discovered_without_writing_and_another_batch_preserves_it() {
+    let source = sample().await;
+    let (d, _home) = downloader(source.manifest.clone());
+    manual_book(&d.default_dir);
+    fs::create_dir(d.default_dir.join("docs")).unwrap();
+    fs::write(d.default_dir.join("notes"), "keep").unwrap();
+    let status = d.status();
+    assert_eq!(status.record.completed, ["字体", "子集"]);
+    assert!(status.ready);
+    assert!(!d.default_dir.join(RECORD).exists());
+    d.start(None, Some(vec!["丑集".into()])).await.unwrap();
+    let done = settle(&d).await;
+    assert_eq!(done.record.completed, ["字体", "子集", "丑集"]);
+    assert_eq!(fs::read(d.default_dir.join("notes")).unwrap(), b"keep");
+    assert!(source.ranges(FONT_FILE).is_empty());
+    assert!(source.ranges("data/catalog.json").is_empty());
+}
+
+#[tokio::test]
+async fn same_release_can_repair_a_manual_book_and_only_fetch_the_changed_file() {
+    let mut source = sample().await;
+    source.manifest.version = "v0.0.3".into();
+    let (d, _home) = downloader(source.manifest.clone());
+    manual_book(&d.default_dir);
+    let image = "data/子集/images/1.jpg";
+    fs::write(d.default_dir.join(image), b"oops").unwrap();
+    let offer = d.offer(source.manifest.clone()).unwrap();
+    assert!(!offer.fresh);
+    assert_eq!((offer.files, offer.bytes, offer.reused), (1, 4, 4));
+    assert!(!d.default_dir.join(RECORD).exists());
+    d.apply_update(&offer.revision).await.unwrap();
+    let done = settle(&d).await;
+    assert!(done.ready, "{done:?}");
+    assert_eq!(done.record.completed, ["字体", "子集"]);
+    assert_eq!(fs::read(d.default_dir.join(image)).unwrap(), b"scan");
+    assert_eq!(source.requests.lock().unwrap().len(), 1);
+    assert_eq!(d.offer(source.manifest).unwrap().files, 0);
+}
+
+#[tokio::test]
+async fn newer_local_version_cannot_be_overwritten_by_download_or_update() {
+    let mut source = sample().await;
+    source.manifest.version = "v0.0.3".into();
+    let (d, _home) = downloader(source.manifest.clone());
+    manual_book(&d.default_dir);
+    fs::write(d.default_dir.join("VERSION"), "v0.0.10\n").unwrap();
+    assert_eq!(d.status().version, "v0.0.10");
+    assert!(d.offer(source.manifest).is_err());
+    assert!(d.start(None, Some(vec![])).await.is_err());
+    assert!(!d.default_dir.join(RECORD).exists());
+}
+
+#[tokio::test]
+async fn git_data_commits_after_the_matching_release_are_newer_but_docs_alone_are_not() {
+    let mut source = sample().await;
+    source.manifest.version = "v0.0.3".into();
+    let (d, _home) = downloader(source.manifest.clone());
+    let dir = &d.default_dir;
+    manual_book(dir);
+    fs::write(dir.join("VERSION"), "v0.0.3").unwrap();
+    let git = |args: &[&str]| {
+        assert!(std::process::Command::new("git")
+            .current_dir(dir)
+            .args([
+                "-c",
+                "user.name=Test",
+                "-c",
+                "user.email=test@example.com",
+                "-c",
+                "commit.gpgSign=false",
+                "-c",
+                "tag.gpgSign=false"
+            ])
+            .args(args)
+            .status()
+            .unwrap()
+            .success());
+    };
+    git(&["init", "-q"]);
+    git(&["add", "."]);
+    git(&["commit", "-qm", "release"]);
+    git(&["tag", "v0.0.3"]);
+    fs::write(dir.join("README.md"), "docs").unwrap();
+    git(&["add", "."]);
+    git(&["commit", "-qm", "docs"]);
+    assert_eq!(d.offer(source.manifest.clone()).unwrap().files, 0);
+    fs::write(dir.join(FONT_FILE), "newer font").unwrap();
+    git(&["commit", "-qam", "fix font"]);
+    assert!(d.offer(source.manifest.clone()).is_err());
+    assert!(d.apply_update(&source.manifest.revision).await.is_err());
+    assert!(d.start(None, Some(vec![])).await.is_err());
+    assert_eq!(fs::read(dir.join(FONT_FILE)).unwrap(), b"newer font");
+    assert!(!dir.join(RECORD).exists());
+}
+
+#[tokio::test]
+#[ignore = "只读核验本机领先发布标签的数据集仓库和 ModelScope，需要联网"]
+async fn local_checkout_ahead_of_official_release() -> Result<()> {
+    let dir = PathBuf::from(std::env::var_os("DATASET_DIR").context("未指定 DATASET_DIR")?);
+    let home = tempfile::tempdir()?;
+    let d = Arc::new(Downloader::new(
+        Manifest::load()?,
+        home.path().into(),
+        dir.clone(),
+    )?);
+    let start = Instant::now();
+    let status = d.status();
+    println!(
+        "local {:?} {:?} {:?}",
+        start.elapsed(),
+        status.version,
+        status.record.completed
+    );
+    assert!(status.ready);
+    assert_eq!(status.record.completed.len(), 14);
+    let start = Instant::now();
+    let offer = d.check_update().await?;
+    assert!(offer.is_none(), "{offer:?}");
+    let status = d.status();
+    println!(
+        "check {:?} newerThan={:?}",
+        start.elapsed(),
+        status.newer_than
+    );
+    assert!(status.newer_than.is_some());
+    assert!(!dir.join(RECORD).exists());
+    Ok(())
+}
+
+#[test]
+fn offline_collection_follows_local_pages_and_coverage_without_release_extras() {
+    let (d, _home) = downloader(fixture("http://127.0.0.1:1"));
+    let dir = &d.default_dir;
+    manual_book(dir);
+    let root = dir.join("data/子集");
+    let path = root.join("labels/annotations/kwyd-00001.json");
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(root.join("manifest.json"), r#"{"schema_version":"kxzd-collection-manifest/1.0","collection_name":"子集","pages":[{"page":1,"page_id":"kwyd-00001","image":{"path":"images/1.jpg"}},{"page":2,"page_id":"kwyd-00002","image":null,"image_status":"not_available"}]}"#).unwrap();
+    fs::write(
+        root.join("labels/coverage.json"),
+        r#"{"schema_version":"kxzd-label-coverage/1.0","pages":[{"page":2,"status":"blank"}]}"#,
+    )
+    .unwrap();
+    assert_eq!(d.status().record.completed, ["字体"]);
+    fs::write(&path, r#"{"page_id":"kwyd-00001"}"#).unwrap();
+    assert_eq!(d.status().record.completed, ["字体", "子集"]);
+    fs::write(root.join("images/1.jpg"), "").unwrap();
+    assert_eq!(d.status().record.completed, ["字体"]);
+    fs::write(root.join("images/1.jpg"), "scan").unwrap();
+    fs::write(dir.join(FONT_FILE), "mismatch!!").unwrap();
+    assert_eq!(d.status().record.completed, ["子集"]);
+}
+
+#[tokio::test]
+async fn a_completed_job_does_not_mask_file_removal_or_manual_additions() {
+    let source = sample().await;
+    let (d, _home) = downloader(source.manifest.clone());
+    d.start(None, Some(vec!["子集".into()])).await.unwrap();
+    assert!(settle(&d).await.ready);
+    fs::remove_file(d.default_dir.join("data/子集/images/1.jpg")).unwrap();
+    for (path, value) in &CONTENT[5..] {
+        let path = d.default_dir.join(path);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, value).unwrap();
+    }
+    assert_eq!(d.status().record.completed, ["字体", "丑集"]);
+}
+
+#[tokio::test]
+async fn adding_a_group_keeps_locally_verified_fonts_until_an_explicit_update() {
+    let source = sample().await;
+    let (d, _home) = downloader(source.manifest.clone());
+    manual_book(&d.default_dir);
+    let font = b"new local font";
+    fs::write(d.default_dir.join(FONT_FILE), font).unwrap();
+    fs::write(
+        d.default_dir.join("fonts/SHA256SUMS"),
+        format!("{:x}  font.ttf\n", Sha256::digest(font)),
+    )
+    .unwrap();
+    assert_eq!(d.status().record.completed, ["字体", "子集"]);
+    d.start(None, Some(vec!["丑集".into()])).await.unwrap();
+    assert!(settle(&d).await.ready);
+    assert_eq!(fs::read(d.default_dir.join(FONT_FILE)).unwrap(), font);
+    assert!(source.ranges(FONT_FILE).is_empty());
 }

@@ -101,9 +101,6 @@ impl Downloader {
             .context("未找到 ModelScope 数据集卡片")?;
         let rev = card.revision;
         ensure!(valid_revision(&rev), "数据集提交号无效");
-        if rev == current.revision {
-            return Ok(None);
-        }
         let root = base(&rev);
         let bytes = self
             .get_metadata(format!("{root}/README.md"), 512 << 10)
@@ -114,13 +111,12 @@ impl Downloader {
             "数据集卡片校验失败"
         );
         let version = card_version(std::str::from_utf8(&bytes)?)?;
-        let local = number(&current.version)?;
-        ensure!(
-            number(&version)? >= local,
-            "远程版本早于本地，已保留现有数据"
-        );
-        if number(&version)? == local {
+        // 只读卡片即可识别本地领先，避免下载整棵文件树，更不能覆盖 Git 中的新数据。
+        if self.local_newer(&self.last_dir(), current, &version)? {
             return Ok(None);
+        }
+        if rev == current.revision && version == current.version {
+            return Ok(Some(current.clone()));
         }
         let mut files = vec![];
         let mut count = None;

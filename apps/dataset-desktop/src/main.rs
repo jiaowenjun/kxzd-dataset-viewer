@@ -4,8 +4,8 @@
 //! `server::PORT_CANDIDATES`）拉起本地静态服务，窗口直接加载
 //! `http://127.0.0.1:<端口>/`——前后端同源，查看器源码零改动、零 Tauri
 //! IPC。查看器的构建产物编译期内嵌；清单、标注、扫描图和字体从用户选定的
-//! 数据集目录读取（菜单 ⌘O／Ctrl+O、把文件夹拖进窗口、启动参数），上次
-//! 打开的目录记在应用配置目录（macOS 是 `~/Library/Application Support/
+//! 数据集目录读取（启动参数或下载器页面），上次打开的目录记在应用配置目录
+//! （macOS 是 `~/Library/Application Support/
 //! ink.weimo.kxzd-dataset/`，Windows 是 `%APPDATA%\ink.weimo.kxzd-dataset\`）。
 //!
 //! 窗口打开 Web 营销首页，阅读资源优先来自本地数据集，缺少的资源从固定线上数据版本读取。
@@ -21,15 +21,13 @@ mod site;
 use anyhow::{Context, Result};
 #[cfg(not(test))]
 use rust_embed::RustEmbed;
-use server::{Assets, BoxFuture, Server, Snapshot};
-use std::{
-    borrow::Cow,
-    path::{Path, PathBuf},
-    sync::Arc,
-};
+use server::{Assets, BoxFuture, Server};
+use std::{borrow::Cow, path::PathBuf, sync::Arc};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, DragDropEvent, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
-use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_dialog::DialogExt;
+#[cfg(not(target_os = "macos"))]
+use tauri_plugin_dialog::MessageDialogKind;
 
 /// 查看器的构建产物：`pnpm viewer` 把 apps/dataset-viewer 构建到
 /// dist-viewer/，编译期进二进制。测试不依赖这份产物。
@@ -49,10 +47,6 @@ impl Assets for Viewer {
     fn get(&self, _path: &str) -> Option<Cow<'_, [u8]>> {
         None
     }
-}
-
-struct App {
-    server: Arc<Server>,
 }
 
 fn main() {
@@ -77,20 +71,12 @@ fn main() {
     }
 
     tauri::Builder::default()
-        // 单实例：再次启动聚焦既有窗口，带了数据集目录参数时切换过去
-        .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
-            // 参数含开头的可执行文件路径；相对路径按第二个实例的工作目录补全
-            let dataset = site::dataset_argument(args.into_iter().skip(1))
-                .map(|path| PathBuf::from(&cwd).join(path));
-            if dataset.is_some() {
-                choose(app, dataset);
-            }
+        // 单实例：再次启动只聚焦既有窗口
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app);
         }))
         .plugin(tauri_plugin_dialog::init())
         .on_menu_event(|app, event| match event.id().as_ref() {
-            "open-dataset" => pick_dataset(app),
-            "reveal-dataset" => reveal_dataset(app),
             "download-dataset" => {
                 if let Some(window) = app.get_webview_window("main") {
                     let _ =
@@ -106,15 +92,6 @@ fn main() {
             #[cfg(not(target_os = "macos"))]
             "about" => show_about(app),
             _ => {}
-        })
-        // 把数据集文件夹拖进窗口
-        .on_window_event(|window, event| {
-            if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
-                // 只认拖进来的是单个文件夹
-                if let [path] = paths.as_slice() {
-                    choose(window.app_handle(), Some(path.clone()));
-                }
-            }
         })
         .setup(|app| {
             let handle = app.handle().clone();
@@ -168,33 +145,15 @@ fn main() {
                 pick,
             ));
 
-            let (menu, reveal) = build_menu(&handle)?;
+            let menu = build_menu(&handle)?;
             app.set_menu(menu)?;
-            reveal.set_enabled(server.usable_dataset().is_some())?;
             server.set_listener({
-                let reveal = reveal.clone();
                 move |snapshot| {
                     let settings = settings::Settings {
                         dataset_dir: snapshot.dataset_dir.as_deref().map(PathBuf::from),
                     };
                     if let Err(error) = settings::save(&config_dir, &settings) {
                         tracing::warn!("记住数据集目录失败: {error}");
-                    }
-                    if let Err(error) = reveal.set_enabled(true) {
-                        tracing::warn!("刷新菜单失败: {error}");
-                    }
-                }
-            });
-            // 当前无数据源或正使用目标下载目录时，下载完成后选中本地目录并保存设置。
-            downloader.set_on_complete({
-                let server = server.clone();
-                move |dir| {
-                    if server
-                        .usable_dataset()
-                        .as_deref()
-                        .is_none_or(|current| current == dir)
-                    {
-                        server.select(Some(dir.to_path_buf()));
                     }
                 }
             });
@@ -213,7 +172,6 @@ fn main() {
             });
 
             create_main_window(&handle, &server.url())?;
-            app.manage(App { server });
             Ok(())
         })
         .run(tauri::generate_context!())
@@ -232,25 +190,11 @@ fn create_main_window(handle: &AppHandle, url: &str) -> tauri::Result<()> {
     Ok(())
 }
 
-/// 原生菜单：标准编辑项、数据集目录操作、下载和更新入口。
+/// 原生菜单：标准编辑项、下载和更新入口。
 /// macOS 按惯例带 application menu（应用、文件、编辑、显示、窗口）；Windows 没有
 /// 这一层，「退出」并入文件、「关于」放进帮助，最小化与关闭交给标题栏。
-fn build_menu(handle: &AppHandle) -> Result<(Menu<tauri::Wry>, MenuItem<tauri::Wry>)> {
+fn build_menu(handle: &AppHandle) -> Result<Menu<tauri::Wry>> {
     let name = handle.package_info().name.clone();
-    let open = MenuItem::with_id(
-        handle,
-        "open-dataset",
-        "打开数据集目录…",
-        true,
-        Some("CmdOrCtrl+O"),
-    )?;
-    let reveal = MenuItem::with_id(
-        handle,
-        "reveal-dataset",
-        reveal_label(),
-        false,
-        None::<&str>,
-    )?;
     let download = MenuItem::with_id(
         handle,
         "download-dataset",
@@ -317,18 +261,7 @@ fn build_menu(handle: &AppHandle) -> Result<(Menu<tauri::Wry>, MenuItem<tauri::W
                     &PredefinedMenuItem::quit(handle, Some(&format!("退出{name}")))?,
                 ],
             )?,
-            &Submenu::with_items(
-                handle,
-                "文件",
-                true,
-                &[
-                    &open,
-                    &reveal,
-                    &PredefinedMenuItem::separator(handle)?,
-                    &download,
-                    &check,
-                ],
-            )?,
+            &Submenu::with_items(handle, "文件", true, &[&download, &check])?,
             &edit,
             &view,
             &Submenu::with_items(
@@ -354,9 +287,6 @@ fn build_menu(handle: &AppHandle) -> Result<(Menu<tauri::Wry>, MenuItem<tauri::W
                 "文件",
                 true,
                 &[
-                    &open,
-                    &reveal,
-                    &PredefinedMenuItem::separator(handle)?,
                     &download,
                     &check,
                     &PredefinedMenuItem::separator(handle)?,
@@ -380,16 +310,7 @@ fn build_menu(handle: &AppHandle) -> Result<(Menu<tauri::Wry>, MenuItem<tauri::W
         ],
     )?;
 
-    Ok((menu, reveal))
-}
-
-/// 菜单项的说法随平台的文件管理器走。
-fn reveal_label() -> &'static str {
-    if cfg!(target_os = "macos") {
-        "在访达中显示数据集目录"
-    } else {
-        "在资源管理器中显示数据集目录"
-    }
+    Ok(menu)
 }
 
 /// Windows 没有 application menu，「关于」放进帮助菜单，用系统对话框显示。
@@ -405,10 +326,6 @@ fn show_about(app: &AppHandle) {
         .show(|_| {});
 }
 
-// --------------------------------------------------------------------------- //
-// 选择与切换数据集目录
-// --------------------------------------------------------------------------- //
-
 /// 弹出系统的目录选择框；用户取消时返回 `None`。
 fn pick_folder(handle: &AppHandle) -> BoxFuture<'static, Option<PathBuf>> {
     let (send, receive) = tokio::sync::oneshot::channel();
@@ -420,74 +337,6 @@ fn pick_folder(handle: &AppHandle) -> BoxFuture<'static, Option<PathBuf>> {
             let _ = send.send(path.and_then(|path| path.into_path().ok()));
         });
     Box::pin(async move { receive.await.ok().flatten() })
-}
-
-/// 菜单「文件 › 打开数据集目录…」。
-fn pick_dataset(app: &AppHandle) {
-    let server = app.state::<App>().server.clone();
-    let handle = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let snapshot = server.pick().await;
-        switched(handle, snapshot);
-    });
-}
-
-/// 拖进窗口的文件夹、再次启动时带的目录参数。
-fn choose(app: &AppHandle, path: Option<PathBuf>) {
-    let snapshot = app.state::<App>().server.select(path);
-    switched(app.clone(), snapshot);
-}
-
-/// 目录换成另一个可用的之后窗口重新载入；被拒绝时说明原因（可用目录不变）。
-fn switched(app: AppHandle, snapshot: Snapshot) {
-    if let Some(problem) = snapshot.problem {
-        tracing::warn!("没有切换数据集目录: {problem}");
-        app.dialog()
-            .message(problem)
-            .title("没有切换数据集目录")
-            .kind(MessageDialogKind::Error)
-            .show(|_| {});
-        return;
-    }
-    tracing::info!(
-        "数据集目录: {}",
-        snapshot.dataset_dir.as_deref().unwrap_or_default()
-    );
-    if let Some(window) = app.get_webview_window("main") {
-        let url = app.state::<App>().server.url();
-        if let Ok(url) = url.parse() {
-            if let Err(error) = window.navigate(url) {
-                tracing::warn!("重新载入失败: {error}");
-            }
-        }
-    }
-}
-
-/// 在系统的文件管理器里定位数据集目录（只选中不打开）：macOS 用 `open -R`，
-/// Windows 用 `explorer /select,<路径>`（opener crate 同款做法）。
-fn reveal_command(dataset: &Path) -> std::process::Command {
-    #[cfg(target_os = "macos")]
-    let command = {
-        let mut command = std::process::Command::new("open");
-        command.arg("-R").arg(dataset);
-        command
-    };
-    #[cfg(target_os = "windows")]
-    let command = {
-        let mut command = std::process::Command::new("explorer");
-        command.arg(format!("/select,{}", dataset.display()));
-        command
-    };
-    command
-}
-
-fn reveal_dataset(app: &AppHandle) {
-    let dataset = app.state::<App>().server.usable_dataset();
-    let Some(dataset) = dataset else { return };
-    // 只选中不打开。explorer 成功时也返回非零退出码，只看有没有启动起来
-    if let Err(error) = reveal_command(&dataset).status() {
-        tracing::warn!("{}失败: {error}", reveal_label());
-    }
 }
 
 fn reload(app: &AppHandle) {
@@ -530,41 +379,4 @@ async fn download_ui() -> Result<()> {
     tracing::info!("ModelScope 分集下载 http://127.0.0.1:{port}/");
     axum::serve(listener, server.download_router()).await?;
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::ffi::OsStr;
-
-    // 两个平台各自的分支在各自的平台上验证：Windows 的那一半由 app-windows 工作流在 Windows 上跑
-    #[test]
-    fn revealing_selects_the_dataset_in_the_platform_file_manager() {
-        #[cfg(target_os = "macos")]
-        {
-            let command = reveal_command(Path::new("/data/site"));
-            assert_eq!(command.get_program(), "open");
-            assert_eq!(
-                command.get_args().collect::<Vec<_>>(),
-                [OsStr::new("-R"), OsStr::new("/data/site")]
-            );
-        }
-        #[cfg(target_os = "windows")]
-        {
-            let command = reveal_command(Path::new(r"C:\data\site"));
-            assert_eq!(command.get_program(), "explorer");
-            assert_eq!(
-                command.get_args().collect::<Vec<_>>(),
-                [OsStr::new(r"/select,C:\data\site")]
-            );
-        }
-    }
-
-    #[test]
-    fn menu_wording_names_the_platform_file_manager() {
-        #[cfg(target_os = "macos")]
-        assert_eq!(reveal_label(), "在访达中显示数据集目录");
-        #[cfg(target_os = "windows")]
-        assert_eq!(reveal_label(), "在资源管理器中显示数据集目录");
-    }
 }

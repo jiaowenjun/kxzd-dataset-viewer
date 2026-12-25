@@ -101,7 +101,14 @@ pub(super) async fn valid(path: &Path, f: &RemoteFile) -> Result<bool> {
     Ok(hash.eq_ignore_ascii_case(&f.sha256))
 }
 
-fn sha256_file(path: &Path) -> io::Result<String> {
+pub(super) fn matches_file(path: &Path, f: &RemoteFile) -> Result<bool> {
+    if !path.try_exists()? || path.metadata()?.len() != f.size {
+        return Ok(false);
+    }
+    Ok(sha256_file(path)?.eq_ignore_ascii_case(&f.sha256))
+}
+
+pub(super) fn sha256_file(path: &Path) -> io::Result<String> {
     let mut file = File::open(path)?;
     let mut hasher = Sha256::new();
     let mut buffer = vec![0; 1 << 20];

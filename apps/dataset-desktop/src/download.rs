@@ -1,4 +1,5 @@
 //! 按 ModelScope 的原始相对路径保存文件。每个分集全部校验通过后才对查看器可见。
+mod local;
 mod manifest;
 pub(crate) mod reader;
 mod release;
@@ -43,6 +44,8 @@ pub enum State {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Record {
     revision: String,
+    #[serde(default)]
+    transaction: Option<String>,
     pub state: State,
     names: Vec<String>,
     completed: Vec<String>,
@@ -65,6 +68,8 @@ pub struct Status {
     pub free: Option<u64>,
     pub ready: bool,
     pub version: String,
+    pub newer_than: Option<String>,
+    pub local_only: bool,
     pub can_check: bool,
     pub target_version: Option<String>,
     pub offer: Option<update::Offer>,
@@ -308,19 +313,19 @@ fn lock_dir(dir: &Path) -> Result<fs::File> {
     Ok(lock)
 }
 
-type CompletionListener = Box<dyn Fn(&Path) + Send + Sync>;
-
 pub struct Downloader {
     manifest: Arc<Manifest>,
     client: reqwest::Client,
+    #[cfg(test)]
     config_dir: PathBuf,
+    selected: Mutex<Option<PathBuf>>,
+    newer_than: Mutex<Option<String>>,
     default_dir: PathBuf,
     backoff: Duration,
     running: Mutex<Option<Arc<Job>>>,
     candidate: Mutex<Option<update::Candidate>>,
     cached: Mutex<Option<Arc<Manifest>>>,
     control: tokio::sync::Mutex<()>,
-    on_complete: Mutex<Option<CompletionListener>>,
 }
 
 impl Downloader {
@@ -352,65 +357,101 @@ impl Downloader {
         }
         let client = builder.build().map_err(io::Error::other)?;
 
+        // 只读兼容旧版指针；用户选择的目录始终优先。新版本仅保存 settings.json。
+        let legacy = (config_dir != default_dir)
+            .then(|| fs::read(config_dir.join(POINTER)).ok())
+            .flatten()
+            .and_then(|bytes| serde_json::from_slice::<PathBuf>(&bytes).ok())
+            .filter(|p| {
+                p.is_absolute()
+                    && (p.join(RECORD).is_file()
+                        || p.join(".index.json").is_file()
+                        || p.join(manifest::CATALOG).is_file())
+            });
         let worker = Self {
             manifest: Arc::new(manifest),
             client,
+            #[cfg(test)]
             config_dir,
+            selected: Mutex::new(legacy),
+            newer_than: Mutex::new(None),
             default_dir,
             backoff,
             running: Mutex::new(None),
             candidate: Mutex::new(None),
             cached: Mutex::new(None),
             control: tokio::sync::Mutex::new(()),
-            on_complete: Mutex::new(None),
         };
-        let dir = worker.last_dir();
-        if let Err(e) = update::recover_if_needed(&dir) {
-            tracing::warn!("恢复上次数据集更新失败 {e:#}");
-        }
         Ok(worker)
-    }
-
-    /// 下完时的回调。
-    pub fn set_on_complete(&self, listener: impl Fn(&Path) + Send + Sync + 'static) {
-        *self.on_complete.lock().expect("回调锁中毒") = Some(Box::new(listener));
     }
 
     fn job(&self) -> Option<Arc<Job>> {
         self.running.lock().unwrap().clone()
     }
 
+    pub fn newer_than(&self) -> Option<String> {
+        self.newer_than.lock().unwrap().clone()
+    }
+
     fn last_dir(&self) -> PathBuf {
-        if self.config_dir != self.default_dir {
-            if let Some(path) = fs::read(self.config_dir.join(POINTER))
-                .ok()
-                .and_then(|bytes| serde_json::from_slice::<PathBuf>(&bytes).ok())
-            {
-                return path;
-            }
-        }
-        self.default_dir.clone()
+        self.selected
+            .lock()
+            .unwrap()
+            .clone()
+            .unwrap_or_else(|| self.default_dir.clone())
+    }
+
+    pub fn select(&self, path: PathBuf) {
+        *self.selected.lock().unwrap() = Some(path);
+        *self.running.lock().unwrap() = None;
+        *self.candidate.lock().unwrap() = None;
+        *self.newer_than.lock().unwrap() = None;
+        *self.cached.lock().unwrap() = None;
+    }
+
+    pub async fn changing(&self) -> Result<tokio::sync::MutexGuard<'_, ()>> {
+        let guard = self.control.lock().await;
+        self.idle()?;
+        Ok(guard)
     }
 
     fn saved(&self, dir: &Path) -> Record {
-        match Record::load(dir) {
-            Ok(Some(record)) if self.installed(dir).is_ok() => record,
-            Ok(None) if dir == self.default_dir && !self.config_dir.join(POINTER).exists() => {
-                Record::default()
+        let read = || -> Result<Record> {
+            check_volume(dir)?;
+            ensure!(
+                dir.is_dir() || (!dir.try_exists()? && dir == self.default_dir),
+                "数据集目录不可用，请检查磁盘。"
+            );
+            let m = self.installed(dir)?;
+            let mut record = Record::load(dir)?.unwrap_or_default();
+            if record.state != State::Running {
+                let found = local::inspect(dir, &m);
+                record.completed = found.completed;
+                if record.state == State::Absent && !record.completed.is_empty() {
+                    record.state = State::Done;
+                    record.names = record
+                        .completed
+                        .iter()
+                        .filter(|n| *n != FONT)
+                        .cloned()
+                        .collect();
+                }
             }
-            _ => Record {
-                state: State::Missing,
-                error: Some("找不到此版本的下载记录，请检查磁盘或更换目录。".into()),
-                ..Default::default()
-            },
-        }
+            Ok(record)
+        };
+        read().unwrap_or_else(|e| Record {
+            state: State::Missing,
+            error: Some(format!("{e:#}")),
+            ..Default::default()
+        })
     }
 
     /// 可用的已下载分集目录。其他文件仍可以从固定的在线清单读取。
     pub fn available_dir(&self) -> Option<PathBuf> {
         let dir = self.last_dir();
-        let names = available(&dir).ok().flatten()?;
-        (!names.is_empty()).then_some(dir)
+        crate::site::dataset_problem(Some(&dir))
+            .is_none()
+            .then_some(dir)
     }
 
     /// 只读取固定下载清单中的路径。线上文件在进入 WebView 前校验长度与 SHA-256。
@@ -462,6 +503,9 @@ impl Downloader {
     }
 
     pub fn installed_version(&self, dir: &Path) -> Option<String> {
+        if !dir.join(RECORD).is_file() {
+            return local::version(dir);
+        }
         let m = self.installed(dir).ok()?;
         (!m.version.is_empty()).then(|| m.version.clone())
     }
@@ -469,7 +513,10 @@ impl Downloader {
     pub fn status(&self) -> Status {
         let mut active = vec![];
         let mut speed = 0;
-        let (dir, mut record, target_version) = if let Some(job) = self.job() {
+        let active_job = self
+            .job()
+            .filter(|job| job.progress.lock().unwrap().record.state != State::Done);
+        let (dir, mut record, target_version) = if let Some(job) = active_job {
             let p = job.progress.lock().unwrap();
             if p.record.state == State::Running {
                 active = p.active.clone();
@@ -490,7 +537,8 @@ impl Downloader {
         };
         if record.state != State::Running
             && record.state != State::Absent
-            && !dir.join(RECORD).is_file()
+            && record.state != State::Missing
+            && !dir.is_dir()
         {
             record.state = State::Missing;
             record.error = Some("下载目录不可用，请检查磁盘。".into());
@@ -506,15 +554,31 @@ impl Downloader {
             }
             record.revision = manifest.revision.clone();
         }
+        let local_only = !dir.join(RECORD).is_file() && record.state == State::Done;
+        let version = local::version(&dir)
+            .filter(|v| {
+                local_only || release::number(v).ok() > release::number(&manifest.version).ok()
+            })
+            .unwrap_or_else(|| {
+                if local_only {
+                    String::new()
+                } else {
+                    manifest.version.clone()
+                }
+            });
         Status {
-            dir: (record.state != State::Absent).then(|| dir.display().to_string()),
+            dir: Some(dir.display().to_string()),
+            newer_than: self.newer_than(),
+            local_only,
             default_dir: self.default_dir.display().to_string(),
             volume: volume(&dir),
             free: free_space(&dir),
-            ready: record.ready() && crate::site::dataset_problem(Some(&dir)).is_none(),
+            // 更新暂存期间，旧版仍由阅读器提供，即使比对发现需要修复的文件。
+            ready: (record.ready() || target_version.is_some())
+                && crate::site::dataset_problem(Some(&dir)).is_none(),
             groups: manifest.groups.clone(),
             catalog_bytes: manifest.files[manifest.catalog].size,
-            version: manifest.version.clone(),
+            version,
             can_check: self.manifest.base == release::base(&self.manifest.revision),
             target_version,
             offer: offer.map(|c| c.offer.clone()),
@@ -522,13 +586,6 @@ impl Downloader {
             speed,
             record,
         }
-    }
-
-    pub fn status_at(&self, dir: &Path) -> Status {
-        let mut status = self.status();
-        status.volume = volume(dir);
-        status.free = free_space(dir);
-        status
     }
 
     fn prepare(
@@ -540,8 +597,17 @@ impl Downloader {
         let plan = manifest.plan(&names)?;
         check_volume(dir)?;
         ensure!(!dir.is_symlink(), "下载目录不能是符号链接");
+        ensure!(
+            dir == self.default_dir || dir.is_dir(),
+            "数据集目录不可用，请检查磁盘。"
+        );
+        ensure!(
+            !local::newer(dir, &manifest.version)?,
+            "本地版本更新，已保留本地数据。"
+        );
         fs::create_dir_all(dir).context("创建下载目录失败")?;
-        if !dir.join(RECORD).try_exists()? {
+        let found = local::inspect(dir, manifest);
+        if !dir.join(RECORD).try_exists()? && !found.recognized {
             let index = dir.join(".index.json");
             if index.try_exists()? {
                 ensure!(!index.is_symlink(), "文件索引不能是符号链接");
@@ -560,7 +626,7 @@ impl Downloader {
                         name == ".DS_Store"
                             || name == ".kxzd.lock"
                             || name == ".kxzd-modelscope.json.tmp",
-                        "这个目录已经有文件，请选择空目录或同版本下载目录"
+                        "这个目录已经有文件，请选择空目录或有效的数据集目录"
                     );
                 }
             }
@@ -577,13 +643,21 @@ impl Downloader {
             names,
             state: State::Running,
             files: plan.len(),
-            completed: previous.completed,
+            completed: found.completed,
             ..Default::default()
         };
         let mut needed = 0;
+        let keep_fonts = record.completed.iter().any(|n| n == FONT);
         for i in plan {
             let file = &manifest.files[i];
             record.total += file.size;
+            // 普通补下载只复用本地已校验的字体。换成远端版本需要显式下载更新。
+            if keep_fonts && file.group() == Some(FONT) {
+                record.finished += 1;
+                record.reused += 1;
+                record.bytes += file.size;
+                continue;
+            }
             if !fs::metadata(dir.join(&file.path)).is_ok_and(|m| m.len() == file.size) {
                 let partial =
                     fs::metadata(dir.join(format!("{}.part", file.path))).map_or(0, |m| m.len());
@@ -592,11 +666,6 @@ impl Downloader {
         }
         if let Some(reason) = space_problem(free_space(dir), needed, dir) {
             anyhow::bail!(reason);
-        }
-        if self.config_dir != self.default_dir {
-            check_volume(&self.config_dir)?;
-            fs::create_dir_all(&self.config_dir)?;
-            replace(&self.config_dir.join(POINTER), &dir)?;
         }
         self.save_manifest(dir, manifest)?;
         record.save(dir)?;
@@ -611,22 +680,28 @@ impl Downloader {
         let _guard = self.control.lock().await;
         self.idle().map_err(|e| e.to_string())?;
         let dir = dir.unwrap_or_else(|| self.last_dir());
+        if dir != self.last_dir() {
+            return Err("数据集目录已更改".into());
+        }
         let worker = self.clone();
         let path = dir.clone();
         let (record, lock, manifest) = tokio::task::spawn_blocking(move || -> Result<_> {
             check_volume(&path)?;
             update::recover_if_needed(&path)?;
             let mut manifest = worker.installed(&path)?;
-            if !path.join(RECORD).try_exists()? && !path.join(".index.json").try_exists()? {
+            ensure!(
+                worker.newer_than.lock().unwrap().is_none(),
+                "本地版本更新，无需下载。"
+            );
+            if !path.join(RECORD).try_exists()? {
                 let fresh = worker
                     .candidate
                     .lock()
                     .unwrap()
                     .as_ref()
-                    .filter(|c| c.offer.fresh)
+                    .filter(|c| c.dir == path && (c.offer.fresh || c.offer.files == 0))
                     .map(|c| c.target.clone());
-                manifest = fresh
-                    .unwrap_or_else(|| worker.installed(&worker.last_dir()).unwrap_or(manifest));
+                manifest = fresh.unwrap_or(manifest);
             }
             let names = names.unwrap_or_else(|| worker.saved(&path).names);
             let (record, lock) = worker.prepare(&path, names, &manifest)?;
@@ -650,7 +725,13 @@ impl Downloader {
 
     pub async fn resume_on_launch(self: &Arc<Self>) {
         let dir = self.last_dir();
-        let saved = self.saved(&dir);
+        if let Err(e) = update::recover_if_needed(&dir) {
+            tracing::warn!("恢复上次数据集更新失败 {e:#}");
+            return;
+        }
+        let Ok(Some(saved)) = Record::load(&dir) else {
+            return;
+        };
         if saved.state == State::Running {
             if let Err(error) = self
                 .start(Some(dir.clone()), Some(saved.names.clone()))
@@ -680,7 +761,7 @@ impl Downloader {
         };
         let mut p = job.progress.lock().unwrap();
         let mut snapshot = p.snapshot();
-        let committed = job.install.is_some() && snapshot.revision == job.manifest.revision;
+        let committed = job.install.is_some() && snapshot.transaction.is_some();
         snapshot.state = if job.stop.is_cancelled() && !committed {
             State::Paused
         } else if let Err(error) = result {
@@ -693,11 +774,6 @@ impl Downloader {
             if let Err(error) = snapshot.save(&job.dir) {
                 snapshot.state = State::Failed;
                 snapshot.error = Some(format!("保存下载记录失败 {error}"));
-            }
-        }
-        if snapshot.state == State::Done && snapshot.ready() && !snapshot.names.is_empty() {
-            if let Some(listener) = self.on_complete.lock().unwrap().as_ref() {
-                listener(job.root());
             }
         }
         drop(lock);
@@ -714,7 +790,17 @@ impl Downloader {
             if job.stop.is_cancelled() {
                 break;
             }
-            self.several(job, &group.indices).await?;
+            let keep_fonts = index == 0
+                && job
+                    .progress
+                    .lock()
+                    .unwrap()
+                    .record
+                    .completed
+                    .contains(&group.name);
+            if !keep_fonts {
+                self.several(job, &group.indices).await?;
+            }
             if job.stop.is_cancelled() {
                 break;
             }

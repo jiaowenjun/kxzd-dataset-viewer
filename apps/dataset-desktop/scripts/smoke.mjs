@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import http from 'node:http'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
@@ -51,7 +52,7 @@ await writeFile(join(dataset, 'data/catalog.json'), '{"collections":[]}')
 await writeFile(join(dataset, 'images', '00.总目', '00_0004_L.jpg'), 'ok')
 
 // ---- 本地的假下载来源 ----
-// 挂起原图的前两次请求，等进程重启并确认恢复后再放行。
+// 阅读器也会预取首页原图。只在续传测试期间挂起原图，等下载任务恢复后再放行。
 const startSource = async () => {
   const files = [
     ['fonts/font.ttf', 'font'],
@@ -70,7 +71,7 @@ const startSource = async () => {
     })],
   ].map(([name, value]) => ({ name, bytes:Buffer.from(value) }))
   const waiting = []
-  let held = 0
+  let holding = false
   const server = http.createServer((request, response) => {
     const name = decodeURIComponent(request.url.slice(1))
     const item = files.find(item => item.name === name)
@@ -88,8 +89,7 @@ const startSource = async () => {
       })
       response.end(item.bytes.subarray(start))
     }
-    if (name === 'data/子集/images/1.jpg' && held < 2) {
-      held++
+    if (name === 'data/子集/images/1.jpg' && holding) {
       waiting.push(respond)
       return
     }
@@ -104,8 +104,12 @@ const startSource = async () => {
   }))
   return {
     manifest,
-    held: () => held,
-    release: () => waiting.splice(0).forEach(respond => respond()),
+    hold: () => { holding = true },
+    held: () => waiting.length,
+    release: () => {
+      holding = false
+      waiting.splice(0).forEach(respond => respond())
+    },
     close: () => new Promise(done => server.close(done)),
   }
 }
@@ -182,12 +186,8 @@ const downloadStatus = async (instance, ready, message) => {
   return status
 }
 
-// 等到条件成立
-const waitUntil = async (ready, message) => {
-  const deadline = Date.now() + 30_000
-  while (!(await ready()) && Date.now() < deadline) await sleep(100)
-  expect(await ready(), message)
-}
+const waitingForImage = status => status.state === 'running' && status.finished === 5 &&
+  status.active.some(file => file.path === 'data/子集/images/1.jpg')
 
 const stop = async (instance) => {
   if (instance.exited) return
@@ -245,6 +245,7 @@ try {
   // ---- 3. 下载数据集：关窗之后接着下，本地资源优先，其他分集在线读取 ----
   const config = join(scratch, '配置 目录')
   const downloadEnv = { KXZD_DATASET_DIR: notADataset, KXZD_CONFIG_DIR: config, KXZD_DOWNLOAD_MANIFEST: source.manifest }
+  source.hold()
   const downloading = await launch([], downloadEnv)
   current = downloading
   try {
@@ -253,20 +254,20 @@ try {
     // 别的网页发不出带自定义头的请求
     expect((await fetch(`${downloading.origin}/__app/download/start`, { method: 'POST' })).status === 403, '不带自定义头的请求应该被拒绝')
     expect((await post(downloading, '/__app/download/start', { names: ['子集'] })).state === 'running', '开始下载后状态应是 running')
-    await waitUntil(() => source.held() >= 1, '挂起的原图一直没有被请求')
+    await downloadStatus(downloading, status => waitingForImage(status) && source.held() > 0, '下载任务没有等到挂起的原图')
   } finally {
     // 关窗：下载还在进行
     await stop(downloading)
   }
 
   // 再启动：自己接着下（进度记录写着没暂停）
+  const beforeRestart = source.held()
   const resumed = await launch([], downloadEnv)
   current = resumed
   try {
     await stateOf(resumed)
-    const status = await downloadStatus(resumed, status => status.state === 'running' && status.dir, '重新启动后没有接着下')
+    const status = await downloadStatus(resumed, status => waitingForImage(status) && source.held() > beforeRestart, '重新启动后没有继续请求挂起的原图')
     expect(status.files === 6 && status.names.join() === '子集', `清单不对：${JSON.stringify(status)}`)
-    await waitUntil(() => source.held() >= 2, '接着下时没有再来要挂起的原图')
     const before = await get(resumed, '/')
     expect(await hasMarketingHomepage(resumed, before) && before.text.includes('class="kxzd-dl"'), '下载期间仍应显示 Web 首页和下载面板')
 
@@ -285,11 +286,10 @@ try {
     const scan = await get(resumed, '/data/子集/images/1.jpg')
     expect(scan.status === 200 && scan.text === 'jpg 312', `下好的原图读不到：${scan.status} ${scan.text}`)
     expect((await get(resumed, '/data/丑集/images/2.jpg')).text === 'online scan', '未下载分集仍应在线读取')
-    // 目录记住了，下次启动直接进这个数据集
-    const settings = JSON.parse(await readFile(join(config, 'settings.json'), 'utf8'))
-    expect(resolve(settings.datasetDir) === resolve(done.dir), `没有记住下好的目录：${JSON.stringify(settings)}`)
+    // 下载完成不会隐式改写数据集配置，目录由下载器页面的“更改…”显式设置
     const state = await getJson(resumed, '/__app/state')
-    expect(!state.problem && resolve(state.datasetDir) === resolve(done.dir), `当前数据集不是下好的那个：${JSON.stringify(state)}`)
+    expect(!existsSync(join(config, 'settings.json')), '下载完成不应写入目录配置')
+    expect(resolve(state.datasetDir) === resolve(notADataset) && !state.problem && resolve(done.dir) === resolve(notADataset), `数据集配置被隐式改写：${JSON.stringify(state)}`)
     console.log(`下载数据集：通过 ${JSON.stringify(done)}`)
   } finally {
     await stop(resumed)

@@ -84,8 +84,7 @@ pub struct Server {
     /// 勘误记录集中保存在 Web 服务端，桌面端只做代理。
     corrections_client: reqwest::Client,
     corrections_url: reqwest::Url,
-    rejected: RwLock<Option<String>>,
-    /// 数据集换成另一个可用目录后的回调（记住目录、刷新菜单等）。
+    /// 数据集目录更改后的回调，用于保存配置。
     changed: RwLock<Option<DatasetListener>>,
 }
 
@@ -94,7 +93,7 @@ pub fn absolute(path: PathBuf) -> PathBuf {
     std::path::absolute(&path).unwrap_or(path)
 }
 
-// 每次成功选择都换标识。目录与标识一起加锁，不能把旧标识发给新目录。
+// 每次更改目录都换标识。目录与标识一起加锁，不能把旧标识发给新目录。
 fn new_dataset_id() -> String {
     format!("{:032x}", fastrand::u128(..))
 }
@@ -107,16 +106,19 @@ impl Server {
         downloader: Arc<Downloader>,
         pick_folder: PickFolder,
     ) -> Self {
+        let dataset = dataset.map(absolute);
+        if let Some(dir) = &dataset {
+            downloader.select(dir.clone());
+        }
         Self {
             port,
             assets,
             downloader,
             pick_folder,
-            dataset: RwLock::new((dataset.map(absolute), new_dataset_id())),
+            dataset: RwLock::new((dataset, new_dataset_id())),
             corrections_client: reqwest::Client::new(),
             corrections_url: reqwest::Url::parse(CORRECTIONS_ENDPOINT)
                 .expect("勘误 API 地址必须是有效 URL"),
-            rejected: RwLock::new(None),
             changed: RwLock::new(None),
         }
     }
@@ -131,8 +133,8 @@ impl Server {
         let html = format!(r#"<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>康熙字典 · ModelScope 分集下载</title></head><body data-download-only>{DOWNLOAD_UI}</body></html>"#);
         respond(html.as_bytes(), "text/html; charset=utf-8")
       }))
-      .route("/__app/download", get(|State(server): State<Arc<Server>>| async move {Json(server.downloader.status())}))
-      .route("/__app/download/start", post(start_in_fixed_dir))
+      .route("/__app/download", get(download_status))
+      .route("/__app/download/start", post(start_download))
       .route("/__app/download/pause", post(pause_download))
       .route("/__app/download/check", post(check_update))
       .route("/__app/download/update", post(apply_update))
@@ -146,8 +148,6 @@ impl Server {
             .route("/assets/{*path}", any(serve_asset))
             .route("/annotations/{*path}", any(serve_annotation))
             .route("/__app/state", get(serve_state))
-            .route("/__app/pick", post(pick_dataset))
-            .route("/__app/open", post(open_dataset))
             .route("/__app/download", get(download_status))
             .route("/__app/download/start", post(start_download))
             .route("/__app/download/pause", post(pause_download))
@@ -161,12 +161,6 @@ impl Server {
             .route("/{*path}", any(serve_file))
             .layer(axum::middleware::from_fn(log_requests))
             .with_state(self.clone())
-    }
-
-    /// 当前可用的数据集目录。选过但不可用（外置盘没接上、不是数据集目录）时
-    /// 为 `None` 时使用固定版本的线上数据源。
-    pub fn usable_dataset(&self) -> Option<PathBuf> {
-        self.source().0
     }
 
     fn source(&self) -> (Option<PathBuf>, String) {
@@ -184,44 +178,25 @@ impl Server {
 
     pub fn snapshot(&self) -> Snapshot {
         let dataset = self.dataset.read().expect("数据集锁中毒").0.clone();
-        let problem = dataset_problem(dataset.as_deref())
-            .or_else(|| self.rejected.read().expect("拒绝记录锁中毒").clone());
+        let problem = dataset_problem(dataset.as_deref());
         Snapshot {
             dataset_dir: dataset.as_ref().map(|path| path.display().to_string()),
             problem,
         }
     }
 
-    /// 交互式切换：目录可用才替换当前数据集并通知监听者；不可用时保持
-    /// 原状，只把原因写进快照。
-    pub fn select(&self, path: Option<PathBuf>) -> Snapshot {
-        let Some(path) = path.map(absolute) else {
-            return self.snapshot();
-        };
-        if let Some(problem) = dataset_problem(Some(&path)) {
-            *self.rejected.write().expect("拒绝记录锁中毒") = Some(problem);
-            return self.snapshot();
-        }
+    /// 下载页选中的目录同时作为数据集目录。目录可以尚未下载完成，
+    /// 因此这里只记住路径，数据资源仍会回退到线上版本。
+    pub fn set_dataset_dir(&self, path: PathBuf) -> Snapshot {
+        let path = absolute(path);
+        self.downloader.select(path.clone());
         *self.dataset.write().expect("数据集锁中毒") = (Some(path), new_dataset_id());
-        *self.rejected.write().expect("拒绝记录锁中毒") = None;
         let snapshot = self.snapshot();
         let changed = self.changed.read().expect("监听者锁中毒").clone();
         if let Some(changed) = changed {
             changed(&snapshot);
         }
         snapshot
-    }
-
-    /// 最近一次被拒绝的目录的原因；换成了别的可用目录之后就清掉。
-    fn rejection(&self) -> Option<String> {
-        self.rejected.read().expect("拒绝记录锁中毒").clone()
-    }
-
-    pub async fn pick(&self) -> Snapshot {
-        match (self.pick_folder)().await {
-            Some(path) => self.select(Some(path)),
-            None => self.snapshot(),
-        }
     }
 
     pub fn url(&self) -> String {
@@ -800,55 +775,12 @@ fn problem(status: StatusCode, message: String) -> Response {
     (status, Json(serde_json::json!({ "error": message }))).into_response()
 }
 
-async fn pick_dataset(State(server): State<Arc<Server>>, headers: HeaderMap) -> Response {
-    if !from_app_page(&headers, server.port) {
-        return StatusCode::FORBIDDEN.into_response();
+/// 在阻塞线程读取目录，避免扫描外置盘时阻塞阅读请求。
+async fn download_status(State(server): State<Arc<Server>>) -> Response {
+    match tokio::task::spawn_blocking(move || server.downloader.status()).await {
+        Ok(status) => Json(status).into_response(),
+        Err(error) => problem(StatusCode::INTERNAL_SERVER_ERROR, error.to_string()),
     }
-    Json(server.pick().await).into_response()
-}
-
-/// 请求体里的目录；不给就是上次的或者默认的。
-#[derive(Deserialize, Default)]
-struct Directory {
-    #[serde(default)]
-    dir: Option<String>,
-}
-
-/// 打开一个已知的数据集目录（至少一个完整正文分集）。不可用时原样回报原因：
-/// 说的是这个目录为什么不行，而不是原来打开着的目录有什么毛病。
-async fn open_dataset(
-    State(server): State<Arc<Server>>,
-    headers: HeaderMap,
-    request: Option<Json<Directory>>,
-) -> Response {
-    if !from_app_page(&headers, server.port) {
-        return StatusCode::FORBIDDEN.into_response();
-    }
-    let Some(dir) = request.and_then(|Json(request)| request.dir) else {
-        return problem(StatusCode::BAD_REQUEST, "没有给出数据集目录".into());
-    };
-    let dir = absolute(PathBuf::from(dir));
-    let snapshot = server.select(Some(dir.clone()));
-    if snapshot.dataset_dir.as_deref() != Some(dir.display().to_string().as_str()) {
-        let reason = server
-            .rejection()
-            .or(snapshot.problem)
-            .unwrap_or_else(|| format!("打不开 {}", dir.display()));
-        return problem(StatusCode::CONFLICT, reason);
-    }
-    Json(snapshot).into_response()
-}
-
-/// 下载数据集的状态。带 `?dir=` 时剩余空间按那个目录算——面板里换了保存目录、
-/// 还没开始下的时候用的；其余字段（到哪一步了、上次的目录）照旧。
-async fn download_status(
-    State(server): State<Arc<Server>>,
-    Query(request): Query<Directory>,
-) -> Json<crate::download::Status> {
-    Json(match request.dir {
-        Some(dir) => server.downloader.status_at(&PathBuf::from(dir)),
-        None => server.downloader.status(),
-    })
 }
 
 #[derive(Default, Deserialize)]
@@ -856,17 +788,6 @@ async fn download_status(
 struct Selection {
     dir: Option<String>,
     names: Option<Vec<String>>,
-}
-
-async fn start_in_fixed_dir(
-    server: State<Arc<Server>>,
-    headers: HeaderMap,
-    request: Option<Json<Selection>>,
-) -> Response {
-    if request.as_ref().is_some_and(|r| r.dir.is_some()) {
-        return StatusCode::FORBIDDEN.into_response();
-    }
-    start_download(server, headers, request).await
 }
 
 /// 开始下载或继续上次的选择。
@@ -879,11 +800,10 @@ async fn start_download(
         return StatusCode::FORBIDDEN.into_response();
     }
     let selection = request.map(|Json(s)| s).unwrap_or_default();
-    match server
-        .downloader
-        .start(selection.dir.map(PathBuf::from), selection.names)
-        .await
-    {
+    if selection.dir.is_some() {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    match server.downloader.start(None, selection.names).await {
         Ok(status) => Json(status).into_response(),
         Err(message) => problem(StatusCode::BAD_REQUEST, message),
     }
@@ -894,7 +814,10 @@ async fn check_update(State(server): State<Arc<Server>>, headers: HeaderMap) -> 
         return StatusCode::FORBIDDEN.into_response();
     }
     match server.downloader.check_update().await {
-        Ok(offer) => Json(offer).into_response(),
+        Ok(Some(offer)) => Json(offer).into_response(),
+        Ok(None) => {
+            Json(serde_json::json!({ "newerThan": server.downloader.newer_than() })).into_response()
+        }
         Err(e) => problem(StatusCode::BAD_REQUEST, format!("{e:#}")),
     }
 }
@@ -930,15 +853,20 @@ async fn pause_download(State(server): State<Arc<Server>>, headers: HeaderMap) -
     Json(server.downloader.status()).into_response()
 }
 
-/// 弹出目录选择框，给下载界面挑保存位置；用户取消时 `dir` 为空。
+/// 弹出目录选择框，给下载界面更改数据集目录；用户取消时 `dir` 为空。
 async fn place_download(State(server): State<Arc<Server>>, headers: HeaderMap) -> Response {
     if !from_app_page(&headers, server.port) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let dir = (server.pick_folder)()
-        .await
-        .map(|path| path.display().to_string());
-    Json(serde_json::json!({ "dir": dir })).into_response()
+    let Some(path) = (server.pick_folder)().await else {
+        return Json(serde_json::json!({ "dir": null })).into_response();
+    };
+    let _guard = match server.downloader.changing().await {
+        Ok(guard) => guard,
+        Err(error) => return problem(StatusCode::CONFLICT, error.to_string()),
+    };
+    server.set_dataset_dir(path.clone());
+    Json(serde_json::json!({ "dir": path.display().to_string() })).into_response()
 }
 
 async fn log_requests(request: Request, next: Next) -> Response {
@@ -1358,7 +1286,7 @@ mod tests {
         )
         .await;
         assert_eq!(catalog.headers()[header::CACHE_CONTROL], "no-store");
-        app.select(Some(b.path().to_owned()));
+        app.set_dataset_dir(b.path().to_owned());
         let other = dataset_id(&router).await;
         assert_ne!(id, other);
         assert_eq!(
@@ -1409,7 +1337,7 @@ mod tests {
                 std::fs::create_dir_all(file.parent().unwrap()).unwrap();
                 std::fs::write(file, bytes).unwrap();
             }
-            app.select(Some(a.path().to_owned()));
+            app.set_dataset_dir(a.path().to_owned());
             let url = format!("/{path}");
             let response = send(&router, "GET", &url).await;
             assert_eq!(
@@ -1430,7 +1358,7 @@ mod tests {
             assert_eq!(cached.status(), StatusCode::NOT_MODIFIED);
             assert_eq!(cached.headers()[header::ETAG], tag);
             assert_eq!(text(cached).await, "");
-            app.select(Some(b.path().to_owned()));
+            app.set_dataset_dir(b.path().to_owned());
             let changed = router.clone().oneshot(revalidate()).await.unwrap();
             assert_ne!(changed.headers()[header::ETAG], tag);
             assert_eq!(text(changed).await, "new");
@@ -1556,7 +1484,7 @@ mod tests {
         );
 
         let dir = dataset(false);
-        server.select(Some(dir.path().to_path_buf()));
+        server.set_dataset_dir(dir.path().to_path_buf());
         assert_eq!(
             text(send(&router, "GET", "/__app/state").await).await,
             state_json(&shown(dir.path()), None)
@@ -1590,104 +1518,26 @@ mod tests {
             let changes = changes.clone();
             move |snapshot| changes.lock().unwrap().push(snapshot.clone())
         });
-        let response = send_from_app(&server.router(), "POST", "/__app/pick").await;
+        let response = send_from_app(&server.router(), "POST", "/__app/download/place").await;
         assert_eq!(
             text(response).await,
-            state_json(&shown(picked.path()), None)
+            serde_json::json!({ "dir": shown(picked.path()) }).to_string()
         );
         assert_eq!(changes.lock().unwrap().len(), 1);
+        assert_eq!(
+            server.snapshot(),
+            Snapshot {
+                dataset_dir: Some(shown(picked.path())),
+                problem: None
+            }
+        );
+        assert_eq!(server.downloader.status().dir, Some(shown(picked.path())));
         let body = text(send(&server.router(), "GET", "/").await).await;
         assert!(body.contains("id=\"dataset-directory\""), "{body}");
     }
 
     #[tokio::test]
-    async fn picking_an_unusable_directory_keeps_the_current_dataset() {
-        let current = dataset(false);
-        let bare = tempfile::tempdir().unwrap();
-        let server = Arc::new(Server::new(
-            39312,
-            Some(current.path().to_path_buf()),
-            Arc::new(TestAssets),
-            idle(),
-            picker(Some(bare.path())),
-        ));
-        let changes = Arc::new(std::sync::Mutex::new(Vec::new()));
-        server.set_listener({
-            let changes = changes.clone();
-            move |_| changes.lock().unwrap().push(())
-        });
-        let snapshot = server.pick().await;
-        assert_eq!(snapshot.dataset_dir, Some(shown(current.path())));
-        assert_eq!(
-            snapshot.problem,
-            Some(format!(
-                "不是数据集目录，根下没有 data/catalog.json 或已组装的查看器站点：{}",
-                shown(bare.path())
-            ))
-        );
-        assert!(changes.lock().unwrap().is_empty());
-        assert!(text(send(&server.router(), "GET", "/").await)
-            .await
-            .contains("<body>viewer"));
-    }
-
-    #[tokio::test]
-    async fn a_rejected_first_pick_leaves_no_dataset_selected() {
-        let bare = tempfile::tempdir().unwrap();
-        let server = Server::new(
-            39312,
-            None,
-            Arc::new(TestAssets),
-            idle(),
-            picker(Some(bare.path())),
-        );
-        let snapshot = server.pick().await;
-        assert_eq!(snapshot.dataset_dir, None);
-        assert!(snapshot.problem.unwrap().contains(&shown(bare.path())));
-    }
-
-    #[tokio::test]
-    async fn cancelling_the_picker_changes_nothing() {
-        let dir = dataset(false);
-        let server = server(Some(dir.path()));
-        let changes = Arc::new(std::sync::Mutex::new(Vec::new()));
-        server.set_listener({
-            let changes = changes.clone();
-            move |_| changes.lock().unwrap().push(())
-        });
-        assert_eq!(
-            server.pick().await,
-            Snapshot {
-                dataset_dir: Some(shown(dir.path())),
-                problem: None
-            }
-        );
-        assert!(changes.lock().unwrap().is_empty());
-    }
-
-    #[tokio::test]
-    async fn select_replaces_the_dataset_and_clears_an_earlier_rejection() {
-        let bare = tempfile::tempdir().unwrap();
-        let server = Arc::new(Server::new(
-            39312,
-            None,
-            Arc::new(TestAssets),
-            idle(),
-            picker(Some(bare.path())),
-        ));
-        server.pick().await;
-        let dir = dataset(false);
-        assert_eq!(
-            server.select(Some(dir.path().to_path_buf())),
-            Snapshot {
-                dataset_dir: Some(shown(dir.path())),
-                problem: None
-            }
-        );
-    }
-
-    #[tokio::test]
-    async fn pick_only_answers_the_app_page() {
+    async fn changing_the_dataset_directory_only_answers_the_app_page() {
         let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let counting: PickFolder = {
             let calls = calls.clone();
@@ -1704,7 +1554,9 @@ mod tests {
             counting,
         ));
         assert_eq!(
-            send(&server.router(), "POST", "/__app/pick").await.status(),
+            send(&server.router(), "POST", "/__app/download/place")
+                .await
+                .status(),
             StatusCode::FORBIDDEN
         );
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
@@ -1730,10 +1582,7 @@ mod tests {
         .await;
         let value: serde_json::Value = serde_json::from_str(&text(asked).await).unwrap();
         assert!(value["free"].is_u64());
-        assert_eq!(
-            value["volume"],
-            server.downloader.status_at(elsewhere.path()).volume
-        );
+        assert_eq!(value["volume"], server.downloader.status().volume);
     }
 
     #[tokio::test]
@@ -1745,8 +1594,6 @@ mod tests {
             ("POST", "/__app/download/place"),
             ("POST", "/__app/download/check"),
             ("POST", "/__app/download/update"),
-            ("POST", "/__app/open"),
-            ("POST", "/__app/pick"),
         ] {
             assert_eq!(
                 send(&router, method, uri).await.status(),
@@ -1794,6 +1641,35 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn changing_the_dataset_also_changes_the_download_destination() {
+        let (_source, downloader) = live().await;
+        let picked = tempfile::tempdir().unwrap();
+        let server = Arc::new(Server::new(
+            39312,
+            None,
+            Arc::new(TestAssets),
+            downloader.clone(),
+            picker(Some(picked.path())),
+        ));
+        let router = server.router();
+        let response = send_from_app(&router, "POST", "/__app/download/place").await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let response = router
+            .oneshot(app_request(
+                "POST",
+                "/__app/download/start",
+                Some(serde_json::json!({"names":["子集"]})),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let done = settle(&downloader).await;
+        assert_eq!(done.dir, Some(shown(picked.path())));
+        assert!(picked.path().join("data/子集/images/1.jpg").is_file());
+        assert!(server.snapshot().problem.is_none());
+    }
+
+    #[tokio::test]
     async fn starting_a_download_into_an_occupied_directory_explains_why() {
         let (_source, downloader) = live().await;
         let server = Arc::new(Server::new(
@@ -1814,15 +1690,15 @@ mod tests {
             ))
             .await
             .unwrap();
-        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-        let error: serde_json::Value = serde_json::from_str(&text(response).await).unwrap();
-        assert!(
-            error["error"].as_str().unwrap().contains("已经有文件"),
-            "{error}"
-        );
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        server.set_dataset_dir(occupied.path().to_owned());
+        let blocked = send_from_app(&server.router(), "POST", "/__app/download/start").await;
+        assert_eq!(blocked.status(), StatusCode::BAD_REQUEST);
+        assert!(text(blocked).await.contains("已经有文件"));
         assert_eq!(downloader.status().record.state, DownloadState::Absent);
 
-        // 不给目录就下到默认目录
+        let empty = tempfile::tempdir().unwrap();
+        server.set_dataset_dir(empty.path().to_owned());
         let response = server
             .router()
             .oneshot(app_request("POST", "/__app/download/start", None))
@@ -1833,38 +1709,24 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn opening_an_unusable_directory_says_why_that_one_was_refused() {
-        // 当前选中的目录也不可用时，拒绝信息仍说明新选目录的问题
+    async fn changing_to_an_unusable_directory_keeps_its_problem_visible() {
+        // 下载页可以先记下空目录，下载完成前继续回退到线上数据
         let occupied = tempfile::tempdir().unwrap();
         std::fs::write(occupied.path().join("note.txt"), "x").unwrap();
-        let missing = absolute(Path::new("/nonexistent/kxzd-site").to_path_buf());
         let server = Arc::new(Server::new(
             39312,
-            Some(missing.clone()),
+            None,
             Arc::new(TestAssets),
             idle(),
             picker(None),
         ));
-        let response = server
-            .router()
-            .oneshot(app_request(
-                "POST",
-                "/__app/open",
-                Some(serde_json::json!({ "dir": occupied.path() })),
-            ))
-            .await
-            .unwrap();
-        assert_eq!(response.status(), StatusCode::CONFLICT);
-        let error: serde_json::Value = serde_json::from_str(&text(response).await).unwrap();
-        let error = error["error"].as_str().unwrap();
-        assert!(
-            error.contains("不是数据集目录") && error.contains(&shown(occupied.path())),
-            "{error}"
-        );
-        // 没换成：打开着的还是原来那个
+        let snapshot = server.set_dataset_dir(occupied.path().to_path_buf());
+        assert!(snapshot.problem.as_deref().is_some_and(
+            |error| error.contains("不是数据集目录") && error.contains(&shown(occupied.path()))
+        ),);
         assert_eq!(
             server.snapshot().dataset_dir.as_deref(),
-            Some(missing.display().to_string().as_str())
+            Some(occupied.path().display().to_string().as_str())
         );
     }
 
@@ -1923,22 +1785,13 @@ mod tests {
             "未下载分集回落到在线源"
         );
 
-        // 换成下好的数据集：服务层照选目录的路走，记目录、刷新菜单都由监听做
+        // 下载页的“更改”会把目录记为当前数据集；下载完成后由同一目录提供本地资源
         let opened = Arc::new(std::sync::Mutex::new(Vec::new()));
         server.set_listener({
             let opened = opened.clone();
             move |snapshot| opened.lock().unwrap().push(snapshot.dataset_dir.clone())
         });
-        let response = router
-            .clone()
-            .oneshot(app_request(
-                "POST",
-                "/__app/open",
-                Some(serde_json::json!({ "dir": dir })),
-            ))
-            .await
-            .unwrap();
-        let snapshot: Snapshot = serde_json::from_str(&text(response).await).unwrap();
+        let snapshot = server.set_dataset_dir(dir.to_path_buf());
         assert_eq!(
             snapshot,
             Snapshot {
@@ -2015,43 +1868,19 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn opening_a_directory_that_is_not_a_dataset_says_why() {
+    async fn changing_to_a_directory_that_is_not_a_dataset_reports_why() {
         let server = server(None);
         let bare = tempfile::tempdir().unwrap();
-        let router = server.router();
-        let response = router
-            .clone()
-            .oneshot(app_request(
-                "POST",
-                "/__app/open",
-                Some(serde_json::json!({ "dir": bare.path() })),
-            ))
-            .await
-            .unwrap();
-        // 没换成：回 409，说的是这个目录为什么不行
-        assert_eq!(response.status(), StatusCode::CONFLICT);
-        let error: serde_json::Value = serde_json::from_str(&text(response).await).unwrap();
+        let snapshot = server.set_dataset_dir(bare.path().to_path_buf());
         assert_eq!(
-            error["error"],
-            format!(
-                "不是数据集目录，根下没有 data/catalog.json 或已组装的查看器站点：{}",
-                shown(bare.path())
-            )
-        );
-        assert_eq!(
-            server.snapshot(),
+            snapshot,
             Snapshot {
-                dataset_dir: None,
+                dataset_dir: Some(shown(bare.path())),
                 problem: Some(format!(
                     "不是数据集目录，根下没有 data/catalog.json 或已组装的查看器站点：{}",
                     shown(bare.path())
                 ))
             }
-        );
-        // 不给目录
-        assert_eq!(
-            send_from_app(&router, "POST", "/__app/open").await.status(),
-            StatusCode::BAD_REQUEST
         );
     }
 
@@ -2099,7 +1928,7 @@ mod tests {
         assert!(root.join("fonts/font.ttf").is_file());
         assert!(!root.join("data").exists());
         assert!(!status.ready);
-        assert!(host.usable_dataset().is_none());
+        assert!(host.source().0.is_none());
         std::fs::write(root.join("fonts/font.ttf.part"), "partial").unwrap();
         std::fs::write(root.join("fonts/other.ttf"), "extra").unwrap();
         std::fs::write(root.join("fonts.css"), "extra").unwrap();
