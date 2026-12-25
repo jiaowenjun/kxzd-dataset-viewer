@@ -9,7 +9,7 @@ import { clearReaderSelection, CORRECTION_ID_PARAM, correctionsHref, matchingRea
 
 const server = await createServer({
   root: appRoot, configFile: false, cacheDir: join(generatedDataDir(), '.vite-corrections-test'),
-  resolve: { alias: { '@': join(appRoot, 'src') } },
+  resolve: { alias: { '@': join(appRoot, 'src'), 'virtual:kxzd/toc-data': join(generatedDataDir(), 'toc-data.json') } },
   define: { 'import.meta.env.VITE_APP_VERSION': '"9.9.9"', 'import.meta.env.VITE_BUILD_DATE': '"2000-01-02"' },
   server: { middlewareMode: true, watch: null, ws: false }, optimizeDeps: { noDiscovery: true },
 })

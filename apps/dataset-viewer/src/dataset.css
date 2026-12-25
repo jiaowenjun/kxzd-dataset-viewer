@@ -487,30 +487,11 @@ textarea.ocr-text { max-width: var(--ocr-text-max, none); }
 .proof-panel header > button:hover { background: var(--accent); color: var(--float-accent); }
 .proof-panel header > button:focus-visible { outline: 2px solid var(--float-accent); }
 .proof-body {
-  display: flex; align-items: flex-start; gap: 28px; border-top: 1px solid var(--dataset-glass-border);
+  --crop-max-height: max(1px, 100dvh - 220px);
+  border-top: 1px solid var(--dataset-glass-border);
   margin-top: 8px; padding-top: 10px; user-select: none; -webkit-user-select: none;
 }
-.proof-body > p { flex: 1; }
-.proof-pair { display: flex; justify-content: center; gap: 28px; }
-.proof-pair figure { display: flex; align-items: center; flex-direction: column; }
-.proof-location {
-  flex: none; align-self: stretch; display: flex; align-items: center; justify-content: center; order: -1;
-  padding: 2px 0;
-  writing-mode: vertical-rl; text-orientation: upright; white-space: nowrap;
-  font-family: "GujiLarge", "GujiPlane0", "GujiPlane2", "GujiPlaneF", "康熙傳承版 KangXiZiDian.com", "HanaMinA", serif;
-  font-size: 20px; font-weight: 500; line-height: 1.4; letter-spacing: 0.06em;
-}
-.proof-location-sep { color: var(--muted-foreground); }
-@media (min-width: 721px) {
-  .proof-body, .proof-pair { gap: 32px; }
-}
-.proof-body--actions-below { display: grid; grid-template-columns: 28px minmax(0, 1fr); row-gap: 12px; }
-.proof-body--actions-below > .proof-location { grid-column: 1; grid-row: 1; }
-.proof-body--actions-below > :is(.proof-pair, p) { grid-column: 2; grid-row: 1; }
-.proof-controls { grid-column: 1 / -1; display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 8px; }
-@media (max-width: 560px) {
-  .proof-body--actions-below, .proof-body--actions-below .proof-pair { column-gap: 12px; }
-}
+.proof-controls { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .proof-actions { display: flex; gap: 8px; }
 .proof-actions button {
   flex: 1 1 0; height: 30px; padding: 0 10px; border: 1px solid var(--float-line); border-radius: 8px;
@@ -524,29 +505,6 @@ textarea.ocr-text { max-width: var(--ocr-text-max, none); }
 .proof-actions button:disabled { opacity: 0.45; cursor: default; pointer-events: none; }
 .proof-submit-error { margin: 0; color: #a34c4c !important; font-size: 12px !important; line-height: 1.4; text-align: left !important; }
 .dark .proof-submit-error { color: #df9b9b !important; }
-.proof-crop {
-  position: relative; overflow: hidden; isolation: isolate; pointer-events: none;
-  outline: 1px solid var(--dataset-glass-border); outline-offset: -1px;
-}
-.proof-crop canvas { width: 100%; height: 100%; }
-.proof-sheet { position: absolute; left: 0; top: 0; transform-origin: top left; }
-.proof-sheet .page-register { display: none; }
-.proof-render-dimmed .proof-sheet .ocr-sheet [data-cell-id],
-.proof-render-dimmed .proof-sheet .ocr-sheet .m-book[data-dimmed] {
-  color: color-mix(in srgb, var(--dataset-ink) 24%, transparent);
-}
-/* 对照面板里选中的字格不加阅读器的黄底，压不压暗都一样。 */
-.proof-crop .proof-sheet .ocr-sheet [data-cell-id][data-selected] {
-  color: var(--dataset-ink); background-color: transparent; background-image: none;
-}
-.proof-mask { position: absolute; inset: 0; overflow: hidden; mask-size: 100% 100%; mask-repeat: no-repeat; }
-.proof-dim { position: absolute; inset: 0; background: rgb(0 0 0 / 40%); mask-size: 100% 100%; mask-repeat: no-repeat; }
-.proof-cell-markers { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.proof-cell-markers polygon { fill: none; stroke-width: 3px; stroke-linejoin: round; }
-.proof-cell-markers [role="button"] { pointer-events: fill; cursor: pointer; }
-.proof-cell-markers [data-marked] { stroke: #f09696; }
-.proof-cell-markers [role="button"]:focus-visible { outline: none; stroke-dasharray: 3 2; }
-.proof-cell-markers [role="button"]:focus-visible:not([data-marked]) { stroke: var(--float-accent); }
 
 /* OCR 文本切武英殿体：三个平面之后仍回退到原宋体栈，未覆盖的码位不缺字 */
 [data-render-small-font="wuyingdian"] .ocr-text {

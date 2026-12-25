@@ -312,7 +312,8 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, cssFonts, ...
       )}
       {!panel && reserveOcr && <div className="ocr-pane ocr-pending" aria-hidden="true" />}
       {proof && selection && layout && props.annotations.data &&
-        <ProofreadDialog scan={view.scan.ref} data={props.annotations.data} layout={layout} selection={selection}
+        <ProofreadDialog scan={view.scan.ref} data={props.annotations.data}
+          missingCoordinates={selection.cellIds.size > selection.polygons.length}
           range={proof} directory={props.directory} place={props.place}
           cssFonts={cssFonts} onClose={() => { setRange({ ...proof }); setProof(null) }} />}
     </>

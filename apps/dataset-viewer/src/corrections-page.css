@@ -53,15 +53,6 @@
 .correction-record-dialog { overflow: auto; }
 .correction-record-dialog .proof-body { user-select: text; -webkit-user-select: text; }
 .correction-record-dialog .proof-panel header .correction-status { margin-left: 4px; }
-.correction-record-pair { min-width: 0; }
-.correction-record-pair figure { flex: none; min-width: 0; gap: 8px; }
-.correction-record-pair figcaption {
-  width: 100%; color: var(--correction-muted); font-size: 12px; font-weight: 550;
-  text-align: center; overflow-wrap: anywhere;
-}
-.correction-real-crop canvas { display: block; }
-.correction-preview-message { flex: 1; margin: 44px 12px; color: var(--correction-muted); text-align: center; }
-.correction-preview-message--error { color: #a34c4c; }
 @media (max-width: 720px) {
   .corrections-page { padding-inline: max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-left)); }
   .corrections-content { margin-top: 50px; }

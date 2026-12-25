@@ -1,10 +1,10 @@
 import { ocrPaper, sheetScan } from './ocr-paper.ts'
-import type { OcrText } from './ocr-selection.ts'
+import { graphemes, type OcrRange, type OcrText } from './ocr-selection.ts'
 import { grid, type Item, type LayoutCell, type PageLayout } from './renderer/page-layout.ts'
 import type { Polygon } from './scan-annotations.ts'
 import type { Size } from './scan-zoom.ts'
 
-type Crop = Size & { x: number; y: number }
+export type CropBounds = Size & { x: number; y: number }
 type Selection = { cellIds: ReadonlySet<string>; polygons: Polygon[] }
 type GridBox = [number, number, number, number]
 
@@ -20,7 +20,7 @@ type ImplicitSpace = {
   scanPolygon: Polygon | null
 }
 
-export function cropBounds(polygons: Polygon[], page: Size, padding: number): Crop | null {
+export function cropBounds(polygons: Polygon[], page: Size, padding: number): CropBounds | null {
   const points = polygons.flat()
   if (!points.length) return null
   const xs = points.map(([x]) => x)
@@ -101,7 +101,7 @@ function renderGrid(page: number, layout: PageLayout) {
   return { x: (col: number) => left + col * paper.unit, y: (row: number) => top + row * paper.unitV }
 }
 
-export function cropContext(page: number, layout: PageLayout, bounds: Crop, dimOutside?: ReadonlySet<string>): PageLayout {
+export function cropContext(page: number, layout: PageLayout, bounds: CropBounds, dimOutside?: ReadonlySet<string>): PageLayout {
   const { x, y } = renderGrid(page, layout)
   const intersects = ([left, top, right, bottom]: [number, number, number, number]) =>
     x(right) > bounds.x && x(left) < bounds.x + bounds.width &&
@@ -195,8 +195,8 @@ function withImplicitSpaces(layout: PageLayout, spaces: ImplicitSpace[]): PageLa
 }
 
 // 勘误预览按版面读序纳入选中内容之间未建档的空格，普通文本选区映射保持不变。
-export function proofreadSelection(ocr: OcrText, layout: PageLayout, selection: Selection) {
-  const positioned = positionedCells(layout)
+export function proofreadSelection(ocr: OcrText, layout: PageLayout | null, selection: Selection) {
+  const positioned = layout ? positionedCells(layout) : []
   const spaces: ImplicitSpace[] = []
   for (let i = 1; i < positioned.length; i++) {
     const previous = positioned[i - 1]
@@ -215,7 +215,7 @@ export function proofreadSelection(ocr: OcrText, layout: PageLayout, selection: 
     cellIds.add(cellId)
     if (points) scanCells.set(cellId, points)
   }
-  const proofLayout = withImplicitSpaces(layout, spaces)
+  const proofLayout = layout && withImplicitSpaces(layout, spaces)
   return {
     cellIds,
     layout: proofLayout,
@@ -260,4 +260,46 @@ export function selectionDistances(inside: ArrayLike<number>, width: number) {
     if ((i + 1) % width) distances[i] = Math.min(distances[i], distances[i + 1] + 1)
   }
   return distances
+}
+
+export function correctedLayout(layout: PageLayout, ocr: OcrText, range: OcrRange, corrected: string) {
+  const before = [...graphemes.segment(ocr.text.slice(range.start, range.end))]
+  const after = [...graphemes.segment(corrected)].map(part => part.segment)
+  let start = 0
+  while (start < before.length && before[start].segment === after[start]) start++
+  let end = before.length
+  let replacementEnd = after.length
+  while (end > start && replacementEnd > start && before[end - 1].segment === after[replacementEnd - 1]) {
+    end--
+    replacementEnd--
+  }
+  if (start === end && start === replacementEnd) return layout
+
+  // 保留未变动的前后字格。插入文字附在相邻的选中字格内。
+  if (start === end && start > 0) start--
+  else if (start === end) { end++; replacementEnd++ }
+  const changeStart = range.start + (before[start]?.index ?? 0)
+  const changeEnd = range.start + (before[end]?.index ?? range.end - range.start)
+  const replacement = after.slice(start, replacementEnd)
+  const cells = [...ocr.cells].filter(([, span]) => span.start < changeEnd && span.end > changeStart)
+  const values = new Map<string, string>()
+  cells.forEach(([id, span], index) => {
+    const start = Math.max(span.start, changeStart)
+    const end = Math.min(span.end, changeEnd)
+    const size = [...graphemes.segment(ocr.text.slice(start, end))].length
+    const text = replacement.splice(0, index === cells.length - 1 ? replacement.length : size).join('')
+    values.set(id, ocr.text.slice(span.start, start) + text + ocr.text.slice(end, span.end))
+  })
+  const replace = <T extends { cellId: string; text: string; empty: boolean }>(cell: T): T => {
+    const text = values.get(cell.cellId)
+    return text === undefined ? cell : { ...cell, text, empty: !text.trim() }
+  }
+  return {
+    ...layout,
+    raised: layout.raised.map(replace),
+    bands: layout.bands.map(band => ({
+      ...band,
+      items: band.items.map(item => item.kind === 'large' ? replace(item) : { ...item, cells: item.cells.map(replace) }),
+    })),
+  }
 }
