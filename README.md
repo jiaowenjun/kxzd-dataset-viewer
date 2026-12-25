@@ -2,6 +2,14 @@
 
 本仓库维护 Web 查看器和 macOS、Windows 桌面端。正式扫描、标注、分集清单与字体由 [`kxzd-ocr-dataset`](https://github.com/jiaowenjun/kxzd-ocr-dataset) 维护。查看器通过固定的数据仓库提交和清单摘要读取数据。
 
+## 项目入口
+
+| 项目 | 网址与作用 |
+| --- | --- |
+| 数据集维护仓库 | [GitHub · kxzd-ocr-dataset](https://github.com/jiaowenjun/kxzd-ocr-dataset)：维护扫描数据、标注、清单、字体及数据发布 |
+| 数据集托管 | [Hugging Face · jiaowenjun/kxzd](https://huggingface.co/datasets/jiaowenjun/kxzd)（国外访问）；[ModelScope · jiaowenjun/kxzd-ocr](https://www.modelscope.cn/datasets/jiaowenjun/kxzd-ocr)（国内访问）：托管可下载的数据集版本 |
+| 在线浏览与客户端 | [GitHub · kxzd-dataset-viewer](https://github.com/jiaowenjun/kxzd-dataset-viewer)（国外访问）；[Gitee · kxzd-dataset-viewer](https://gitee.com/jiaowenjun/kxzd-dataset-viewer)（国内访问）：维护 Web 在线查看器及 macOS、Windows 桌面应用 |
+
 应用源码已从数据仓库导入。本次导入基于数据仓库提交 `dedeb2e23aaff1f5c2a2cf45edbc8705f5c07dfc`。Web 与桌面端共用 `apps/dataset-viewer/`，桌面端在构建时将其嵌入 Tauri 应用。
 
 ## 目录
