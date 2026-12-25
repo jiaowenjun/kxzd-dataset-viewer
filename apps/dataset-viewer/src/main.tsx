@@ -8,6 +8,18 @@ import { DatasetApp } from './dataset-app'
 import { HomePage } from './home-page'
 import { CORRECTION_ID_PARAM } from './reader-selection'
 import { resolveViewerMode } from './preview-bridge'
+import { FIRST_READING_PAGE } from './catalog'
+
+const PAGE_KEY = 'kangxi-dataset-page'
+
+function hasSavedDesktopPage() {
+  try {
+    const page = Number(localStorage.getItem(PAGE_KEY))
+    return Number.isInteger(page) && page >= FIRST_READING_PAGE
+  } catch {
+    return false
+  }
+}
 
 function App() {
   // 主页作为站点入口，保留带 page 参数的旧链接直接打开查看器。
@@ -16,7 +28,7 @@ function App() {
   if (params.get('view') === 'corrections') {
     return <CorrectionsPage initialRecordId={params.get(CORRECTION_ID_PARAM) ?? undefined} />
   }
-  const reader = params.has('page') || params.get('view') === 'reader'
+  const reader = params.has('page') || params.get('view') === 'reader' || (desktop && hasSavedDesktopPage())
   if (!reader) return <HomePage desktop={desktop} />
   const preview = window.self !== window.top && params.get('view') === 'preview'
   return <DatasetApp mode={resolveViewerMode(desktop, preview)} />
