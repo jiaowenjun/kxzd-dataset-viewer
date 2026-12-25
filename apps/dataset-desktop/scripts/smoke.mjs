@@ -141,7 +141,9 @@ const hasMarketingHomepage = async (instance, index) => {
   if (!scriptPath) return false
   const bundlePath = new URL(scriptPath, instance.origin + '/').pathname
   const bundle = await get(instance, bundlePath)
-  return bundle.status === 200 && bundle.text.includes('古籍识别，不止于文本') && bundle.text.includes('在线预览')
+  return bundle.status === 200 && bundle.text.includes('古籍识别，不止于文本') &&
+    bundle.text.includes('开始预览') && bundle.text.includes('下载数据集') &&
+    bundle.text.includes('kxzd-download-datasets')
 }
 const getJson = async (instance, path) => (await fetch(instance.origin + path)).json()
 // 下载界面发出的请求：带自定义头
@@ -210,8 +212,8 @@ try {
     expect(image.status === 200 && image.text === 'ok', `中文路径的文件没读到：${image.status} ${image.text.slice(0, 80)}`)
     const index = await get(local, '/')
     expect(index.status === 200 && index.text.includes('id="root"'), `查看器首页没送出：${index.status}`)
-    expect(index.text.includes('class="kxzd-dl"'), '已有本地数据集时也应保留菜单下载面板')
-    expect(!index.text.includes('kxzd-dl-chip') && index.text.includes("window.addEventListener('kxzd-download-datasets'"), '下载入口应只由 App 菜单触发')
+    expect(index.text.includes('class="kxzd-dl"'), '已有本地数据集时也应保留首页下载面板')
+    expect(!index.text.includes('kxzd-dl-chip') && index.text.includes("window.addEventListener('kxzd-download-datasets'"), '下载面板应注入首页且不常驻顶栏')
     const escape = await get(local, '/C:/Windows/win.ini')
     expect(escape.status === 404, `带盘符的请求应该被拒绝，实际返回 ${escape.status}`)
     console.log(`本地数据集：通过 ${JSON.stringify(state)}`)
@@ -230,7 +232,7 @@ try {
     const index = await get(online, '/')
     expect(index.status === 200 && index.text.includes('id="root"'), `查看器首页没送出：${index.status}`)
     expect(await hasMarketingHomepage(online, index), '桌面端应使用包含 Web 营销首页的共享前端')
-    expect(index.text.includes('class="kxzd-dl"') && !index.text.includes('kxzd-dl-chip') && index.text.includes("window.addEventListener('kxzd-download-datasets'"), '下载界面应由菜单打开且不常驻顶栏')
+    expect(index.text.includes('class="kxzd-dl"') && !index.text.includes('kxzd-dl-chip') && index.text.includes("window.addEventListener('kxzd-download-datasets'"), '下载面板应注入首页且不常驻顶栏')
     const catalog = await getJson(online, '/data/catalog.json')
     expect(catalog.collections.map(c => c.name).join() === '子集,丑集', '在线目录应包含未下载分集')
     const manifest = await getJson(online, '/data/丑集/manifest.json')
@@ -277,7 +279,7 @@ try {
 
     // 已下载的分集加入本地资源优先路径
     const after = await get(resumed, '/')
-    expect(after.text.includes('class="kxzd-dl"'), '下载后仍应从菜单打开下载面板')
+    expect(after.text.includes('class="kxzd-dl"'), '下载后首页仍保留下载面板')
     const catalog = await getJson(resumed, '/data/catalog.json')
     expect(catalog.collections.map(c => c.name).join() === '子集,丑集', '目录应同时保留本地与在线分集')
     expect(catalog.collections[0].registers[0][1] === '{子集上 一部 一}', '目录未使用本地鱼尾栏')

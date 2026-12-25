@@ -9,7 +9,7 @@
 //! ink.weimo.kxzd-dataset/`，Windows 是 `%APPDATA%\ink.weimo.kxzd-dataset\`）。
 //!
 //! 窗口打开 Web 营销首页，阅读资源优先来自本地数据集，缺少的资源从固定线上数据版本读取。
-//! 数据集下载由原生应用菜单提供。关窗即退出，数据集本身不随 App 打包。
+//! 数据集下载由首页按钮和原生应用菜单打开。关窗即退出，数据集本身不随 App 打包。
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 

@@ -1,4 +1,4 @@
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, Download } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { ButtonGroup } from '@/components/ui/button-group'
@@ -13,8 +13,10 @@ import './home-page.css'
 
 const VIEWER_REPOSITORY = 'https://github.com/jiaowenjun/kxzd-dataset-viewer'
 const SOURCE_EDITION_URL = 'https://www.shuge.org/view/kang_xi_zi_dian/'
-// 首页「在线预览」默认打开第 312 页「一部」。
+// 首页「在线预览」（桌面端为「开始预览」）默认打开第 312 页「一部」。
 const READER_URL = '?page=312'
+// 桌面 App 的下载面板监听这个事件（见 apps/dataset-desktop/src/download-ui.html）。
+const DOWNLOAD_DATASET_EVENT = 'kxzd-download-datasets'
 // 第 312 页同时具备大字、小字和书名框，供首页演示各图层。
 const PREVIEW_URL = '?page=312&view=preview'
 const OCR_MODES = [['layout', '排版'], ['text', '纯文本']] as const
@@ -233,6 +235,10 @@ function ReaderPreview() {
   )
 }
 
+export function openDatasetDownloader() {
+  window.dispatchEvent(new Event(DOWNLOAD_DATASET_EVENT))
+}
+
 export function HomePage({ desktop = false }: { desktop?: boolean }) {
   useHomeTheme()
 
@@ -256,9 +262,19 @@ export function HomePage({ desktop = false }: { desktop?: boolean }) {
         <p className="home-subtitle">行款、字格、书名框全方位标注，字体复刻还原古籍之美。</p>
         <div className="home-actions">
           <a className="home-button home-button--primary" href={READER_URL}>
-            在线预览
+            {desktop ? '开始预览' : '在线预览'}
             <ArrowRight aria-hidden size={17} />
           </a>
+          {desktop && (
+            <button
+              className="home-button home-button--secondary"
+              type="button"
+              onClick={openDatasetDownloader}
+            >
+              <Download aria-hidden size={17} />
+              下载数据集
+            </button>
+          )}
           {!desktop && <DownloadLink />}
         </div>
       </section>

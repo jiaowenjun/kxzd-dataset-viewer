@@ -14,7 +14,7 @@ const server = await createServer({
   server: { middlewareMode: true, watch: null, ws: false }, optimizeDeps: { noDiscovery: true },
 })
 after(() => server.close())
-const { HomePage, detectDownloadPlatform, resolveDownload, releaseAssetUrl } = await server.ssrLoadModule('/src/home-page.tsx')
+const { HomePage, openDatasetDownloader, detectDownloadPlatform, resolveDownload, releaseAssetUrl } = await server.ssrLoadModule('/src/home-page.tsx')
 
 test('the browse link opens page 312 and the embedded preview shows all outline types', () => {
   const html = renderToStaticMarkup(createElement(HomePage))
@@ -52,11 +52,34 @@ test('the browse link opens page 312 and the embedded preview shows all outline 
   equal(preview.href, new URL('?page=312', base).href)
 })
 
-test('the desktop home page keeps the web preview and leaves dataset downloads to the app menu', () => {
+test('the desktop home page starts preview and opens the downloader beside it', () => {
   const html = renderToStaticMarkup(createElement(HomePage, { desktop: true }))
-  match(html, /href="\?page=312"/)
+  const actions = html.match(/<div class="home-actions">(.*?)<\/div>/s)?.[1]
+  ok(actions)
+  match(actions, /<a [^>]*home-button--primary[^>]*href="\?page=312"[^>]*>开始预览/)
+  doesNotMatch(html, /在线预览/)
+  const buttons = [...actions.matchAll(/<button\b([^>]*)>(.*?)<\/button>/gs)]
+  equal(buttons.length, 1)
+  match(buttons[0][1], /class="home-button home-button--secondary"/)
+  match(buttons[0][1], /type="button"/)
+  match(buttons[0][2], /class="lucide lucide-download"/)
+  match(buttons[0][2], /下载数据集/)
   match(html, /康熙字典阅读器实时预览/)
-  doesNotMatch(html, /home-button--secondary/)
+  doesNotMatch(html, /下载客户端/)
+})
+
+test('the desktop download action opens the injected downloader', t => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  const window = new EventTarget()
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: window })
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'window', previous)
+    else delete (globalThis as { window?: unknown }).window
+  })
+  let opened = 0
+  window.addEventListener('kxzd-download-datasets', () => { opened += 1 })
+  openDatasetDownloader()
+  equal(opened, 1)
 })
 
 test('the home footer shows the viewer version and build date injected at build time', () => {

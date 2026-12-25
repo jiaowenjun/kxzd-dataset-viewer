@@ -1,6 +1,6 @@
 <style>
   /* 桌面端下载数据集的面板（apps/dataset-desktop/src/download-ui.html），由回环服务注入首页。
-     打开入口只在原生应用菜单中，查看器源码不为此改动。
+     首页「下载数据集」按钮和原生应用菜单都通过 kxzd-download-datasets 事件打开。
      颜色跟着查看器的令牌走（dataset.css 的 --dataset-ink、--dataset-muted、--dataset-glass）。
      面板里的文字与按钮由下面的脚本照 /__app/download 的状态填写。 */
   .kxzd-dl {
@@ -110,7 +110,7 @@
     <div class="kxzd-dl-row"><strong class="kxzd-dl-summary"></strong></div>
     <div class="kxzd-dl-bar" role="progressbar" aria-label="本批下载进度" aria-valuemin="0" aria-valuemax="100"><div class="kxzd-dl-fill"></div></div>
     <div class="kxzd-dl-progress">
-      <span class="kxzd-dl-amount" role="status">正在识别本地数据…</span>
+      <span class="kxzd-dl-amount" role="status">正在读取下载器状态…</span>
       <span class="kxzd-dl-rate"></span>
       <span class="kxzd-dl-active"></span>
     </div>

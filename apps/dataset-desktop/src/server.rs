@@ -32,7 +32,7 @@ use tokio_util::io::ReaderStream;
 use crate::download::{reader, Downloader};
 use crate::site::{annotation_file, dataset_problem, resolve};
 
-/// 桌面端独有的数据集下载面板，由原生 App 菜单打开。
+/// 桌面端独有的数据集下载面板，由首页按钮和原生 App 菜单打开。
 const DOWNLOAD_UI: &str = include_str!("download-ui.html");
 const FONT_CSS: &[u8] = include_bytes!("../../dataset-viewer/scripts/viewer/fonts.css");
 
@@ -1129,7 +1129,7 @@ mod tests {
         let body = text(response).await;
         assert!(body.contains("<body>viewer"), "{body}");
         assert!(body.contains("window.__KXZD_DESKTOP__=true"), "{body}");
-        assert!(body.contains(DOWNLOAD_UI), "菜单下载面板注入在共享首页中");
+        assert!(body.contains(DOWNLOAD_UI), "共享首页注入下载面板");
         assert!(!body.contains("kwyd-00312.webp"), "安装包不带示例页");
     }
 
