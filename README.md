@@ -10,6 +10,10 @@
 | 数据集托管 | [Hugging Face · jiaowenjun/kxzd](https://huggingface.co/datasets/jiaowenjun/kxzd)（国外访问）；[ModelScope · jiaowenjun/kxzd-ocr](https://www.modelscope.cn/datasets/jiaowenjun/kxzd-ocr)（国内访问）：托管可下载的数据集版本 |
 | 在线浏览与客户端 | [GitHub · kxzd-dataset-viewer](https://github.com/jiaowenjun/kxzd-dataset-viewer)（国外访问）；[Gitee · kxzd-dataset-viewer](https://gitee.com/jiaowenjun/kxzd-dataset-viewer)（国内访问）：维护 Web 在线查看器及 macOS、Windows 桌面应用 |
 
+## 论文引用
+
+Jiao, Wenjun. [*KXZD v7: A Page-Linked Dataset for Hierarchical Reconstruction of the Kangxi Dictionary*](https://zenodo.org/records/25557155). Zenodo, 2026. 概念 DOI：[10.5281/zenodo.25557154](https://doi.org/10.5281/zenodo.25557154)；v7 版本 DOI：[10.5281/zenodo.25557155](https://doi.org/10.5281/zenodo.25557155)。
+
 应用源码已从数据仓库导入。本次导入基于数据仓库提交 `dedeb2e23aaff1f5c2a2cf45edbc8705f5c07dfc`。Web 与桌面端共用 `apps/dataset-viewer/`，桌面端在构建时将其嵌入 Tauri 应用。
 
 ## 目录
