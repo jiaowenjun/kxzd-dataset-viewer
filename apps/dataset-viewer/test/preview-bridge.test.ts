@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import {
   createOcrStateMessage, createOutlineStateMessage, initialOcrPanel, readOcrStateMessage, readOcrRequest,
   readOutlineRequest, readOutlineStateMessage, resolveViewerMode, SELECT_PREVIEW_OUTLINE, selectOcrMode,
+  usesDesktopPageLoading,
 } from '../src/preview-bridge.ts'
 
 test('the preview starts with the OCR panel hidden so no text segment is selected, the full reader opens the layout panel', () => {
@@ -16,6 +17,13 @@ test('an embedded desktop preview keeps preview mode instead of taking the deskt
   equal(resolveViewerMode(true, false), 'desktop')
   equal(resolveViewerMode(false, true), 'preview')
   equal(resolveViewerMode(false, false), 'web')
+})
+
+test('the desktop preview uses the local-first page loader while Web preview stays online', () => {
+  equal(usesDesktopPageLoading('preview', true), true)
+  equal(usesDesktopPageLoading('preview', false), false)
+  equal(usesDesktopPageLoading('desktop', true), true)
+  equal(usesDesktopPageLoading('web', false), false)
 })
 
 test('selecting a segment switches modes, selecting it again hides the panel without forgetting the mode', () => {

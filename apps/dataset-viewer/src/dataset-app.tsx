@@ -20,7 +20,7 @@ import { watchReadingControls } from './reading-controls'
 import { clearReaderSelection, CORRECTION_ID_PARAM, correctionsHref, readReaderSelection } from './reader-selection'
 import {
   createOcrStateMessage, createOutlineStateMessage, initialOcrPanel, PREVIEW_OUTLINE_MODES, readOcrRequest,
-  readOutlineRequest, selectOcrMode, type PreviewOutlineMode,
+  readOutlineRequest, selectOcrMode, usesDesktopPageLoading, type PreviewOutlineMode,
 } from './preview-bridge'
 import { ZoomControls } from './zoom-controls'
 import { ReaderNavigation } from './reader-navigation'
@@ -148,7 +148,10 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
   const { toc, available } = useMemo(() => tocForDirectory(bookToc, index ?? { pages: [] }), [index])
   // 连续翻页从最新目标继续走，页码、目录和阅读进度只跟随已显示的页面。
   const indexAt = index?.pages.indexOf(targetPage) ?? -1
-  const { entry, prepared, fontEntry, error: pageError } = usePageEntry(index, targetPage, mode === 'desktop', setPageNo)
+  const desktopHost = (window as Window & { __KXZD_DESKTOP__?: boolean }).__KXZD_DESKTOP__ === true
+  const { entry, prepared, fontEntry, error: pageError } = usePageEntry(
+    index, targetPage, usesDesktopPageLoading(mode, desktopHost), setPageNo,
+  )
   const pageNo = entry?.page ?? targetPage
   const place = useMemo(() => tocPlace(toc, pageNo), [toc, pageNo])
   const [slowTarget, setSlowTarget] = useState<number>()

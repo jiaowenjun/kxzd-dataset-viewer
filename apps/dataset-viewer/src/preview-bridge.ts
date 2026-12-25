@@ -11,6 +11,10 @@ export function resolveViewerMode(desktop: boolean, embeddedPreview: boolean): V
   return desktop ? 'desktop' : 'web'
 }
 
+export function usesDesktopPageLoading(mode: ViewerMode, desktopHost: boolean): boolean {
+  return mode === 'desktop' || (mode === 'preview' && desktopHost)
+}
+
 export const SELECT_PREVIEW_OCR = 'kxzd-preview-ocr-select'
 export const SELECT_PREVIEW_OUTLINE = 'kxzd-preview-outline-select'
 const PREVIEW_OCR_STATE = 'kxzd-preview-ocr-state'
