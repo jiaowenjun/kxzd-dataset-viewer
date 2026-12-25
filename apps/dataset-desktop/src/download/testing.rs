@@ -910,6 +910,34 @@ fn manual_book(dir: &Path) {
 }
 
 #[tokio::test]
+async fn local_inventory_is_saved_and_restored_across_app_restarts() {
+    let source = sample().await;
+    let (downloader, _home) = downloader(source.manifest.clone());
+    manual_book(&downloader.default_dir);
+    let first = downloader.status();
+    assert_eq!(first.record.completed, ["字体", "子集"]);
+
+    let cache_path = downloader.config_dir.join(INVENTORY_CACHE);
+    assert!(cache_path.is_file());
+    let restarted = Downloader::with(
+        source.manifest.clone(),
+        downloader.config_dir.clone(),
+        downloader.default_dir.clone(),
+        Duration::from_millis(5),
+        false,
+    )
+    .unwrap();
+    let restored = restarted.inventory.lock().unwrap().clone().unwrap();
+    assert_eq!(restored.dir, downloader.default_dir);
+    assert_eq!(restored.revision, source.manifest.revision);
+    assert_eq!(restored.inventory.completed, first.record.completed);
+    assert_eq!(restarted.status().record.completed, first.record.completed);
+
+    fs::remove_file(downloader.default_dir.join("data/子集/images/1.jpg")).unwrap();
+    assert_eq!(restarted.status().record.completed, ["字体"]);
+}
+
+#[tokio::test]
 async fn manual_book_is_discovered_without_writing_and_another_batch_preserves_it() {
     let source = sample().await;
     let (d, _home) = downloader(source.manifest.clone());

@@ -24,6 +24,8 @@ use tokio_util::sync::CancellationToken;
 
 const RECORD: &str = ".kxzd-modelscope.json";
 const POINTER: &str = "modelscope-download.json";
+const INVENTORY_CACHE: &str = "dataset-inventory.json";
+const INVENTORY_SCHEMA: u32 = 1;
 const WIDTH: usize = 3;
 const IDLE_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -140,6 +142,23 @@ fn replace(path: &Path, value: &impl Serialize) -> Result<()> {
     fs::write(&tmp, serde_json::to_vec(value)?)?;
     fs::rename(tmp, path)?;
     Ok(())
+}
+
+fn load_inventory(dir: &Path) -> Option<CachedInventory> {
+    let path = dir.join(INVENTORY_CACHE);
+    if path
+        .symlink_metadata()
+        .is_ok_and(|metadata| metadata.is_file() && metadata.len() <= 1 << 20)
+    {
+        serde_json::from_slice(&fs::read(path).ok()?).ok()
+    } else {
+        None
+    }
+}
+
+fn save_inventory(dir: &Path, inventory: &CachedInventory) -> Result<()> {
+    fs::create_dir_all(dir).context("创建应用配置目录失败")?;
+    replace(&dir.join(INVENTORY_CACHE), inventory)
 }
 
 fn check_volume(path: &Path) -> Result<()> {
@@ -316,8 +335,8 @@ fn lock_dir(dir: &Path) -> Result<fs::File> {
 pub struct Downloader {
     manifest: Arc<Manifest>,
     client: reqwest::Client,
-    #[cfg(test)]
     config_dir: PathBuf,
+    inventory: Mutex<Option<CachedInventory>>,
     selected: Mutex<Option<PathBuf>>,
     newer_than: Mutex<Option<String>>,
     default_dir: PathBuf,
@@ -326,6 +345,15 @@ pub struct Downloader {
     candidate: Mutex<Option<update::Candidate>>,
     cached: Mutex<Option<Arc<Manifest>>>,
     control: tokio::sync::Mutex<()>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+struct CachedInventory {
+    schema: u32,
+    dir: PathBuf,
+    revision: String,
+    fingerprint: String,
+    inventory: local::Inventory,
 }
 
 impl Downloader {
@@ -371,7 +399,7 @@ impl Downloader {
         let worker = Self {
             manifest: Arc::new(manifest),
             client,
-            #[cfg(test)]
+            inventory: Mutex::new(load_inventory(&config_dir)),
             config_dir,
             selected: Mutex::new(legacy),
             newer_than: Mutex::new(None),
@@ -401,6 +429,43 @@ impl Downloader {
             .unwrap_or_else(|| self.default_dir.clone())
     }
 
+    fn inventory(&self, dir: &Path, manifest: &Manifest) -> local::Inventory {
+        let fingerprint = local::fingerprint(dir, manifest);
+        if let Some(cached) = self
+            .inventory
+            .lock()
+            .unwrap()
+            .as_ref()
+            .filter(|cached| {
+                cached.schema == INVENTORY_SCHEMA
+                    && cached.dir == dir
+                    && cached.revision == manifest.revision
+                    && cached.fingerprint == fingerprint
+            })
+            .cloned()
+        {
+            return cached.inventory.clone();
+        }
+
+        let found = local::inspect(dir, manifest);
+        let cached = CachedInventory {
+            schema: INVENTORY_SCHEMA,
+            dir: dir.to_owned(),
+            revision: manifest.revision.clone(),
+            fingerprint,
+            inventory: found.clone(),
+        };
+        *self.inventory.lock().unwrap() = Some(cached.clone());
+        if let Err(error) = save_inventory(&self.config_dir, &cached) {
+            tracing::warn!(%error, "保存本地数据识别结果失败");
+        }
+        found
+    }
+
+    fn invalidate_inventory(&self) {
+        *self.inventory.lock().unwrap() = None;
+    }
+
     pub fn select(&self, path: PathBuf) {
         *self.selected.lock().unwrap() = Some(path);
         *self.running.lock().unwrap() = None;
@@ -425,7 +490,7 @@ impl Downloader {
             let m = self.installed(dir)?;
             let mut record = Record::load(dir)?.unwrap_or_default();
             if record.state != State::Running {
-                let found = local::inspect(dir, &m);
+                let found = self.inventory(dir, &m);
                 record.completed = found.completed;
                 if record.state == State::Absent && !record.completed.is_empty() {
                     record.state = State::Done;
@@ -759,6 +824,7 @@ impl Downloader {
             Some(dir) => self.update(&job, dir).await,
             None => self.download(&job).await,
         };
+        self.invalidate_inventory();
         let mut p = job.progress.lock().unwrap();
         let mut snapshot = p.snapshot();
         let committed = job.install.is_some() && snapshot.transaction.is_some();

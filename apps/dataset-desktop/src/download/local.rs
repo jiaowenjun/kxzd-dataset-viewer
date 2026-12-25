@@ -1,6 +1,79 @@
 //! 下载记录只描述任务。目录中的数据由本地清单和文件决定，扫描不写入目录。
 use super::{manifest::*, release, transfer, *};
+use sha2::{Digest, Sha256};
 use std::{collections::HashSet, process::Command};
+
+pub(super) fn fingerprint(dir: &Path, manifest: &Manifest) -> String {
+    let mut paths = vec![
+        dir.to_owned(),
+        dir.join("VERSION"),
+        dir.join("data"),
+        dir.join(CATALOG),
+        dir.join("fonts"),
+        dir.join("fonts/SHA256SUMS"),
+    ];
+    for group in &manifest.groups[1..] {
+        let root = dir.join("data").join(&group.name);
+        paths.extend([
+            root.clone(),
+            root.join("manifest.json"),
+            root.join("labels/coverage.json"),
+            root.join("images"),
+            root.join("labels/annotations"),
+        ]);
+    }
+
+    let mut hash = Sha256::new();
+    for path in paths {
+        hash.update(path.to_string_lossy().as_bytes());
+        if let Ok(metadata) = path.symlink_metadata() {
+            hash.update(metadata.len().to_le_bytes());
+            hash.update([metadata.is_file() as u8, metadata.is_dir() as u8]);
+            let modified = metadata
+                .modified()
+                .ok()
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |time| time.as_nanos());
+            hash.update(modified.to_le_bytes());
+        } else {
+            hash.update([0xff]);
+        }
+    }
+    for group in &manifest.groups[1..] {
+        let root = dir.join("data").join(&group.name);
+        for child in [root.join("images"), root.join("labels/annotations")] {
+            if let Ok(entries) = fs::read_dir(child) {
+                for entry in entries.flatten() {
+                    hash.update(entry.file_name().to_string_lossy().as_bytes());
+                    if let Ok(metadata) = entry.metadata() {
+                        hash.update(metadata.len().to_le_bytes());
+                        let modified = metadata
+                            .modified()
+                            .ok()
+                            .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                            .map_or(0, |time| time.as_nanos());
+                        hash.update(modified.to_le_bytes());
+                    }
+                }
+            }
+        }
+    }
+    for file in &manifest.files {
+        if file.group() == Some(FONT) {
+            let path = dir.join(&file.path);
+            if let Ok(metadata) = path.metadata() {
+                hash.update(metadata.len().to_le_bytes());
+                let modified = metadata
+                    .modified()
+                    .ok()
+                    .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map_or(0, |time| time.as_nanos());
+                hash.update(modified.to_le_bytes());
+            }
+        }
+    }
+    format!("{:x}", hash.finalize())
+}
 
 pub(super) fn version(dir: &Path) -> Option<String> {
     let path = dir.join("VERSION");
@@ -191,7 +264,7 @@ fn collection(dir: &Path, group: &Group, manifest: &Manifest) -> Option<bool> {
     Some(complete && !seen.is_empty() && uncovered.is_empty() && (!official || !images.is_empty()))
 }
 
-#[derive(Default)]
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
 pub(super) struct Inventory {
     pub completed: Vec<String>,
     pub present: Vec<String>,
