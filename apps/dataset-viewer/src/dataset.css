@@ -52,8 +52,7 @@ button { color: inherit; }
 .scan-pane { grid-area: scan; }
 .ocr-pane { grid-area: ocr; }
 .dataset-shell[data-sidebar="immersive"] { padding: 14px; }
-/* 顶部一行悬浮工具栏，是同一个组件（top-bar.tsx 的 TopBar）的实例，目前两个：顶栏（贴左上角，放「目录」「搜索」）
-   与标注栏（贴右上角，放「线框」「文本」），一起悬浮在面板上方，不占纵向空间。
+/* TopBar 实例一起悬浮在面板上方：左侧导航、右侧标注，以及从勘误详情进入时的居中返回按钮。
    行是三列网格，三列对应组件的三种定位（data-side）：左右两列平分余宽，居中的栏落在中间一列即视口正中
    （与底部页码坞同一条中线），两侧的栏分别贴着行的起点与终点，即视口左上角、右上角。
    余宽不够时两侧的栏各自收窄换行，居中的栏保持完整；各在自己的列里，互不重叠。
@@ -69,8 +68,7 @@ button { color: inherit; }
   grid-column: 3; justify-self: end;
   margin-right: max(0px, calc(env(safe-area-inset-right) - var(--bar-inset)));
 }
-/* 工具栏本体：磨砂胶囊，竖排两行——上面一行控件（.bar-controls），下面一行状态小字（.bar-status，可选）。
-   布局、尺寸、材质只在这里定义一次，各实例只差 data-side。 */
+/* 默认工具栏是磨砂胶囊，上面一行控件（.bar-controls），下面一行可选的状态小字（.bar-status）。 */
 .dataset-topbar {
   --bar-accent: #18695c;
   --bar-muted: #68716f;
@@ -87,11 +85,13 @@ button { color: inherit; }
   font-size: 13px; font-variant-numeric: tabular-nums;
   transition: translate 180ms ease, opacity 180ms ease, visibility 180ms;
 }
-.dataset-topbar, .menu-surface {
+.dataset-topbar, .menu-surface,
+.dataset-topbar:where([data-variant="single-button"]) > :where(button, a):only-child {
   border: 1px solid var(--float-line);
   box-shadow: 0 12px 36px rgb(14 31 27 / 7%), 0 2px 5px rgb(14 31 27 / 4%);
 }
-.dataset-topbar, .menu-surface:not(.selection-menu), .selection-menu::before {
+.dataset-topbar, .menu-surface:not(.selection-menu), .selection-menu::before,
+.dataset-topbar:where([data-variant="single-button"]) > :where(button, a):only-child {
   background: var(--float-glass);
   /* 磨砂声明一律带前缀的在前、无前缀的在后（下面几处同一写法）：构建时 Lightning CSS 把紧随其后的带前缀声明当成
      对前一条的覆盖，只留下 -webkit- 那条，而 Chromium（Edge、WebView2、Chrome）只认无前缀的 backdrop-filter，
@@ -100,7 +100,8 @@ button { color: inherit; }
   backdrop-filter: blur(10px);
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .dataset-topbar, .menu-surface:not(.selection-menu), .selection-menu::before { background: var(--popover); }
+  .dataset-topbar, .menu-surface:not(.selection-menu), .selection-menu::before,
+  .dataset-topbar:where([data-variant="single-button"]) > :where(button, a):only-child { background: var(--popover); }
 }
 .dark .dataset-topbar {
   --bar-accent: #86d9c4;
@@ -199,6 +200,19 @@ button { color: inherit; }
 .dataset-topbar :is(button:enabled, a):hover, .dataset-topbar button[aria-expanded="true"] { background: var(--bar-hover); color: var(--dataset-ink); }
 .dataset-topbar button:disabled { cursor: not-allowed; color: var(--bar-muted); opacity: .65; }
 .dataset-topbar :is(button, a, input):focus-visible { outline: 2px solid var(--bar-accent); outline-offset: 2px; box-shadow: none; }
+
+.dataset-topbar[data-variant="single-button"]:has(> :is(button, a):only-child) {
+  padding: 0; border: 0; background: none; box-shadow: none; pointer-events: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.dataset-topbar[data-variant="single-button"] > :is(button, a):only-child {
+  width: 44px; height: 44px; border-radius: 50%; pointer-events: auto;
+}
+.dataset-topbar[data-variant="single-button"] > :is(button, a):only-child svg { width: 22px; height: 22px; }
+.dataset-topbar[data-variant="single-button"] > :is(button:enabled, a):only-child:hover {
+  background: var(--float-hover); color: var(--float-accent);
+}
 /* 分裂按钮（shadcn 的 ButtonGroup + DropdownMenu，scan-layers.tsx 的 SplitButton）：左段图标执行主要操作——显示／隐藏，
    未点亮时是普通墨色，点亮（开关开着）换强调色并衬淡底；右段箭头展开下拉菜单，两段之间一条短竖线。
    两段都是 button（箭头段经 asChild 合并后 data-slot 是 dropdown-menu-trigger），按位置区分；箭头段窄 4px。 */

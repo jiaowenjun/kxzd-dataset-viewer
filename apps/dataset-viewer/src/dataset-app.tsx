@@ -349,7 +349,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
               onSelect={(page, needle, atEnd) => { setPageNo(page); setLocate({ page, needle, atEnd }) }} />
           </TopBar>
           {returnToCorrection && (
-            <TopBar side="center" label="勘误导航">
+            <TopBar side="center" label="勘误导航" variant="single-button">
               <Button asChild variant="ghost" size="icon">
                 <a href={returnToCorrection} aria-label="返回勘误详情" title="返回勘误详情">
                   <Undo2 size={22} />
