@@ -207,9 +207,11 @@ button { color: inherit; }
   backdrop-filter: none;
 }
 .dataset-topbar[data-variant="single-button"] > :is(button, a):only-child {
-  width: 44px; height: 44px; border-radius: 50%; pointer-events: auto;
+  width: var(--bar-button); height: var(--bar-button); border-radius: 50%; pointer-events: auto;
 }
-.dataset-topbar[data-variant="single-button"] > :is(button, a):only-child svg { width: 22px; height: 22px; }
+.dataset-topbar[data-variant="single-button"] > :is(button, a):only-child svg {
+  width: calc(var(--bar-button) / 2); height: calc(var(--bar-button) / 2);
+}
 .dataset-topbar[data-variant="single-button"] > :is(button:enabled, a):only-child:hover {
   background: var(--float-hover); color: var(--float-accent);
 }
