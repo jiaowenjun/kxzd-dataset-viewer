@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
-import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Type } from 'lucide-react'
+import { BookOpen, ChevronLeft, ChevronRight, Type, Undo2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu'
 import { FIRST_READING_PAGE, openingPage, type PageDirectory } from './catalog'
@@ -352,7 +352,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
             <TopBar side="center" label="勘误导航">
               <Button asChild variant="ghost" size="icon">
                 <a href={returnToCorrection} aria-label="返回勘误详情" title="返回勘误详情">
-                  <ArrowLeft size={22} />
+                  <Undo2 size={22} />
                 </a>
               </Button>
             </TopBar>
