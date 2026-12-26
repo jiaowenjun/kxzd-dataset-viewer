@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
 import { appRoot, generatedDataDir } from '../scripts/paths.ts'
 import type { CorrectionRecord } from '../src/corrections-page.ts'
-import { clearReaderSelection, CORRECTION_ID_PARAM, correctionsHref, matchingReaderRange, readerSelectionHref, readCorrectionFilters, readReaderSelection } from '../src/reader-selection.ts'
+import { clearReaderSelection, CORRECTION_ID_PARAM, correctionsHref, defaultCorrectionOrder, matchingReaderRange, readerSelectionHref, readCorrectionFilters, readReaderSelection } from '../src/reader-selection.ts'
 
 const server = await createServer({
   root: appRoot, configFile: false, cacheDir: join(generatedDataDir(), '.vite-corrections-test'),
@@ -59,17 +59,28 @@ test('the list leads with the suspect text, pages ascending, and the status tabs
   ok(!/correction-row__arrow[^>]*>→<\/span>已驳回/.test(html))
   match(html, /<span>第 315 页<\/span><span>子集上 · 一部 · 丁<\/span>/)
   match(html, /提交于 2026-12-25 · 处理于 2026-12-26/)
-  // 排序切换默认按页码；另一档的链接带着 sort 参数，可分享。
-  match(html, /<a class="corrections-sort__option" aria-current="true" href="\?view=corrections">页码<\/a>/)
-  match(html, /<a class="corrections-sort__option" href="\?view=corrections&amp;sort=time">提交时间<\/a>/)
+  // 排序：字段按钮带下拉菜单，显示当前字段；方向按钮显示当前方向。
+  const sortControl = (markup: string) => ({
+    field: markup.match(/<button[^>]*aria-haspopup="menu"[^>]*>(.*?)<\/button>/s)?.[1].replace(/<svg.*?<\/svg>/s, ''),
+    direction: markup.match(/aria-label="(?:升序|降序)，改为(?:升序|降序)"/)?.[0],
+  })
+  deepEqual(sortControl(html), { field: '页码', direction: 'aria-label="升序，改为降序"' })
   const byTime = renderToStaticMarkup(createElement(CorrectionsPage, { records: [older, newer, rejected, confirmed],
-    initialFilters: { status: 'all', q: '', sort: 'time' } }))
+    initialFilters: { status: 'all', q: '', sort: 'time', order: 'desc' } }))
   const atTime = (text: string) => byTime.indexOf(text)
   // 按提交时间：最新在前；同一时刻提交的再按页码。
   ok(atTime('不如識一丁') < atTime('三古文'))
   ok(atTime('三古文') < atTime('古文个'))
   ok(atTime('古文个') < atTime('也物之'))
-  match(byTime, /<a class="corrections-sort__option" aria-current="true" href="\?view=corrections&amp;sort=time">提交时间<\/a>/)
+  deepEqual(sortControl(byTime), { field: '提交时间', direction: 'aria-label="降序，改为升序"' })
+  // 页码降序是默认方向的整体翻转；同一页的仍按读序。
+  const byPageDesc = renderToStaticMarkup(createElement(CorrectionsPage, { records: [older, newer, rejected, confirmed],
+    initialFilters: { status: 'all', q: '', sort: 'page', order: 'desc' } }))
+  const atDesc = (text: string) => byPageDesc.indexOf(text)
+  ok(atDesc('三古文') < atDesc('不如識一丁'))
+  ok(atDesc('不如識一丁') < atDesc('也物之'))
+  ok(atDesc('也物之') < atDesc('古文个'))
+  deepEqual(sortControl(byPageDesc), { field: '页码', direction: 'aria-label="降序，改为升序"' })
 })
 
 test('records are filtered by status and searched by text, page or location', () => {
@@ -77,8 +88,9 @@ test('records are filtered by status and searched by text, page or location', ()
   const b = record('bbbb2222', { original: '不如識一丁', page: 315, pageId: 'kwyd-00315',
     location: { volume: '子集上', radical: '一部', headword: '丁' } })
   const c = record('cccc3333', { original: '三\n古文\n弎', status: 'rejected', page: 317, pageId: 'kwyd-00317' })
-  const ids = (records: readonly CorrectionRecord[], filters: { status?: 'all' | 'unresolved' | 'resolved' | 'rejected'; q?: string; sort?: 'page' | 'time' }) =>
-    visibleCorrections(records, { status: 'all', q: '', sort: 'page', ...filters }).map(item => item.id)
+  type Filters = { status?: 'all' | 'unresolved' | 'resolved' | 'rejected'; q?: string; sort?: 'page' | 'time'; order?: 'asc' | 'desc' }
+  const ids = (records: readonly CorrectionRecord[], { sort = 'page', ...filters }: Filters = {}) =>
+    visibleCorrections(records, { status: 'all', q: '', sort, order: defaultCorrectionOrder(sort), ...filters }).map(item => item.id)
   deepEqual(ids([c, a, b], { status: 'all', q: '' }), [a.id, b.id, c.id])
   deepEqual(ids([a, b, c], { status: 'rejected', q: '' }), [c.id])
   deepEqual(ids([a, b, c], { status: 'unresolved', q: '' }), [a.id, b.id])
@@ -87,10 +99,12 @@ test('records are filtered by status and searched by text, page or location', ()
   // 原文里的换行来自版面，搜索时忽略。
   deepEqual(ids([a, b, c], { status: 'all', q: '文弎' }), [c.id])
   deepEqual(ids([a, b, c], { status: 'all', q: '不存在' }), [])
-  // 按提交时间：最新在前；同一时刻提交的再按页码。
+  // 页码默认升序、提交时间默认降序（最新在前）；降序只翻转主键，同页或同一时刻的仍按读序。
   const late = record('eeee5555', { page: 313, pageId: 'kwyd-00313', submittedAt: day(27) })
   deepEqual(ids([a, b, c, late], { sort: 'time' }), [late.id, a.id, b.id, c.id])
   deepEqual(ids([a, b, c, late], { sort: 'page' }), [a.id, late.id, b.id, c.id])
+  deepEqual(ids([a, b, c, late], { sort: 'page', order: 'desc' }), [c.id, b.id, late.id, a.id])
+  deepEqual(ids([a, b, c, late], { sort: 'time', order: 'asc' }), [a.id, b.id, c.id, late.id])
 })
 
 test('the top bar lists both site links and marks the corrections page as current', () => {
@@ -147,13 +161,20 @@ test('a return link preserves the correction ID until the reader selection is cl
 })
 
 test('filters live in the URL and survive opening a record', () => {
-  equal(correctionsHref('correction-1', { status: 'rejected', q: ' 極 ', sort: 'page' }),
+  equal(correctionsHref('correction-1', { status: 'rejected', q: ' 極 ', sort: 'page', order: 'asc' }),
     '?view=corrections&status=rejected&q=%E6%A5%B5&correction=correction-1')
-  // 默认的筛选条件（全部、空搜索、按页码）不写进链接。
-  equal(correctionsHref(undefined, { status: 'all', q: '  ', sort: 'page' }), '?view=corrections')
-  equal(correctionsHref(undefined, { status: 'all', q: '  ', sort: 'time' }), '?view=corrections&sort=time')
+  // 默认的筛选条件（全部、空搜索、按页码、各排序的默认方向）不写进链接。
+  equal(correctionsHref(undefined, { status: 'all', q: '  ', sort: 'page', order: 'asc' }), '?view=corrections')
+  equal(correctionsHref(undefined, { status: 'all', q: '  ', sort: 'time', order: 'desc' }), '?view=corrections&sort=time')
+  // 非默认方向才写入 order。
+  equal(correctionsHref(undefined, { status: 'all', q: '  ', sort: 'page', order: 'desc' }), '?view=corrections&order=desc')
+  equal(correctionsHref(undefined, { status: 'all', q: '  ', sort: 'time', order: 'asc' }), '?view=corrections&sort=time&order=asc')
   deepEqual(readCorrectionFilters(new URLSearchParams('status=nonsense&q=%E6%A5%B5&sort=other')),
-    { status: 'all', q: '極', sort: 'page' })
+    { status: 'all', q: '極', sort: 'page', order: 'asc' })
   deepEqual(readCorrectionFilters(new URLSearchParams('status=resolved&sort=time')),
-    { status: 'resolved', q: '', sort: 'time' })
+    { status: 'resolved', q: '', sort: 'time', order: 'desc' })
+  deepEqual(readCorrectionFilters(new URLSearchParams('sort=time&order=asc')),
+    { status: 'all', q: '', sort: 'time', order: 'asc' })
+  deepEqual(readCorrectionFilters(new URLSearchParams('order=desc')),
+    { status: 'all', q: '', sort: 'page', order: 'desc' })
 })

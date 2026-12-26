@@ -1,9 +1,10 @@
-import { Check, CircleX, Clock3, PencilLine, Search, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Check, ChevronDown, CircleX, Clock3, PencilLine, Search, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { pageId } from './catalog'
 import { useHomeTheme } from './home-page'
-import { CORRECTION_ID_PARAM, correctionsHref, readerSelectionHref, readCorrectionFilters, type CorrectionFilters } from './reader-selection'
+import { CORRECTION_ID_PARAM, correctionsHref, defaultCorrectionOrder, readerSelectionHref, readCorrectionFilters, type CorrectionFilters, type CorrectionSort } from './reader-selection'
 import { SelectionCrops } from './selection-crops'
 import { SiteHeader } from './site-header'
 import './corrections-page.css'
@@ -130,12 +131,15 @@ export function formatCorrectionDate(value: string) {
 }
 
 /** 记录一次全部取回，筛选和排序都在浏览器里做。
-    按页码：顺着书翻，同页按选区读序，再按 ID 稳定兜底；按提交时间：最新在前，同一时刻再按页码。
+    升降序只作用于主键（页码或提交时间）；同一页、同一时刻的记录始终保持读序（选区起点，再按 ID 稳定兜底）。
     疑误文本里的换行来自版面，搜索时两边都忽略空白。 */
-export function visibleCorrections(records: readonly CorrectionRecord[], { status, q, sort }: CorrectionFilters) {
+export function visibleCorrections(records: readonly CorrectionRecord[], { status, q, sort, order }: CorrectionFilters) {
   const needle = q.trim().replace(/\s+/g, '').toLowerCase()
   const byPosition = (a: CorrectionRecord, b: CorrectionRecord) =>
     a.page - b.page || a.range.start - b.range.start || a.id.localeCompare(b.id)
+  const primary = sort === 'time'
+    ? (a: CorrectionRecord, b: CorrectionRecord) => Date.parse(a.submittedAt) - Date.parse(b.submittedAt)
+    : (a: CorrectionRecord, b: CorrectionRecord) => a.page - b.page
   return records.filter(record => {
     if (status !== 'all' && record.status !== status) return false
     if (!needle) return true
@@ -143,9 +147,7 @@ export function visibleCorrections(records: readonly CorrectionRecord[], { statu
       record.location.volume, record.location.radical, record.location.headword]
       .join('').replace(/\s+/g, '').toLowerCase()
     return haystack.includes(needle)
-  }).sort((a, b) => sort === 'time'
-    ? Date.parse(b.submittedAt) - Date.parse(a.submittedAt) || byPosition(a, b)
-    : byPosition(a, b))
+  }).sort((a, b) => (order === 'desc' ? -primary(a, b) : primary(a, b)) || byPosition(a, b))
 }
 
 function CorrectionRow({ record, onOpen }: {
@@ -228,7 +230,7 @@ export function CorrectionsPage({ initialRecordId, initialFilters, records: give
   useCorrectionFonts()
   const { records: loaded, source, loadError } = useCorrectionRecords(given)
   const records = given ?? loaded
-  const [filters, setFilters] = useState<CorrectionFilters>(initialFilters ?? { status: 'all', q: '', sort: 'page' })
+  const [filters, setFilters] = useState<CorrectionFilters>(initialFilters ?? { status: 'all', q: '', sort: 'page', order: 'asc' })
   const [selectedId, setSelectedId] = useState(initialRecordId)
   const selected = useMemo(() => records.find(record => record.id === selectedId), [records, selectedId])
   const visible = useMemo(() => visibleCorrections(records, filters), [records, filters])
@@ -240,7 +242,7 @@ export function CorrectionsPage({ initialRecordId, initialFilters, records: give
   const changeFilters = (patch: Partial<CorrectionFilters>, replace = false) => {
     const next = { ...filters, ...patch }
     // 点到当前已选的标签或排序时不重复写状态、不追加历史记录。
-    if (next.status === filters.status && next.q === filters.q && next.sort === filters.sort) return
+    if (next.status === filters.status && next.q === filters.q && next.sort === filters.sort && next.order === filters.order) return
     setFilters(next)
     writeUrl(next, selectedId, replace)
   }
@@ -250,6 +252,13 @@ export function CorrectionsPage({ initialRecordId, initialFilters, records: give
     event.preventDefault()
     changeFilters(patch)
   }
+  // 排序：字段用下拉菜单选，换字段时方向回到该字段的默认值；方向按钮点一下翻转。
+  const sortLabel = SORTS.find(([sort]) => sort === filters.sort)?.[1] ?? SORTS[0][1]
+  const chooseSort = (value: string) => {
+    const sort: CorrectionSort = value === 'time' ? 'time' : 'page'
+    changeFilters({ sort, order: defaultCorrectionOrder(sort) })
+  }
+  const flipOrder = () => changeFilters({ order: filters.order === 'asc' ? 'desc' : 'asc' })
   const selectRecord = (id?: string) => {
     setSelectedId(id)
     writeUrl(filters, id, true)
@@ -275,15 +284,27 @@ export function CorrectionsPage({ initialRecordId, initialFilters, records: give
             <input type="text" value={filters.q} placeholder="搜索文本或页码…" aria-label="搜索勘误记录"
               onChange={event => changeFilters({ q: event.target.value }, true)} />
           </form>
-          <nav className="corrections-sort" aria-label="排序方式">
-            {SORTS.map(([sort, label]) => (
-              <a key={sort} className="corrections-sort__option" aria-current={filters.sort === sort ? 'true' : undefined}
-                href={correctionsHref(selectedId, { ...filters, sort })}
-                onClick={event => follow(event, { sort })}>
-                {label}
-              </a>
-            ))}
-          </nav>
+          <div className="corrections-sort">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" aria-label={`排序方式：${sortLabel}`}>
+                  {sortLabel}<ChevronDown aria-hidden />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuLabel>排序方式</DropdownMenuLabel>
+                <DropdownMenuRadioGroup value={filters.sort} onValueChange={chooseSort}>
+                  {SORTS.map(([sort, label]) => <DropdownMenuRadioItem key={sort} value={sort}>{label}</DropdownMenuRadioItem>)}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {/* 方向按钮显示当前方向，点一下翻转。 */}
+            <Button variant="outline" size="icon"
+              aria-label={`${filters.order === 'asc' ? '升序' : '降序'}，改为${filters.order === 'asc' ? '降序' : '升序'}`}
+              onClick={flipOrder}>
+              {filters.order === 'asc' ? <ArrowUp aria-hidden /> : <ArrowDown aria-hidden />}
+            </Button>
+          </div>
           <nav className="corrections-tabs" aria-label="按状态筛选">
             {STATUS_FILTERS.map(([status, label]) => (
               <a key={status} className="corrections-tab" aria-current={filters.status === status ? 'true' : undefined}

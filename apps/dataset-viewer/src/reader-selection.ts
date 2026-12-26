@@ -17,18 +17,26 @@ export function readerSelectionHref({ page, range, selectedText }: ReaderSelecti
   return '?' + params
 }
 
-// 勘误页的筛选条件写在 URL 里：刷新、分享和前进后退都不丢。默认值（全部、空搜索、按页码）不写入。
+// 勘误页的筛选条件写在 URL 里：刷新、分享和前进后退都不丢。默认值（全部、空搜索、按页码、各排序的默认方向）不写入。
 export type CorrectionStatusFilter = 'all' | 'unresolved' | 'resolved' | 'rejected'
 export type CorrectionSort = 'page' | 'time'
-export type CorrectionFilters = { status: CorrectionStatusFilter; q: string; sort: CorrectionSort }
+export type CorrectionOrder = 'asc' | 'desc'
+export type CorrectionFilters = { status: CorrectionStatusFilter; q: string; sort: CorrectionSort; order: CorrectionOrder }
+
+/** 每种排序的默认方向：页码顺着书翻，提交时间最新在前。 */
+export function defaultCorrectionOrder(sort: CorrectionSort): CorrectionOrder {
+  return sort === 'time' ? 'desc' : 'asc'
+}
 
 export function readCorrectionFilters(params: URLSearchParams): CorrectionFilters {
   const status = params.get('status')
-  const sort = params.get('sort')
+  const sort: CorrectionSort = params.get('sort') === 'time' ? 'time' : 'page'
+  const order = params.get('order')
   return {
     status: status === 'unresolved' || status === 'resolved' || status === 'rejected' ? status : 'all',
     q: params.get('q') ?? '',
-    sort: sort === 'time' ? 'time' : 'page',
+    sort,
+    order: order === 'asc' || order === 'desc' ? order : defaultCorrectionOrder(sort),
   }
 }
 
@@ -36,6 +44,7 @@ export function correctionsHref(correctionId?: string, filters?: CorrectionFilte
   const params = new URLSearchParams({ view: 'corrections' })
   if (filters?.status && filters.status !== 'all') params.set('status', filters.status)
   if (filters?.sort && filters.sort !== 'page') params.set('sort', filters.sort)
+  if (filters?.order && filters.order !== defaultCorrectionOrder(filters.sort ?? 'page')) params.set('order', filters.order)
   const query = filters?.q.trim()
   if (query) params.set('q', query)
   if (correctionId) params.set(CORRECTION_ID_PARAM, correctionId)
