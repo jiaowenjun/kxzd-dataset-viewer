@@ -88,13 +88,18 @@ test('the home footer shows the viewer version and build date injected at build 
     '<span>v9.9.9</span><span aria-hidden="true">·</span><span>更新于 2000-01-02</span>')
 })
 
-test('the top bar links to the viewer repository', () => {
+test('the top bar lists both site links and marks the home page as current', () => {
   const html = renderToStaticMarkup(createElement(HomePage))
-  const corrections = html.match(/<a [^>]*home-nav__link[^>]*>/)?.[0]
-  ok(corrections)
-  equal(corrections.match(/href="([^"]+)"/)?.[1], '?view=corrections')
-  match(html, /<a [^>]*home-nav__link[^>]*>勘误<\/a>/)
-  const link = html.match(/<a [^>]*home-github[^>]*>/)?.[0]
+  const header = html.match(/<header\b[^>]*>(.*?)<\/header>/s)?.[1]
+  ok(header)
+  match(header, /^<a class="site-brand" [^>]*href="https:\/\/www\.shuge\.org\/view\/kang_xi_zi_dian\/"/)
+  const nav = header.match(/<nav\b[^>]*aria-label="站点导航"[^>]*>(.*?)<\/nav>/s)?.[1]
+  ok(nav)
+  deepEqual([...nav.matchAll(/<a [^>]*>.*?<\/a>/g)].map(([link]) => link), [
+    '<a class="site-nav__link" href="?" aria-current="page">首页</a>',
+    '<a class="site-nav__link" href="?view=corrections">勘误</a>',
+  ])
+  const link = html.match(/<a [^>]*site-github[^>]*>/)?.[0]
   ok(link)
   equal(link.match(/href="([^"]+)"/)?.[1], 'https://github.com/jiaowenjun/kxzd-dataset-viewer')
   match(link, /aria-label="打开查看器 GitHub 仓库"/)
