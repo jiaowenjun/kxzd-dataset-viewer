@@ -215,7 +215,7 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::CREATED);
         let id = created["id"].as_str().unwrap();
-        let body = json!({ "status": "resolved", "corrected": "壹" });
+        let body = json!({ "status": "resolved" });
         let (status, _) = send(
             app.clone(),
             "PATCH",
@@ -226,7 +226,7 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
         let (status, updated) = send(
-            app,
+            app.clone(),
             "PATCH",
             &format!("/__app/corrections/{id}"),
             Some("secret-token"),
@@ -236,9 +236,19 @@ mod tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(updated["status"], "resolved");
         assert_eq!(updated["original"], "一");
-        assert_eq!(updated["corrected"], "壹");
+        assert!(updated.get("corrected").is_none());
         assert!(updated.get("summary").is_none());
         assert!(updated.get("detail").is_none());
+        // 携带旧版 corrected 的结案请求应被整体拒绝，杜绝错写复发。
+        let (status, _) = send(
+            app,
+            "PATCH",
+            &format!("/__app/corrections/{id}"),
+            Some("secret-token"),
+            Some(json!({ "status": "rejected", "corrected": "旧文" })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     }
 
     #[tokio::test]

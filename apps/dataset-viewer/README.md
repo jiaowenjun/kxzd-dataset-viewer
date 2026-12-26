@@ -163,7 +163,7 @@ scripts/deploy-txy.sh --full --version 0.1.4
 - `mode` 默认为 `"both"`，并排显示原图和渲染图。`"original"` 和 `"rendered"` 分别只显示原图或渲染图。单列紧贴选区裁切，跨列时压暗选区外的内容。
 - `showTitle` 默认开启，设为 `false` 可隐藏左侧竖排的「集名·部首名·字头名」。集名和部首名来自目录，字头按选区起点确定。续文页向前查找字头，遇目录页停止。缺失的部分连同分隔点一起省略。
 - `markedCellIds` 按字格 ID 高亮，默认只读。传入 `onToggleMark(id)` 后由调用方更新标记集合。阅读器可用 `reader` 传入当前页标注、扫描图引用、字体状态和位置，复用已加载的资源。
-- 勘误详情用 `expectedText` 校验保存的选文，开启 `showCaptions` 显示图注。提供 `correctedText` 时，渲染图旁会增加修复后的对照，沿用相同的字格和高亮。
+- 勘误详情用 `expectedText` 校验保存的选文，开启 `showCaptions` 显示图注。传入 `originalText` 时渲染图旁另出修复前对照，把原文替换进当前版式；修复后即当前页排版，记录内不再保存修订文本。
 
 ### 选区如何在视图间同步
 

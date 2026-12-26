@@ -33,7 +33,6 @@ export type CorrectionRecord = {
   markedSpans: Array<[number, number]>
   location: CorrectionLocation
   original: string
-  corrected?: string
   status: CorrectionStatus
   submittedAt: string
   resolvedAt?: string
@@ -54,7 +53,7 @@ async function readCorrectionRecords(signal: AbortSignal) {
   return payload.records
 }
 
-export async function submitCorrectionRecord(input: Omit<CorrectionRecord, 'id' | 'status' | 'submittedAt' | 'resolvedAt' | 'original' | 'corrected'>) {
+export async function submitCorrectionRecord(input: Omit<CorrectionRecord, 'id' | 'status' | 'submittedAt' | 'resolvedAt' | 'original'>) {
   const response = await fetch(import.meta.env.BASE_URL + '__app/corrections', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
   })
@@ -162,7 +161,7 @@ function CorrectionRow({ record, onOpen }: {
         <span className="correction-row__title">
           <span className="correction-row__text">
             <MarkedOriginal text={record.original} spans={record.markedSpans} />
-            {/* 已修订的记录箭头后是修订后的当前页文本（selectedText），与修复前的 original 对比；corrected 只是 original 的复制，不展示。 */}
+            {/* 已修订的记录箭头后是修订后的当前页文本（selectedText），与修复前的 original 对比。 */}
             {record.status === 'resolved' && record.selectedText !== record.original && <>
               <span aria-hidden className="correction-row__arrow">→</span>{record.selectedText}
             </>}

@@ -50,7 +50,7 @@ cargo run --manifest-path apps/corrections-api/Cargo.toml
 node apps/dataset-viewer/scripts/migrate-corrections.ts /path/to/corrections.json
 ```
 
-完整记录使用 `kxzd-correction-record/v7`，包含 `id`、`pageId`、`page`、`range`、`selectedText`、`markedCellIds`、`markedSpans`、`location`、`original`、`status`、`submittedAt` 和可选的 `corrected`、`resolvedAt`。状态值是 `unresolved`、`resolved`、`rejected`。
+完整记录使用 `kxzd-correction-record/v7`，包含 `id`、`pageId`、`page`、`range`、`selectedText`、`markedCellIds`、`markedSpans`、`location`、`original`、`status`、`submittedAt` 和可选的 `resolvedAt`。状态值是 `unresolved`、`resolved`、`rejected`。旧文件里的 `corrected` 字段读取时被忽略，记录下次写入时自动丢弃，无需迁移。
 
 ### 标注换版后的选区迁移
 
@@ -68,10 +68,10 @@ node apps/dataset-viewer/scripts/rebase-corrections.ts \
 管理员状态更新需要 `Authorization: Bearer <KXZD_CORRECTIONS_ADMIN_TOKEN>`。此凭据不能由浏览器公开页面持有。
 
 ```json
-{ "status": "resolved", "corrected": "壹" }
+{ "status": "resolved" }
 ```
 
-`status` 仅允许 `resolved` 或 `rejected`。首次标记为已解决时需要提供非空的 `corrected`，即选区修复后的文本。拒绝示例为 `{ "status": "rejected" }`。服务使用 v7 持久化文件。
+`status` 仅允许 `resolved` 或 `rejected`，服务只更新状态和处理时间，修订结果以数据集当前标注为准。请求体只接受 `status`，携带旧版 `corrected` 等多余字段会被拒绝（422）。拒绝示例为 `{ "status": "rejected" }`。服务使用 v7 持久化文件。
 
 ## 持久化
 
