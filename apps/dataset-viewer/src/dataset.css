@@ -202,7 +202,9 @@ button { color: inherit; }
 .dataset-topbar :is(button, a, input):focus-visible { outline: 2px solid var(--bar-accent); outline-offset: 2px; box-shadow: none; }
 
 .dataset-topbar[data-variant="single-button"]:has(> :is(button, a):only-child) {
-  padding: 0; border: 0; background: none; box-shadow: none; pointer-events: none;
+  /* Align the button with the regular bar controls. The regular button starts
+     after the bar border and its 6px top padding. */
+  padding: 7px 0 0; border: 0; background: none; box-shadow: none; pointer-events: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -583,6 +585,7 @@ textarea.ocr-text { max-width: var(--ocr-text-max, none); }
   /* 有居中栏时仍用宽屏的三列网格：居中栏要落在视口正中，两侧就得平分余宽。 */
   .dataset-toprow:has(> [data-side="center"]) { display: grid; }
   .dataset-topbar { padding: 4px 8px; font-size: 12px; --bar-arrow: 24px; }
+  .dataset-topbar[data-variant="single-button"]:has(> :is(button, a):only-child) { padding: 5px 0 0; }
   /* 顶栏保持完整不换行；放不下时由标注栏先收窄换行。 */
   .dataset-topbar[data-side="start"] { flex: none; }
   .dataset-topbar[data-side="end"] { margin-left: auto; }
