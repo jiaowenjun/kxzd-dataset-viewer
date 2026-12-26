@@ -38,9 +38,10 @@ export function ProofreadDialog({ scan, data, range, missingCoordinates, directo
   const location = { ...place, headword }
   const [marked, setMarked] = useState<ReadonlySet<string>>(() => new Set())
   const [submitting, setSubmitting] = useState(false)
+  const [submitted, setSubmitted] = useState(false)
   const [submitError, setSubmitError] = useState<string>()
   const selectedText = data.ocr?.text.slice(range.start, range.end) ?? ''
-  const canSubmit = !!selectedText && !submitting
+  const canSubmit = !!selectedText && !submitting && !submitted
 
   const toggleMarked = (id: string) => setMarked(current => {
     const next = new Set(current)
@@ -55,7 +56,7 @@ export function ProofreadDialog({ scan, data, range, missingCoordinates, directo
     setSubmitting(true)
     setSubmitError(undefined)
     void saveCorrectionRecord(data.page, range, location, selectedText, [...marked]).then(() => {
-      dialog.current?.close()
+      setSubmitted(true)
     }).catch(error => {
       const message = error instanceof Error ? error.message : String(error)
       setSubmitError(message || '勘误记录提交失败')
@@ -88,11 +89,10 @@ export function ProofreadDialog({ scan, data, range, missingCoordinates, directo
             {submitError && <p className="proof-submit-error" role="alert">{submitError}</p>}
             <div className="proof-actions">
               <button type="button" onClick={() => dialog.current?.close()}>取消</button>
-              <button type="submit" disabled={!canSubmit}>{submitting ? '提交中…' : '提交'}</button>
+              <button type="submit" disabled={!canSubmit}>{submitting ? '提交中…' : submitted ? '已提交' : '提交'}</button>
             </div>
           </form>
         </div>
-        <p>点击字格可标记勘误重点，再点一次取消。</p>
         {missingCoordinates && <p>部分字格缺少原图坐标</p>}
       </div>
     </dialog>

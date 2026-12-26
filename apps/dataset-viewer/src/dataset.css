@@ -509,11 +509,12 @@ textarea.ocr-text { max-width: var(--ocr-text-max, none); }
   border-top: 1px solid var(--dataset-glass-border);
   margin-top: 8px; padding-top: 10px; user-select: none; -webkit-user-select: none;
 }
-.proof-controls { display: flex; justify-content: flex-end; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.proof-controls { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .proof-actions { display: flex; gap: 8px; }
 .proof-actions button {
   flex: 1 1 0; height: 30px; padding: 0 10px; border: 1px solid var(--float-line); border-radius: 8px;
   background: transparent; color: var(--dataset-ink); font-size: 13px; font-weight: 550; cursor: pointer;
+  white-space: nowrap;
 }
 .proof-actions button:hover { background: var(--accent); }
 .proof-actions button:focus-visible { outline: 2px solid var(--float-accent); outline-offset: 1px; }
