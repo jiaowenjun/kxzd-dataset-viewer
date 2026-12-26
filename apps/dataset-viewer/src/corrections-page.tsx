@@ -119,7 +119,7 @@ const STATUSES = {
   rejected: { label: '已驳回', tone: 'rejected', icon: CircleX },
 } as const
 const STATUS_FILTERS = [['all', '全部'], ['unresolved', '待修订'], ['resolved', '已修订'], ['rejected', '已驳回']] as const
-const SORTS = [['page', '页码'], ['time', '提交时间']] as const
+const SORTS = [['page', '页码'], ['time', '日期']] as const
 
 function StatusBadge({ status }: { status: CorrectionStatus }) {
   const { label, tone, icon: Icon } = STATUSES[status]

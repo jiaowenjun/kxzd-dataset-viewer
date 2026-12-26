@@ -80,7 +80,7 @@ test('the list leads with the suspect text, pages ascending, and the status tabs
   ok(atTime('不如識一丁') < atTime('三古文'))
   ok(atTime('三古文') < atTime('古文个'))
   ok(atTime('古文个') < atTime('也物之'))
-  deepEqual(sortControl(byTime), { field: '提交时间', direction: 'aria-label="按提交时间降序排列，点击改为升序"', chevronOnly: true })
+  deepEqual(sortControl(byTime), { field: '日期', direction: 'aria-label="按日期降序排列，点击改为升序"', chevronOnly: true })
   // 页码降序是默认方向的整体翻转；同一页的仍按读序。
   const byPageDesc = renderToStaticMarkup(createElement(CorrectionsPage, { records: [older, newer, rejected, confirmed],
     initialFilters: { status: 'all', q: '', sort: 'page', order: 'desc' } }))
