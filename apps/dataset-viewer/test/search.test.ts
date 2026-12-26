@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { datasetRoot, generatedDataDir } from '../scripts/paths.ts'
 import { readDataset } from '../scripts/dataset.ts'
-import { compactText, findText, highlight, searchBook, searchIndex, searchLeaves, searchSnippet, type SearchIndex } from '../src/search.ts'
+import { compactText, currentHit, findText, highlight, hitLocation, neighborHits, searchBook, searchIndex, searchLeaves, searchSnippet, type SearchIndex } from '../src/search.ts'
 import { projectSelection } from '../src/ocr-selection.ts'
 import { tocPath, tocStarts } from '../src/toc.ts'
 import { annotations } from './examples.ts'
@@ -82,6 +82,39 @@ test('leaves are joined only where the text runs on', () => {
 test('the hit list stops at the limit while the total still counts every page', () => {
   const many = searchBook(searchIndex([[10, '一甲'], [20, '一乙'], [30, '一丙'], [40, '一丁']], new Set()), '一', new Set([10, 20, 30, 40]), 2)
   deepEqual(many, { hits: [{ page: 10, start: 0 }, { page: 20, start: 3 }], total: 4 })
+})
+
+// 四叶各有一处「一」：前后按钮在第 10、20、30、40 页的四条命中之间走。
+const ones = searchBook(searchIndex([[10, '一甲'], [20, '一乙'], [30, '一丙'], [40, '一丁']], new Set()), '一', new Set([10, 20, 30, 40]), 10).hits
+const near = (page: number) => { const { previous, next } = neighborHits(ones, page); return [previous?.page, next?.page] }
+
+test('the previous and next buttons take the nearest hit before and after the page, skipping the one on it', () => {
+  // 两页之间：之前是靠前的那一条，之后是靠后的一条。
+  deepEqual(near(25), [20, 30])
+  // 这一页自己的命中不算：第 30 页的前后仍是 20、40。
+  deepEqual(near(30), [20, 40])
+  // 列表两头之外没有那一条。
+  deepEqual(near(5), [undefined, 10])
+  deepEqual(near(50), [40, undefined])
+  deepEqual(neighborHits([], 30), { previous: undefined, next: undefined })
+})
+
+test('the highlighted result is the hit on the page, or else the one picked last', () => {
+  // 落在这一页上的命中优先，不看上次选的是哪一条。
+  equal(currentHit(ones, 30, 10), 2)
+  // 这一页没有命中：退回上次选中的那一页。
+  equal(currentHit(ones, 25, 20), 1)
+  // 都不是：没选过，或选中的那一页不在列表里。
+  equal(currentHit(ones, 25), -1)
+  equal(currentHit(ones, 25, 99), -1)
+})
+
+test('choosing a hit hands the page its own part of the match, taken at the end when it runs on', () => {
+  const book = searchIndex(run, new Set([312]))
+  // 叶内的命中：起始页和完整的字词。
+  deepEqual(hitLocation(book, inRun([312], '所以行之者').hits[0], 5), { page: 313, needle: '所以行之者' })
+  // 跨叶的命中：起始页上只有词头，落在页尾。
+  deepEqual(hitLocation(book, inRun([312], '中庸所以行之者').hits[0], 7), { page: 312, needle: '中庸', atEnd: true })
 })
 
 test('snippets keep whole characters at surrogate pairs and never leave the leaf', () => {

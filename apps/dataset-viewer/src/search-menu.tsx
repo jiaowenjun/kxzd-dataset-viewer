@@ -1,30 +1,15 @@
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { Fragment, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { highlight, loadSearchIndex, searchBook, searchSnippet, type SearchHit, type SearchIndex } from './search'
-import type { PageDirectory } from './catalog'
+import { highlight, searchSnippet, type SearchHit } from './search'
 import { tocPath, type TocNode } from './toc'
+import type { BookSearch } from './use-book-search'
 import { useToolbarMenu } from './use-toolbar-menu'
 
-// 结果至多列出这么多叶，按页码在前；命中的总叶数另行显示。
-const HIT_LIMIT = 100
 // 片段取命中前后各这么多字，放不下的在两行里截去。
 const BEFORE = 22
 const AFTER = 34
-
-// 全书正文在第一次打开菜单时才载入；载入失败后可以重试。
-function useSearchIndex(enabled: boolean, directory: PageDirectory | null, toc: TocNode[]) {
-  const [state, setState] = useState<{ book?: SearchIndex; failed?: boolean }>({})
-  const [attempt, setAttempt] = useState(0)
-  useEffect(() => {
-    if (!enabled) return
-    let current = true
-    loadSearchIndex(directory, toc).then(book => { if (current) setState({ book }) }, () => { if (current) setState({ failed: true }) })
-    return () => { current = false }
-  }, [enabled, attempt, directory, toc])
-  return { ...state, retry: () => { setState({}); setAttempt(attempt + 1) } }
-}
 
 // 结果所在的卷与部（如「子集上 · 一部」）；總目、補遺各卷只到卷名，目录最前面的页算卷首。
 const heading = (path: TocNode[]) =>
@@ -32,33 +17,35 @@ const heading = (path: TocNode[]) =>
 
 // 顶栏的「搜索」：下拉菜单里是搜索框，命中跟在下面列成一张表。
 // 焦点留在搜索框里：上下方向键在结果间移动，回车打开当前结果；点一条同样跳页并收起。
+// 再打开时，高亮落在当前选中的那一条上（顶栏中间的前后按钮跳到的也算，见 dataset-app.tsx）。
+// 悬停只衬一层比高亮淡的底色（dataset.css 的 .search-hit:hover），不挪动高亮。
 // 结果行不走菜单项——菜单的逐字跳转和悬停都会把焦点挪出搜索框，打断输入。
-export function SearchMenu({ directory, toc, available, open, onOpenChange, query, onQueryChange, onSelect }: {
-  directory: PageDirectory | null
+export function SearchMenu({ search, toc, open, onOpenChange, query, onQueryChange, current, onSelect }: {
+  // 全书检索的状态（dataset-app.tsx 的 useBookSearch）：正文、字词与命中，与顶栏中间的前后按钮共用。
+  search: BookSearch
   toc: TocNode[]
-  available: ReadonlySet<number>
   // 开合归 dataset-app.tsx 的 openMenu：五个菜单互斥，开一个时其余的关掉。
   open: boolean
   onOpenChange: (open: boolean) => void
   query: string
   onQueryChange: (value: string) => void
-  // 选中一条结果：连同落在目标页上的那一截一起交出去，目标页据此把命中处选中。
-  // atEnd：跨叶的命中在目标页上只有词头、落在页尾。
-  onSelect: (page: number, needle: string, atEnd: boolean) => void
+  // 当前选中的结果在列表里的序号，-1 表示没有：打开时高亮落在它上面。
+  current: number
+  // 选中一条结果，跳页与选中命中处都归 dataset-app.tsx。
+  onSelect: (hit: SearchHit) => void
 }) {
   // 当前高亮的结果行，-1 表示没有。
   const [active, setActive] = useState(-1)
+  // 高亮行是打开时恢复出来的那一条：它不在可视范围就滚到正中（同目录菜单），方向键移到的行只滚到刚好可见。
+  const restored = useRef(false)
   // 刚选了一条结果、菜单正在收起：卸载时焦点不回按钮，见 DropdownMenuContent 的 onCloseAutoFocus。
   const chosen = useRef(false)
   const input = useRef<HTMLInputElement>(null)
   const clear = useRef<HTMLButtonElement>(null)
-  const list = useRef<HTMLDivElement>(null)
+  // 结果列表按容器元素本身记（Radix 的 Portal 晚几轮才把内容挂到 body 下）：挂上就滚高亮行，见下。
+  const [list, setList] = useState<HTMLDivElement | null>(null)
   const id = useId()
-  // 只在当前页目里有的页中查找；字词去掉空白，跨列的也能查到。
-  const needle = query.replace(/\s+/gu, '')
-  const { book, failed, retry } = useSearchIndex(open, directory, toc)
-  const found = useMemo(() => book && needle ? searchBook(book, needle, available, HIT_LIMIT) : undefined,
-    [book, needle, available])
+  const { needle, book, failed, retry, found } = search
 
   // 一条命中在各叶上的摘要：叶内的只有一段；跨叶的从起始叶起每叶一段，记在起始叶的名下。
   const partsOf = (hit: SearchHit) => searchSnippet(book!, hit, needle.length, BEFORE, AFTER)
@@ -66,8 +53,7 @@ export function SearchMenu({ directory, toc, available, open, onOpenChange, quer
   const gloss = (text: string) => highlight(text, needle).map((part, i) => part.hit ? <mark key={i}>{part.text}</mark> : part.text)
   const choose = (hit: SearchHit) => {
     chosen.current = true
-    const [part, ...rest] = partsOf(hit)
-    onSelect(hit.page, part.match, rest.length > 0)
+    onSelect(hit)
     onOpenChange(false)
   }
   const edit = (value: string) => {
@@ -90,6 +76,7 @@ export function SearchMenu({ directory, toc, available, open, onOpenChange, quer
     if (!hits?.length) return
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
+      restored.current = false
       const step = event.key === 'ArrowDown' ? 1 : -1
       setActive(current => (Math.max(current, step < 0 ? 0 : -1) + step + hits.length) % hits.length)
     } else if (event.key === 'Enter') {
@@ -97,10 +84,30 @@ export function SearchMenu({ directory, toc, available, open, onOpenChange, quer
       choose(hits[Math.max(active, 0)])
     }
   }
-  // 高亮的结果行滚进可视范围。
+  // 高亮的结果行滚进可视范围，已在可视范围内的不动。结果在外层 .search-results 里滚动，位置取布局值，不受打开动画缩放的影响（同目录菜单）。
+  // 菜单刚打开时结果列表还没限高：高度上限要等 Radix 定位之后才定下来，那之前整份结果都看得见、不用滚，限高落定了再滚，只滚这一次。
   useEffect(() => {
-    if (active >= 0) list.current?.children[active]?.scrollIntoView({ block: 'nearest' })
-  }, [active])
+    if (!list || active < 0) return
+    const row = list.children[active] as HTMLElement | undefined
+    if (!row) return
+    const scroller = list.parentElement!
+    const reveal = () => {
+      const top = row.offsetTop - (list.firstElementChild as HTMLElement).offsetTop
+      const { scrollTop, clientHeight } = scroller
+      const bottom = top + row.offsetHeight
+      if (top >= scrollTop && bottom <= scrollTop + clientHeight) return
+      scroller.scrollTop = restored.current ? top - (clientHeight - row.offsetHeight) / 2
+        : top < scrollTop ? top : bottom - clientHeight
+    }
+    if (scroller.scrollHeight > scroller.clientHeight) { reveal(); return }
+    const observer = new ResizeObserver(() => {
+      if (scroller.scrollHeight <= scroller.clientHeight) return
+      reveal()
+      observer.disconnect()
+    })
+    observer.observe(scroller)
+    return () => observer.disconnect()
+  }, [list, active])
   // 菜单每次打开都重新挂上输入框，比 open 晚一拍：在挂上的那一刻把焦点落进去，原有字词全选，
   // 直接输入就是新的查找。焦点已在菜单里，Radix 就不再把它挪到菜单容器上。
   // 回调须保持稳定：每次渲染都换一个的话，重渲染时 React 会重新挂引用，把正在输入的字词又全选一遍。
@@ -122,7 +129,11 @@ export function SearchMenu({ directory, toc, available, open, onOpenChange, quer
   }
   const menu = useToolbarMenu(open, onOpenChange, closeFocus)
   // 收起时清掉高亮的结果行。盯着 open 而不挂在 onOpenChange 上：被别的菜单顶掉的那一次（见 useToolbarMenu）Radix 不回调。
-  useEffect(() => { if (!open) setActive(-1) }, [open])
+  // 打开时高亮落在当前选中的那一条上（序号由 dataset-app.tsx 交来）：方向键从它接着走，回车仍是它。
+  useEffect(() => {
+    restored.current = open && current >= 0
+    setActive(open ? current : -1)
+  }, [open])
 
   return (
     <DropdownMenu open={menu.open} onOpenChange={menu.onOpenChange}>
@@ -155,14 +166,14 @@ export function SearchMenu({ directory, toc, available, open, onOpenChange, quer
           <p className="search-note" role="status">没有找到「{needle}」</p>
         ) : (
           <div className="search-results">
-            <div ref={list} role="listbox" id={`${id}-hits`} aria-label="搜索结果">
+            <div ref={setList} role="listbox" id={`${id}-hits`} aria-label="搜索结果">
               {found.hits.map((hit, at) => {
                 const parts = partsOf(hit)
                 // 跨叶的命中页码写作「312–313」：从起始叶到收尾叶。
                 const last = parts.at(-1)!.page
                 return (
                   <div key={hit.page} id={`${id}-${at}`} role="option" aria-selected={at === active} className="search-hit"
-                    onPointerMove={() => setActive(at)} onClick={() => choose(hit)}>
+                    onClick={() => choose(hit)}>
                     <span className="search-hit-head">
                       <span className="search-hit-heading">{heading(tocPath(toc, hit.page))}</span>
                       <span className="search-hit-page">{hit.page}{last !== hit.page && `–${last}`}</span>

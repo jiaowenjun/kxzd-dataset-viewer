@@ -52,7 +52,7 @@ button { color: inherit; }
 .scan-pane { grid-area: scan; }
 .ocr-pane { grid-area: ocr; }
 .dataset-shell[data-sidebar="immersive"] { padding: 14px; }
-/* TopBar 实例一起悬浮在面板上方：左侧导航、右侧标注，以及从勘误详情进入时的居中返回按钮。
+/* TopBar 实例一起悬浮在面板上方：左侧导航、右侧标注，中间是从勘误详情进入时的返回按钮、有搜索结果时的上一条／下一条按钮。
    行是三列网格，三列对应组件的三种定位（data-side）：左右两列平分余宽，居中的栏落在中间一列即视口正中
    （与底部页码坞同一条中线），两侧的栏分别贴着行的起点与终点，即视口左上角、右上角。
    余宽不够时两侧的栏各自收窄换行，居中的栏保持完整；各在自己的列里，互不重叠。
@@ -277,10 +277,13 @@ button { color: inherit; }
 /* 搜索菜单（search-menu.tsx）：上面是搜索框，下面是结果列表，高度至多到视口的七成，结果在列表里滚动。
    每条结果：行首是所在的卷、部，右侧灰字是页码；下面两行是命中处前后的正文，命中的字词衬高亮底色。
    字词跨叶时记在起始叶的名下，摘要里以灰底小块标出翻到下一叶。
-   焦点始终留在搜索框里，高亮的行只表示上下方向键、回车当前对着的那一条。 */
+   焦点始终留在搜索框里，高亮的行只表示上下方向键、回车当前对着的那一条；收起后再打开时对着上次选中的那一条。
+   悬停只衬一层比高亮淡的底色，不挪动高亮。 */
 .search-menu {
   /* 命中字词的底色：与 OCR 文本的选区同一抹黄，深色主题下换成半透明的。 */
   --search-mark: #ffdf78;
+  /* 结果行悬停时的底色：高亮行的底色（--accent）掺这么多，其余透明，比高亮淡一档。 */
+  --search-hover: 60%;
   width: 20rem; max-width: calc(100vw - 24px); max-height: min(var(--radix-dropdown-menu-content-available-height), 70vh);
   display: flex; flex-direction: column; overflow: hidden;
 }
@@ -302,6 +305,8 @@ button { color: inherit; }
 .search-results { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .search-hit { padding: 8px 12px 9px; cursor: pointer; }
 .search-hit + .search-hit { border-top: 1px solid var(--border); }
+/* 悬停规则在前、高亮规则在后，两者优先级相同：高亮的行被悬停时仍是高亮的底色。 */
+.search-hit:hover { background: color-mix(in oklab, var(--accent) var(--search-hover), transparent); }
 .search-hit[aria-selected="true"] { background: var(--accent); }
 .search-hit-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-weight: 600; }
 .search-hit-page { color: var(--muted-foreground); font-size: var(--menu-small); font-weight: 400; font-variant-numeric: tabular-nums; }

@@ -87,6 +87,17 @@ export function searchBook(index: SearchIndex, query: string, available: Readonl
   return { hits, total }
 }
 
+// 当前页前后的命中：页码在此之后的第一条、在此之前的最后一条，没有就不给；这一页自己的命中不算。顶栏的前后按钮据此跳转。
+export function neighborHits(hits: readonly SearchHit[], page: number): { previous?: SearchHit; next?: SearchHit } {
+  return { previous: hits.findLast(hit => hit.page < page), next: hits.find(hit => hit.page > page) }
+}
+
+// 搜索结果列表里高亮的那一条：落在这一页上的命中；这一页没有命中时是上次选中的那一页；都不是是 -1。
+export function currentHit(hits: readonly SearchHit[], page: number, picked?: number): number {
+  const here = hits.findIndex(hit => hit.page === page)
+  return here >= 0 ? here : hits.findIndex(hit => hit.page === picked)
+}
+
 // UTF-16 下标落在代理对中间时向外让一格，扩展区汉字（如 𠀤）不被切成两半。
 function codepointStart(text: string, at: number) {
   return at > 0 && /[\uDC00-\uDFFF]/.test(text[at]) ? at - 1 : at
@@ -135,6 +146,13 @@ export function searchSnippet(index: SearchIndex, hit: SearchHit, length: number
     if (leaf === last) return snippets
     at = stop
   }
+}
+
+// 选中一条命中时交给目标页的定位（scan-layers.tsx 的 ScanLocation）：落在起始叶上的那一截，不要前后的正文。
+// 跨叶的命中在起始叶上只是词头、落在页尾（atEnd），目标页取最后一处。
+export function hitLocation(index: SearchIndex, hit: SearchHit, length: number): { page: number; needle: string; atEnd?: boolean } {
+  const [part, ...rest] = searchSnippet(index, hit, length, 0, 0)
+  return rest.length ? { page: hit.page, needle: part.match, atEnd: true } : { page: hit.page, needle: part.match }
 }
 
 // 把一段正文按命中的字词切开，供逐段高亮；首尾相接的重合只算一处。

@@ -8,6 +8,8 @@ import { useRenderSmallFont } from './use-render-small-font'
 import { widePaneLimits } from './ocr-paper'
 import { OutlineControls, ScanView, SplitButton, useScanAnnotations, type ScanLocation } from './scan-layers'
 import { SearchMenu } from './search-menu'
+import { currentHit, hitLocation, neighborHits, type SearchHit } from './search'
+import { useBookSearch } from './use-book-search'
 import { toc as bookToc } from 'virtual:kxzd/toc-data'
 import { tocForDirectory, tocPlace } from './toc'
 import { TocMenu } from './toc-menu'
@@ -115,6 +117,8 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
   // 菜单挂在 body 下、不在工具栏里，开着期间要单独保持控制态。
   const [openMenu, setOpenMenu] = useState<ToolbarMenu | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
+  // 上次选中的搜索结果所在的页连同当时的字词：目标页没有命中时，搜索菜单打开后高亮落在它上面。
+  const [searchPicked, setSearchPicked] = useState<{ needle: string; page: number } | null>(null)
   const menuOpen = openMenu !== null
   // 控制态显示顶栏、翻页键和完整页码；阅读态收起它们，页码只留当前页。初始为控制态。
   const [control, setControl] = useState(true)
@@ -146,6 +150,8 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
   }, [skipBlankPages])
 
   const { toc, available } = useMemo(() => tocForDirectory(bookToc, index ?? { pages: [] }), [index])
+  // 全书检索：搜索菜单与顶栏中间的前后按钮共用同一份命中。
+  const search = useBookSearch(openMenu === 'search', index, toc, available, searchQuery)
   // 连续翻页从最新目标继续走，页码、目录和阅读进度只跟随已显示的页面。
   const indexAt = index?.pages.indexOf(targetPage) ?? -1
   const desktopHost = (window as Window & { __KXZD_DESKTOP__?: boolean }).__KXZD_DESKTOP__ === true
@@ -294,6 +300,27 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
     setSearchQuery(text)
     menuChanged('search')(true)
   }
+  // 搜索结果的前后按钮（顶栏中间），按目标页算：连点两下时第一页还没到，也从要去的那一页接着数。
+  const searchHits = search.found?.hits
+  const searchStep = searchHits && neighborHits(searchHits, targetPage)
+  // 搜索菜单里高亮的那一条：落在目标页上的命中；目标页没有命中时是上次选中的那一页（字词没换才算）。
+  const searchCurrent = searchHits
+    ? currentHit(searchHits, targetPage, searchPicked?.needle === search.needle ? searchPicked.page : undefined) : -1
+  // 选中一条搜索结果（点搜索菜单里的那一行，或按前后按钮）：记下它，跳过去，正文就绪后选中命中处。
+  const chooseHit = (hit: SearchHit) => {
+    setSearchPicked({ needle: search.needle, page: hit.page })
+    setPageNo(hit.page)
+    setLocate(hitLocation(search.book!, hit, search.needle.length))
+  }
+  const stepLabel = (way: '上一条' | '下一条', hit?: SearchHit) => hit ? `${way}搜索结果（第 ${hit.page} 页）` : `${way}搜索结果`
+  // 来自勘误详情时的返回入口，在顶栏中间：有搜索结果时跟在前后按钮后面，没有时单独一颗圆钮。
+  const correctionReturn = returnToCorrection && (
+    <Button asChild variant="ghost" size="icon">
+      <a href={returnToCorrection} aria-label="返回勘误详情" title="返回勘误详情">
+        <Undo2 size={22} />
+      </a>
+    </Button>
+  )
   const submitPage = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const value = Number(pageInput.trim().replace(/^@/, ''))
@@ -337,25 +364,28 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
           {reserveOcr && <div className="ocr-pane ocr-pending" aria-hidden="true" />}
         </>}
 
-      {/* 顶部悬浮工具栏：左侧是导航，右侧是标注。来自勘误详情时中间显示返回入口。 */}
+      {/* 顶部悬浮工具栏：左侧是导航，右侧是标注；中间有搜索结果时是上一条／下一条按钮，来自勘误详情时是返回入口。 */}
       {!immersive && (
         <div className="dataset-toprow">
           {/* 顶栏：「目录」「搜索」是集 → 卷 → 部 的跳转入口与全书检索。 */}
           <TopBar side="start" label="顶部工具栏">
             <ReaderNavigation mode={mode} pageNo={pageNo} />
             <TocMenu toc={toc} available={available} page={pageNo} open={openMenu === 'toc'} onOpenChange={menuChanged('toc')} onSelect={setPageNo} />
-            <SearchMenu directory={index} toc={toc} available={available} open={openMenu === 'search'} onOpenChange={menuChanged('search')}
-              query={searchQuery} onQueryChange={setSearchQuery}
-              onSelect={(page, needle, atEnd) => { setPageNo(page); setLocate({ page, needle, atEnd }) }} />
+            <SearchMenu search={search} toc={toc} open={openMenu === 'search'} onOpenChange={menuChanged('search')}
+              query={searchQuery} onQueryChange={setSearchQuery} current={searchCurrent} onSelect={chooseHit} />
           </TopBar>
-          {returnToCorrection && (
-            <TopBar side="center" label="勘误导航" variant="single-button">
-              <Button asChild variant="ghost" size="icon">
-                <a href={returnToCorrection} aria-label="返回勘误详情" title="返回勘误详情">
-                  <Undo2 size={22} />
-                </a>
-              </Button>
+          {/* 中间一栏：有搜索结果时是「上一条／下一条」搜索结果的前后按钮，与两侧翻页键同向（page-turn.ts）——往左是书序靠后的一条，
+              往右是靠前的一条；来自勘误详情时返回入口跟在后面。没有搜索结果时只剩返回入口，单独一颗圆钮；都没有时这一栏不出现。 */}
+          {searchHits?.length ? (
+            <TopBar side="center" label={correctionReturn ? '搜索结果导航与勘误导航' : '搜索结果导航'}>
+              <IconButton label={stepLabel('下一条', searchStep?.next)} disabled={!searchStep?.next}
+                onClick={() => searchStep?.next && chooseHit(searchStep.next)}><ChevronLeft size={22} /></IconButton>
+              <IconButton label={stepLabel('上一条', searchStep?.previous)} disabled={!searchStep?.previous}
+                onClick={() => searchStep?.previous && chooseHit(searchStep.previous)}><ChevronRight size={22} /></IconButton>
+              {correctionReturn}
             </TopBar>
+          ) : correctionReturn && (
+            <TopBar side="center" label="勘误导航" variant="single-button">{correctionReturn}</TopBar>
           )}
           {/* 标注栏：「线框」「文本」两个分裂按钮；标注状态（载入中、此页暂无标注等）是下面的一行小字。 */}
           <TopBar side="end" label="文本与线框标注" status={pageNo !== targetPage && slowTarget === targetPage
