@@ -6,7 +6,7 @@ import './layer-highlight.css'
 import { CorrectionsPage } from './corrections-page'
 import { DatasetApp } from './dataset-app'
 import { HomePage } from './home-page'
-import { CORRECTION_ID_PARAM } from './reader-selection'
+import { CORRECTION_ID_PARAM, readCorrectionFilters } from './reader-selection'
 import { resolveViewerMode } from './preview-bridge'
 import { FIRST_READING_PAGE } from './catalog'
 
@@ -26,7 +26,8 @@ function App() {
   const params = new URLSearchParams(window.location.search)
   const desktop = (window as Window & { __KXZD_DESKTOP__?: boolean }).__KXZD_DESKTOP__ === true
   if (params.get('view') === 'corrections') {
-    return <CorrectionsPage initialRecordId={params.get(CORRECTION_ID_PARAM) ?? undefined} />
+    return <CorrectionsPage initialRecordId={params.get(CORRECTION_ID_PARAM) ?? undefined}
+      initialFilters={readCorrectionFilters(params)} />
   }
   const reader = params.has('page') || params.get('view') === 'reader' || (desktop && hasSavedDesktopPage())
   if (!reader) return <HomePage desktop={desktop} />

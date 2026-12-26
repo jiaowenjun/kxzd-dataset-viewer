@@ -9,52 +9,67 @@
 }
 .dark .corrections-page { --correction-accent: #86d9c4; --correction-accent-strong: #a6e8d6; --correction-paper: rgb(35 35 35 / 78%); --correction-line: rgb(255 255 255 / 12%); --correction-muted: #a3aaa7; background: radial-gradient(circle at 50% -16%, rgb(49 68 63 / 42%), transparent 44%), var(--dataset-bg); }
 /* 顶栏见 site-header.css，与首页共用。 */
-.correction-card__main:focus-visible { outline: 2px solid var(--correction-accent); outline-offset: 4px; }
-.corrections-content { width: min(100%, 880px); margin: clamp(48px, 9vh, 84px) auto 0; }
-.corrections-heading { display: flex; align-items: end; justify-content: center; gap: 28px; }
-.corrections-summary { display: flex; align-items: center; gap: 12px; min-width: 250px; padding: 13px 16px; border: 1px solid var(--correction-line); border-radius: 14px; background: var(--correction-paper); color: var(--correction-muted); font-size: 12px; white-space: nowrap; }
-.corrections-summary > span { display: inline-flex; align-items: baseline; gap: 5px; }
-.corrections-summary strong { color: var(--dataset-ink); font-size: 21px; font-variant-numeric: tabular-nums; }
-.corrections-summary i { width: 1px; height: 24px; background: var(--correction-line); }
-.corrections-notice { display: flex; align-items: center; gap: 9px; margin-top: 30px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--correction-accent) 22%, var(--correction-line)); border-radius: 11px; background: color-mix(in srgb, var(--correction-accent) 6%, var(--correction-paper)); color: var(--correction-muted); font-size: 13px; line-height: 1.5; }
+.corrections-content { width: min(100%, 960px); margin: clamp(24px, 5vh, 48px) auto 0; }
+.corrections-content h1 { margin: 0; font-size: 20px; font-weight: 680; letter-spacing: -.01em; }
+.corrections-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 24px; margin-top: 14px; }
+/* 搜索框。可调旋钮：max-width（宽度）、height（高度）。 */
+.corrections-search { display: flex; align-items: center; gap: 8px; flex: 1 1 260px; max-width: 420px; min-width: 0; height: 36px; padding-inline: 12px; border: 1px solid var(--correction-line); border-radius: 10px; background: var(--correction-paper); color: var(--correction-muted); transition: border-color 140ms ease, box-shadow 140ms ease; }
+.corrections-search:focus-within { border-color: var(--correction-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--correction-accent) 18%, transparent); }
+.corrections-search svg { flex: none; }
+.corrections-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: var(--dataset-ink); font-size: 14px; outline: none; }
+.corrections-search input::placeholder { color: var(--correction-muted); opacity: 1; }
+/* 状态标签自带计数，不再单列统计卡片。 */
+.corrections-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-left: auto; }
+.corrections-tab { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; color: var(--correction-muted); font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; transition: color 140ms ease, background-color 140ms ease; }
+.corrections-tab:hover { color: var(--dataset-ink); background: color-mix(in srgb, var(--correction-accent) 8%, transparent); }
+.corrections-tab[aria-current] { color: var(--correction-accent-strong); background: color-mix(in srgb, var(--correction-accent) 12%, transparent); }
+.corrections-tab__count { min-width: 18px; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--correction-muted) 16%, transparent); color: var(--correction-muted); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
+.corrections-tab[aria-current] .corrections-tab__count { color: var(--correction-accent-strong); background: color-mix(in srgb, var(--correction-accent) 18%, transparent); }
+.corrections-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 9px; margin-top: 14px; padding: 12px 14px; border: 1px solid color-mix(in srgb, var(--correction-accent) 22%, var(--correction-line)); border-radius: 11px; background: color-mix(in srgb, var(--correction-accent) 6%, var(--correction-paper)); color: var(--correction-muted); font-size: 13px; line-height: 1.5; }
 .corrections-notice--warning { border-color: color-mix(in srgb, #b97826 34%, var(--correction-line)); background: color-mix(in srgb, #b97826 7%, var(--correction-paper)); }
 .corrections-notice svg { flex: none; color: var(--correction-accent); }
-.corrections-list { display: grid; gap: 14px; margin-top: 16px; }
-.correction-card { overflow: hidden; border: 1px solid var(--correction-line); border-radius: 16px; background: var(--correction-paper); box-shadow: 0 10px 30px rgb(14 31 27 / 5%); transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease; }
-.correction-card:hover { border-color: color-mix(in srgb, var(--correction-accent) 32%, var(--correction-line)); box-shadow: 0 14px 34px rgb(14 31 27 / 10%); transform: translateY(-1px); }
-.correction-card__main { display: block; width: 100%; padding: 18px 20px 14px; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
-.correction-card__heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.correction-card__location, .correction-card__meta { color: var(--correction-muted); font-size: 12px; }
-/* 原文行沿用阅读器纯文本的宋体栈，生僻字不缺字；字体声明由 useCorrectionFonts 挂的 fonts.css 提供。
-   宋体没有粗体字重，这里不加粗，伪粗体会糊住笔画密的生僻字。 */
-.correction-card__change { display: inline-flex; align-items: center; gap: 11px; margin-top: 10px; color: var(--correction-accent); font-family: 'GujiPlane0', 'GujiPlane2', 'GujiPlaneF', 'GujiLarge', 'Songti SC', serif; font-size: 19px; font-weight: 400; }
-.correction-card__change span:nth-child(2) { color: var(--correction-muted); font-size: 15px; }
-/* 卡片原文里被标记的字：细波浪线，色调与详情弹窗中标记字格的红色描边一致。
+.corrections-notice a { color: var(--correction-accent); font-weight: 600; text-underline-offset: 3px; }
+/* 列表：统一容器、细分割线，整行可点开详情。可调旋钮：.correction-row 的 min-height（行高）、padding。 */
+.corrections-list { margin-top: 14px; padding: 0; overflow: hidden; list-style: none; border: 1px solid var(--correction-line); border-radius: 14px; background: var(--correction-paper); }
+.corrections-list > li + li { border-top: 1px solid var(--correction-line); }
+.correction-row { display: block; width: 100%; min-height: 64px; padding: 10px 16px 11px; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; transition: background-color 120ms ease; }
+.correction-row:hover { background: color-mix(in srgb, var(--correction-accent) 6%, transparent); }
+.correction-row:focus-visible { outline: 2px solid var(--correction-accent); outline-offset: -2px; }
+.correction-row__title { display: flex; align-items: flex-start; gap: 10px; }
+.correction-row__state { flex: none; margin-top: 5px; }
+.correction-row__state--open { color: #b97826; }
+.dark .correction-row__state--open { color: #e4b572; }
+.correction-row__state--resolved { color: var(--correction-accent); }
+.correction-row__state--rejected { color: var(--correction-muted); }
+/* 疑误文本：沿用阅读器纯文本的宋体栈，生僻字不缺字；宋体不加粗，伪粗体会糊住笔画密的字。最多两行。
+   可调旋钮：font-size（字号）、-webkit-line-clamp（行数）。 */
+.correction-row__text { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--dataset-ink); font-family: 'GujiPlane0', 'GujiPlane2', 'GujiPlaneF', 'GujiLarge', 'Songti SC', serif; font-size: 16px; font-weight: 400; line-height: 1.6; transition: color 120ms ease; }
+.correction-row:hover .correction-row__text { color: var(--correction-accent); }
+.correction-row__arrow { padding-inline: 3px; color: var(--correction-muted); }
+/* 被标记的字：细波浪线，与详情弹窗里标记字格的红色描边同调。
    可调旋钮：text-decoration-color（颜色）、text-decoration-thickness（线粗）、text-underline-offset（线与字的距离）。 */
-.correction-card__marked { text-decoration: underline wavy #d97c7c; text-decoration-thickness: 1px; text-underline-offset: 6px; }
-.dark .correction-card__marked { text-decoration-color: #e3a2a2; }
-.correction-card__footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 9px; }
-.correction-status { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 4px 8px; border-radius: 999px; font-size: 11px; font-weight: 650; white-space: nowrap; }
+.correction-marked { text-decoration: underline wavy #d97c7c; text-decoration-thickness: 1px; text-underline-offset: 6px; }
+.dark .correction-marked { text-decoration-color: #e3a2a2; }
+.correction-row .correction-status { margin-top: 2px; }
+.correction-status { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 650; white-space: nowrap; }
 .correction-status--resolved { background: color-mix(in srgb, var(--correction-accent) 13%, transparent); color: var(--correction-accent-strong); }
 .correction-status--open { background: color-mix(in srgb, #b97826 12%, transparent); color: #a2671d; }
-.correction-status--rejected { background: color-mix(in srgb, #a34c4c 12%, transparent); color: #9a4a4a; }
+.correction-status--rejected { background: color-mix(in srgb, var(--correction-muted) 14%, transparent); color: var(--correction-muted); }
 .dark .correction-status--open { color: #e4b572; }
-.dark .correction-status--rejected { color: #df9b9b; }
-.correction-card__action { display: inline-flex; align-items: center; gap: 4px; color: var(--correction-accent); font-size: 12px; font-weight: 600; white-space: nowrap; }
-.correction-card__action svg { transform: rotate(180deg); }
-.corrections-footer { display: flex; justify-content: center; gap: 9px; margin: 26px auto 0; color: var(--correction-muted); font-size: 11px; }
-.corrections-footer a { color: inherit; }
-.corrections-footer a:hover { color: var(--correction-accent); }
+/* 第二行元数据：编号、页码、卷部字头，提交时间靠右。左侧缩进对齐疑误文本的起点。 */
+.correction-row__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin-top: 5px; padding-left: 26px; color: var(--correction-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.correction-row__meta > span + span::before { content: '·'; margin-right: 6px; }
+.correction-row__date { margin-left: auto; }
+.correction-row__meta > span + .correction-row__date::before { content: none; }
 .correction-record-dialog { overflow: auto; }
 .correction-record-dialog .proof-body { user-select: text; -webkit-user-select: text; }
 .correction-record-dialog .proof-panel header .correction-status { margin-left: 4px; }
 @media (max-width: 720px) {
   .corrections-page { padding-inline: max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-left)); }
-  .corrections-content { margin-top: 50px; }
-  .corrections-summary { justify-content: space-between; width: 100%; min-width: 0; }
-  .corrections-summary i { height: 22px; }
+  .corrections-content { margin-top: 20px; }
+  .corrections-search { flex-basis: 100%; max-width: none; }
 }
 @media (max-width: 430px) {
-  .correction-card__main { padding-inline: 15px; }
-  .correction-card__heading { align-items: start; flex-direction: column; gap: 8px; }
+  .correction-row { padding-inline: 12px; }
+  .correction-row__meta { padding-left: 0; }
 }

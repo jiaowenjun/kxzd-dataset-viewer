@@ -1,9 +1,9 @@
-import { Check, ChevronLeft, CircleX, Clock3, PencilLine, X } from 'lucide-react'
+import { Check, CircleX, Clock3, PencilLine, Search, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { pageId } from './catalog'
 import { useHomeTheme } from './home-page'
-import { correctionsHref, readerSelectionHref } from './reader-selection'
+import { CORRECTION_ID_PARAM, correctionsHref, readerSelectionHref, readCorrectionFilters, type CorrectionFilters } from './reader-selection'
 import { SelectionCrops } from './selection-crops'
 import { SiteHeader } from './site-header'
 import './corrections-page.css'
@@ -60,11 +60,12 @@ export async function submitCorrectionRecord(input: Omit<CorrectionRecord, 'id' 
   return response.json() as Promise<CorrectionRecord>
 }
 
-function useCorrectionRecords() {
-  const [records, setRecords] = useState<readonly CorrectionRecord[]>([])
-  const [source, setSource] = useState<'loading' | 'backend' | 'error'>('loading')
+function useCorrectionRecords(given?: readonly CorrectionRecord[]) {
+  const [records, setRecords] = useState<readonly CorrectionRecord[]>(() => given ?? [])
+  const [source, setSource] = useState<'loading' | 'backend' | 'error'>(() => given ? 'backend' : 'loading')
   const [loadError, setLoadError] = useState<string>()
   useEffect(() => {
+    if (given) return
     const controller = new AbortController()
     void readCorrectionRecords(controller.signal).then(payload => {
       setRecords(payload)
@@ -76,7 +77,7 @@ function useCorrectionRecords() {
       setLoadError(errorMessage(error))
     })
     return () => controller.abort()
-  }, [])
+  }, [given])
 
   return { records, source, loadError }
 }
@@ -85,7 +86,7 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error)
 }
 
-/** 卡片原文用宋体栈显示生僻字。Guji 字体不在打包的 CSS 里，只有 fonts.css 声明，阅读器由 usePageFonts 挂载，这里要自己挂。 */
+/** 疑误文本用宋体栈显示生僻字。Guji 字体不在打包的 CSS 里，只有 fonts.css 声明，阅读器由 usePageFonts 挂载，这里要自己挂。 */
 function useCorrectionFonts() {
   useEffect(() => {
     const sheet = document.createElement('link')
@@ -102,19 +103,29 @@ export function MarkedOriginal({ text, spans }: { text: string; spans: readonly 
   let at = 0
   spans.forEach(([start, end], index) => {
     if (at < start) nodes.push(text.slice(at, start))
-    nodes.push(<u key={index} className="correction-card__marked">{text.slice(start, end)}</u>)
+    nodes.push(<u key={index} className="correction-marked">{text.slice(start, end)}</u>)
     at = end
   })
   if (at < text.length) nodes.push(text.slice(at))
   return <>{nodes}</>
 }
 
+/** 文案只说审核结论：已确认表示疑误成立，不代表已经修订。枚举值存在接口里，改文案不动 schema。 */
+const STATUSES = {
+  unresolved: { label: '待审核', tone: 'open', icon: Clock3 },
+  resolved: { label: '已确认', tone: 'resolved', icon: Check },
+  rejected: { label: '已驳回', tone: 'rejected', icon: CircleX },
+} as const
+const STATUS_FILTERS = [['all', '全部'], ['unresolved', '待审核'], ['resolved', '已确认'], ['rejected', '已驳回']] as const
+
 function StatusBadge({ status }: { status: CorrectionStatus }) {
-  if (status === 'resolved') return (
-    <span className="correction-status correction-status--resolved"><Check aria-hidden size={13} />已解决</span>
-  )
-  if (status === 'rejected') return <span className="correction-status correction-status--rejected"><CircleX aria-hidden size={13} />已否决</span>
-  return <span className="correction-status correction-status--open"><Clock3 aria-hidden size={13} />未解决</span>
+  const { label, tone, icon: Icon } = STATUSES[status]
+  return <span className={`correction-status correction-status--${tone}`}><Icon aria-hidden size={12} />{label}</span>
+}
+
+/** 顺序编号要改 schema；哈希 ID 的前 8 位同样稳定，够用来引用一条记录。 */
+export function shortCorrectionId(id: string) {
+  return id.replace(/^correction-/, '').slice(0, 8)
 }
 
 export function formatCorrectionDate(value: string) {
@@ -122,27 +133,50 @@ export function formatCorrectionDate(value: string) {
   return Number.isNaN(date.getTime()) ? '未知日期' : date.toISOString().slice(0, 10)
 }
 
-function CorrectionCard({ record, onOpen }: {
+/** 记录一次全部取回，筛选和排序都在浏览器里做，最新提交在前。
+    疑误文本里的换行来自版面，搜索时两边都忽略空白。 */
+export function visibleCorrections(records: readonly CorrectionRecord[], { status, q }: CorrectionFilters) {
+  const needle = q.trim().replace(/^#/, '').replace(/\s+/g, '').toLowerCase()
+  return records.filter(record => {
+    if (status !== 'all' && record.status !== status) return false
+    if (!needle) return true
+    const haystack = [record.original, record.corrected, String(record.page), record.pageId,
+      record.location.volume, record.location.radical, record.location.headword, shortCorrectionId(record.id)]
+      .join('').replace(/\s+/g, '').toLowerCase()
+    return haystack.includes(needle)
+  }).sort((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt) || a.id.localeCompare(b.id))
+}
+
+function CorrectionRow({ record, onOpen }: {
   record: CorrectionRecord
   onOpen: () => void
 }) {
+  const { tone, icon: Icon } = STATUSES[record.status]
+  const place = [record.location.volume, record.location.radical, record.location.headword].filter(Boolean).join(' · ')
   return (
-    <article className="correction-card">
-      <button type="button" className="correction-card__main" onClick={onOpen}>
-        <span className="correction-card__heading">
-          <span className="correction-card__location">第 {record.page} 页 · {record.location.volume} · {record.location.radical} · {record.location.headword}</span>
+    <li>
+      <button type="button" className="correction-row" onClick={onOpen}>
+        <span className="correction-row__title">
+          <Icon aria-hidden size={16} className={`correction-row__state correction-row__state--${tone}`} />
+          <span className="correction-row__text">
+            <MarkedOriginal text={record.original} spans={record.markedSpans} />
+            {record.status === 'resolved' && record.corrected && <>
+              <span aria-hidden className="correction-row__arrow">→</span>{record.corrected}
+            </>}
+          </span>
           <StatusBadge status={record.status} />
         </span>
-        <span className="correction-card__change"><span><MarkedOriginal text={record.original} spans={record.markedSpans} /></span>{record.status !== 'unresolved' && <><span aria-hidden>→</span><span>{record.status === 'resolved' ? record.corrected : '已否决'}</span></>}</span>
-        <span className="correction-card__footer">
-          <span className="correction-card__meta">
+        <span className="correction-row__meta">
+          <span>#{shortCorrectionId(record.id)}</span>
+          <span>第 {record.page} 页</span>
+          {place && <span>{place}</span>}
+          <span className="correction-row__date">
             提交于 {formatCorrectionDate(record.submittedAt)}
             {record.resolvedAt && ` · 处理于 ${formatCorrectionDate(record.resolvedAt)}`}
           </span>
-          <span className="correction-card__action">详情 <ChevronLeft aria-hidden size={15} /></span>
         </span>
       </button>
-    </article>
+    </li>
   )
 }
 
@@ -186,23 +220,70 @@ function CorrectionDialog({ record, onClose }: {
   )
 }
 
-export function CorrectionsPage({ initialRecordId }: { initialRecordId?: string }) {
+export function CorrectionsPage({ initialRecordId, initialFilters, records: given }: {
+  initialRecordId?: string
+  initialFilters?: CorrectionFilters
+  /** 直接给记录时跳过接口读取，供静态渲染和测试使用。 */
+  records?: readonly CorrectionRecord[]
+}) {
   useHomeTheme()
   useCorrectionFonts()
-  const { records, source, loadError } = useCorrectionRecords()
+  const { records: loaded, source, loadError } = useCorrectionRecords(given)
+  const records = given ?? loaded
+  const [filters, setFilters] = useState<CorrectionFilters>(initialFilters ?? { status: 'all', q: '' })
   const [selectedId, setSelectedId] = useState(initialRecordId)
   const selected = useMemo(() => records.find(record => record.id === selectedId), [records, selectedId])
+  const visible = useMemo(() => visibleCorrections(records, filters), [records, filters])
+
+  // 筛选条件以 URL 为准：点标签留下历史记录，输入只替换当前地址。
+  const writeUrl = (next: CorrectionFilters, id: string | undefined, replace: boolean) => {
+    history[replace ? 'replaceState' : 'pushState'](history.state, '', correctionsHref(id, next))
+  }
+  const changeFilters = (patch: Partial<CorrectionFilters>, replace = false) => {
+    const next = { ...filters, ...patch }
+    setFilters(next)
+    writeUrl(next, selectedId, replace)
+  }
   const selectRecord = (id?: string) => {
     setSelectedId(id)
-    history.replaceState(history.state, '', correctionsHref(id))
+    writeUrl(filters, id, true)
   }
+  useEffect(() => {
+    const restore = () => {
+      const params = new URLSearchParams(location.search)
+      setFilters(readCorrectionFilters(params))
+      setSelectedId(params.get(CORRECTION_ID_PARAM) ?? undefined)
+    }
+    window.addEventListener('popstate', restore)
+    return () => window.removeEventListener('popstate', restore)
+  }, [])
 
   return (
     <main className="corrections-page">
       <SiteHeader active="corrections" />
       <section className="corrections-content">
-        <div className="corrections-heading">
-          <div className="corrections-summary"><span><strong>{records.length}</strong>条记录</span><i aria-hidden /><span><strong>{records.filter(record => record.status === 'resolved').length}</strong>条已解决</span><i aria-hidden /><span><strong>{records.filter(record => record.status === 'rejected').length}</strong>条已否决</span></div>
+        <h1>勘误记录</h1>
+        <div className="corrections-toolbar">
+          <form className="corrections-search" role="search" onSubmit={event => event.preventDefault()}>
+            <Search aria-hidden size={15} />
+            <input type="text" value={filters.q} placeholder="搜索文本或页码…" aria-label="搜索勘误记录"
+              onChange={event => changeFilters({ q: event.target.value }, true)} />
+          </form>
+          <nav className="corrections-tabs" aria-label="按状态筛选">
+            {STATUS_FILTERS.map(([status, label]) => (
+              <a key={status} className="corrections-tab" aria-current={filters.status === status ? 'true' : undefined}
+                href={correctionsHref(selectedId, { ...filters, status })}
+                onClick={event => {
+                  if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                  event.preventDefault()
+                  if (filters.status !== status) changeFilters({ status })
+                }}>
+                {label}<span className="corrections-tab__count">
+                  {status === 'all' ? records.length : records.filter(record => record.status === status).length}
+                </span>
+              </a>
+            ))}
+          </nav>
         </div>
         {source !== 'backend' && <div className={`corrections-notice${source === 'error' ? ' corrections-notice--warning' : ''}`} role="status">
           <PencilLine aria-hidden size={17} />
@@ -211,11 +292,18 @@ export function CorrectionsPage({ initialRecordId }: { initialRecordId?: string 
             : `暂时无法读取勘误记录。${loadError ? `（${loadError}）` : ''}`}</span>
         </div>}
         {source === 'backend' && records.length === 0 && <p className="corrections-notice" role="status">暂无勘误记录</p>}
-        <div className="corrections-list" aria-label="勘误记录列表">
-          {records.map(record => <CorrectionCard key={record.id} record={record} onOpen={() => selectRecord(record.id)} />)}
-        </div>
+        {source === 'backend' && records.length > 0 && visible.length === 0 && (
+          <p className="corrections-notice" role="status">没有符合条件的记录。
+            <a href={correctionsHref()} onClick={event => {
+              event.preventDefault()
+              changeFilters({ status: 'all', q: '' })
+            }}>清除筛选</a>
+          </p>)}
+        {visible.length > 0 && (
+          <ul className="corrections-list" aria-label="勘误记录列表">
+            {visible.map(record => <CorrectionRow key={record.id} record={record} onOpen={() => selectRecord(record.id)} />)}
+          </ul>)}
       </section>
-      <footer className="corrections-footer"><a href="?">返回首页</a></footer>
       {selected && <CorrectionDialog record={selected} onClose={() => selectRecord()} />}
     </main>
   )

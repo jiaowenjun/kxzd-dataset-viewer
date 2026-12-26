@@ -5,7 +5,8 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
 import { appRoot, generatedDataDir } from '../scripts/paths.ts'
-import { clearReaderSelection, CORRECTION_ID_PARAM, correctionsHref, matchingReaderRange, readerSelectionHref, readReaderSelection } from '../src/reader-selection.ts'
+import type { CorrectionRecord } from '../src/corrections-page.ts'
+import { clearReaderSelection, CORRECTION_ID_PARAM, correctionsHref, matchingReaderRange, readerSelectionHref, readCorrectionFilters, readReaderSelection } from '../src/reader-selection.ts'
 
 const server = await createServer({
   root: appRoot, configFile: false, cacheDir: join(generatedDataDir(), '.vite-corrections-test'),
@@ -14,16 +15,68 @@ const server = await createServer({
   server: { middlewareMode: true, watch: null, ws: false }, optimizeDeps: { noDiscovery: true },
 })
 after(() => server.close())
-const { CorrectionsPage, formatCorrectionDate, MarkedOriginal } = await server.ssrLoadModule('/src/corrections-page.tsx') as typeof import('../src/corrections-page.tsx')
+const { CorrectionsPage, formatCorrectionDate, MarkedOriginal, visibleCorrections } = await server.ssrLoadModule('/src/corrections-page.tsx') as typeof import('../src/corrections-page.tsx')
+
+const day = (date: number) => new Date(Date.UTC(2026, 11, date)).toUTCString()
+const record = (id: string, patch: Partial<CorrectionRecord> = {}): CorrectionRecord => ({
+  id: `correction-${id}`, pageId: 'kwyd-00312', page: 312,
+  range: { start: 0, end: 2, direction: 'forward' }, selectedText: '一二', markedCellIds: [], markedSpans: [],
+  location: { volume: '子集上', radical: '一部', headword: '一' }, original: '一二', status: 'unresolved',
+  submittedAt: day(26), ...patch,
+})
 
 test('the corrections page starts empty while loading records', () => {
   const html = renderToStaticMarkup(createElement(CorrectionsPage))
   ok(!html.includes('corrections-kicker'))
+  match(html, /<h1>勘误记录<\/h1>/)
   match(html, /正在读取勘误记录/)
-  match(html, /<strong>0<\/strong>条记录/)
-  ok(!html.includes('class="correction-card"'))
+  match(html, /全部<span class="corrections-tab__count">0<\/span>/)
+  ok(!html.includes('correction-card'))
   ok(!html.includes('赞同'))
   ok(!html.includes('不赞同'))
+})
+
+test('the list leads with the suspect text, newest first, and the status tabs carry the counts', () => {
+  const older = record('aaaa1111', { original: '也物之極也易繫辭', markedSpans: [[3, 4]], submittedAt: day(24) })
+  const newer = record('bbbb2222', { original: '不如識一丁', page: 315, pageId: 'kwyd-00315',
+    location: { volume: '子集上', radical: '一部', headword: '丁' } })
+  const rejected = record('cccc3333', { original: '三古文', status: 'rejected', page: 317, pageId: 'kwyd-00317' })
+  const confirmed = record('dddd4444', { original: '古文个', status: 'resolved', corrected: '古文𠀃',
+    submittedAt: day(25), resolvedAt: day(26) })
+  const html = renderToStaticMarkup(createElement(CorrectionsPage, { records: [older, newer, rejected, confirmed] }))
+  match(html, /全部<span class="corrections-tab__count">4<\/span>/)
+  match(html, /待审核<span class="corrections-tab__count">2<\/span>/)
+  match(html, /已确认<span class="corrections-tab__count">1<\/span>/)
+  match(html, /已驳回<span class="corrections-tab__count">1<\/span>/)
+  // 同一天提交的按 ID 排序，更早提交的排在后面。
+  const at = (text: string) => html.indexOf(text)
+  ok(at('不如識一丁') < at('三古文'))
+  ok(at('三古文') < at('古文个'))
+  ok(at('古文个') < at('也物之'))
+  match(html, /<u class="correction-marked">極<\/u>/)
+  // 已确认的记录带着修正文本；已驳回的状态只在标签里出现一次。
+  match(html, /<span[^>]*correction-row__arrow[^>]*>→<\/span>古文𠀃/)
+  ok(!/correction-row__arrow[^>]*>→<\/span>已驳回/.test(html))
+  match(html, /#bbbb2222<\/span><span>第 315 页<\/span><span>子集上 · 一部 · 丁<\/span>/)
+  match(html, /提交于 2026-12-25 · 处理于 2026-12-26/)
+})
+
+test('records are filtered by status and searched by text, page or location', () => {
+  const a = record('aaaa1111', { original: '也物之極也易繫辭' })
+  const b = record('bbbb2222', { original: '不如識一丁', page: 315, pageId: 'kwyd-00315',
+    location: { volume: '子集上', radical: '一部', headword: '丁' } })
+  const c = record('cccc3333', { original: '三\n古文\n弎', status: 'rejected', page: 317, pageId: 'kwyd-00317' })
+  const ids = (records: readonly CorrectionRecord[], filters: { status: 'all' | 'unresolved' | 'resolved' | 'rejected'; q: string }) =>
+    visibleCorrections(records, filters).map(item => item.id)
+  deepEqual(ids([c, a, b], { status: 'all', q: '' }), [a.id, b.id, c.id])
+  deepEqual(ids([a, b, c], { status: 'rejected', q: '' }), [c.id])
+  deepEqual(ids([a, b, c], { status: 'unresolved', q: '' }), [a.id, b.id])
+  deepEqual(ids([a, b, c], { status: 'all', q: '317' }), [c.id])
+  deepEqual(ids([a, b, c], { status: 'all', q: ' 丁 ' }), [b.id])
+  // 原文里的换行来自版面，搜索时忽略。
+  deepEqual(ids([a, b, c], { status: 'all', q: '文弎' }), [c.id])
+  deepEqual(ids([a, b, c], { status: 'all', q: '#bbbb2222' }), [b.id])
+  deepEqual(ids([a, b, c], { status: 'all', q: '不存在' }), [])
 })
 
 test('the top bar lists both site links and marks the corrections page as current', () => {
@@ -77,4 +130,13 @@ test('a return link preserves the correction ID until the reader selection is cl
   equal(detailParams.get(CORRECTION_ID_PARAM), record.id)
   clearReaderSelection(params)
   equal(params.toString(), 'page=312')
+})
+
+test('filters live in the URL and survive opening a record', () => {
+  equal(correctionsHref('correction-1', { status: 'rejected', q: ' 極 ' }),
+    '?view=corrections&status=rejected&q=%E6%A5%B5&correction=correction-1')
+  // 默认的筛选条件不写进链接。
+  equal(correctionsHref(undefined, { status: 'all', q: '  ' }), '?view=corrections')
+  deepEqual(readCorrectionFilters(new URLSearchParams('status=nonsense&q=%E6%A5%B5')), { status: 'all', q: '極' })
+  deepEqual(readCorrectionFilters(new URLSearchParams('status=resolved')), { status: 'resolved', q: '' })
 })
