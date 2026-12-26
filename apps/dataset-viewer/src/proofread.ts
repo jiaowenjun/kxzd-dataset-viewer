@@ -262,9 +262,9 @@ export function selectionDistances(inside: ArrayLike<number>, width: number) {
   return distances
 }
 
-export function correctedLayout(layout: PageLayout, ocr: OcrText, range: OcrRange, corrected: string) {
+export function replacedLayout(layout: PageLayout, ocr: OcrText, range: OcrRange, replacement: string) {
   const before = [...graphemes.segment(ocr.text.slice(range.start, range.end))]
-  const after = [...graphemes.segment(corrected)].map(part => part.segment)
+  const after = [...graphemes.segment(replacement)].map(part => part.segment)
   let start = 0
   while (start < before.length && before[start].segment === after[start]) start++
   let end = before.length
@@ -280,14 +280,14 @@ export function correctedLayout(layout: PageLayout, ocr: OcrText, range: OcrRang
   else if (start === end) { end++; replacementEnd++ }
   const changeStart = range.start + (before[start]?.index ?? 0)
   const changeEnd = range.start + (before[end]?.index ?? range.end - range.start)
-  const replacement = after.slice(start, replacementEnd)
+  const parts = after.slice(start, replacementEnd)
   const cells = [...ocr.cells].filter(([, span]) => span.start < changeEnd && span.end > changeStart)
   const values = new Map<string, string>()
   cells.forEach(([id, span], index) => {
     const start = Math.max(span.start, changeStart)
     const end = Math.min(span.end, changeEnd)
     const size = [...graphemes.segment(ocr.text.slice(start, end))].length
-    const text = replacement.splice(0, index === cells.length - 1 ? replacement.length : size).join('')
+    const text = parts.splice(0, index === cells.length - 1 ? parts.length : size).join('')
     values.set(id, ocr.text.slice(span.start, start) + text + ocr.text.slice(end, span.end))
   })
   const replace = <T extends { cellId: string; text: string; empty: boolean }>(cell: T): T => {

@@ -67,11 +67,12 @@ test('rendered-only crops retain a marked glyph even without scan coordinates', 
 })
 
 test('a resolved comparison keeps the same read-only highlight on the scan and both renderings', () => {
+  // 修复前渲染用 original 替换当前排版的文本，修复后渲染就是该页当前标注。
   const html = renderToStaticMarkup(createElement(SelectionCrops, {
-    ...sample, showCaptions: true, expectedText: '廣韻', correctedText: '廣音',
+    ...sample, showCaptions: true, expectedText: '廣韻', originalText: '廣音',
   }))
   match(html, /原图裁片.*修复前渲染裁片.*修复后渲染裁片/)
-  match(html, />韻<.*>音</)
+  match(html, />音<.*>韻</)
   equal(html.match(/data-marked="true"/g)?.length, 3)
   doesNotMatch(html, /role="button"/)
 })

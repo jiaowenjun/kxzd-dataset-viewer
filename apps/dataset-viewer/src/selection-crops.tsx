@@ -5,8 +5,8 @@ import { loadAnnotations } from './load-annotations'
 import { sheetScan } from './ocr-paper'
 import { projectSelection, type OcrRange } from './ocr-selection'
 import {
-  correctedLayout, cropBounds, cropContext, cropLayout, proofreadSelection, renderBounds,
-  renderCellPolygons, singleColumn, type CropBounds,
+  cropBounds, cropContext, cropLayout, proofreadSelection, renderBounds,
+  renderCellPolygons, replacedLayout, singleColumn, type CropBounds,
 } from './proofread'
 import { MatrixPage } from './renderer/MatrixPage'
 import { ScanCrop } from './scan-crop'
@@ -35,7 +35,8 @@ export type SelectionCropsProps = {
   reader?: CropPage
   /** 回放已保存的选区时，核对原文，避免标注更新后展示错位的字格。 */
   expectedText?: string
-  correctedText?: string
+  /** 勘误详情的修复前选区文本：替换进当前排版还原修复前的样子，修复后即该页当前标注。 */
+  originalText?: string
   showCaptions?: boolean
 }
 
@@ -95,7 +96,7 @@ function PageSelection(props: SelectionCropsProps) {
 }
 
 function prepareCrops(data: ScanAnnotations, range: OcrRange, mode: SelectionCropsProps['mode'],
-  expectedText?: string, correctedText?: string) {
+  expectedText?: string, originalText?: string) {
   const { ocr, layout, page } = data
   const { start, end } = range
   if (!ocr) return '页面没有可用的 OCR 标注'
@@ -120,9 +121,9 @@ function prepareCrops(data: ScanAnnotations, range: OcrRange, mode: SelectionCro
     cells: renderCellPolygons(page, selected, proof.cellIds),
     layout: focus ? cropContext(page, proof.layout, bounds, proof.cellIds) : selected,
   }
-  const corrected = render && correctedText !== undefined
-    ? correctedLayout(render.layout, ocr, range, correctedText) : undefined
-  return { proof, focus, scan, render, corrected }
+  const before = render && originalText !== undefined
+    ? replacedLayout(render.layout, ocr, range, originalText) : undefined
+  return { proof, focus, scan, render, before }
 }
 
 function ProofCellMarkers({ bounds, cells, marked, onToggle, label }: {
@@ -187,15 +188,15 @@ function CropFigure({ bounds, height, label, caption, cells, marked, onToggle, d
 }
 
 function CropView({ page, range, mode = 'both', showTitle = true, markedCellIds, onToggleMark,
-  expectedText, correctedText, showCaptions }: SelectionCropsProps & { page: CropPage }) {
+  expectedText, originalText, showCaptions }: SelectionCropsProps & { page: CropPage }) {
   const { data, scan: source, cssFonts, location } = page
   const { start, end } = range
-  const crops = useMemo(() => prepareCrops(data, { start, end }, mode, expectedText, correctedText),
-    [data, start, end, mode, expectedText, correctedText])
+  const crops = useMemo(() => prepareCrops(data, { start, end }, mode, expectedText, originalText),
+    [data, start, end, mode, expectedText, originalText])
   const font = useRenderSmallFont(cssFonts, mode !== 'original')
   const marked = useMemo(() => new Set(markedCellIds), [markedCellIds])
   if (typeof crops === 'string') return <CropError message={crops} />
-  const { scan, render, corrected, focus, proof } = crops
+  const { scan, render, before, focus, proof } = crops
   const parts = [location.volume, location.radical, location.headword].filter(Boolean)
   const height = (render?.bounds.height ?? scan!.height) * 1.35
   const common = { height, marked, onToggle: onToggleMark }
@@ -211,9 +212,11 @@ function CropView({ page, range, mode = 'both', showTitle = true, markedCellIds,
         caption={showCaptions ? '原图裁片' : undefined}>
         <ScanCrop source={source} page={data} bounds={scan} polygons={proof.scanPolygons} focus={focus} />
       </CropFigure>}
-      {render && [render.layout, corrected].map((layout, index) => layout && (
+      {/* 渲染图对比：给 originalText（修复前文本）时替换进当前排版当修复前、该页当前标注当修复后；
+          没给时只有当前页一张，即修复前的样子。 */}
+      {render && [before ?? render.layout, before && render.layout].map((layout, index) => layout && (
         <CropFigure key={index} {...common} bounds={render.bounds} cells={render.cells} dimmed={focus}
-          label={index ? '修复后渲染图裁片' : '渲染图裁片'}
+          label={index ? '修复后渲染图裁片' : before ? '修复前渲染图裁片' : '渲染图裁片'}
           caption={showCaptions ? (index ? '修复后渲染裁片' : '修复前渲染裁片') : undefined}>
           <div className="proof-sheet" style={{
             transform: `scale(var(--crop-scale)) translate(${-render.bounds.x}px, ${-render.bounds.y}px)`,

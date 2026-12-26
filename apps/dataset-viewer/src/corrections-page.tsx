@@ -209,7 +209,7 @@ function CorrectionDialog({ record, onClose }: {
             ? <p role="alert">无法还原选区：勘误记录的页面 ID 与页码不一致</p>
             : <SelectionCrops pageId={record.pageId} range={record.range} expectedText={record.selectedText}
                 markedCellIds={record.markedCellIds} showCaptions
-                correctedText={record.status === 'resolved' ? record.corrected : undefined} />}
+                originalText={record.status === 'resolved' ? record.original : undefined} />}
           <div className="proof-controls">
             <Button asChild variant="outline" size="sm">
               <a href={readerSelectionHref(record, record.id)}>查看页面</a>
