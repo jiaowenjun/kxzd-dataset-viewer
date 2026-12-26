@@ -339,18 +339,21 @@ mod tests {
         let store = CorrectionStore::memory();
         let mut input = new_record();
         input.selected_text = "𠀀一".into();
+        input.range.start = 0;
         input.range.end = 3;
         input.marked_spans = vec![[0, 1]];
         assert!(store.create(input).unwrap_err().contains("markedSpans"));
 
         let mut input = new_record();
         input.selected_text = "𠀀一".into();
+        input.range.start = 0;
         input.range.end = 3;
         input.marked_spans = vec![[0, 2], [1, 3]];
         assert!(store.create(input).unwrap_err().contains("markedSpans"));
 
         let mut input = new_record();
         input.selected_text = "𠀀一".into();
+        input.range.start = 0;
         input.range.end = 3;
         input.marked_spans = vec![[0, 2], [2, 3]];
         assert!(store.create(input).is_ok());
