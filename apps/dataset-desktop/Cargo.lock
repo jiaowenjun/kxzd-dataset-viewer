@@ -2083,7 +2083,7 @@ dependencies = [
 
 [[package]]
 name = "kxzd-dataset-desktop"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "anyhow",
  "axum",

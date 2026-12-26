@@ -52,6 +52,17 @@ node apps/dataset-viewer/scripts/migrate-corrections.ts /path/to/corrections.jso
 
 完整记录使用 `kxzd-correction-record/v7`，包含 `id`、`pageId`、`page`、`range`、`selectedText`、`markedCellIds`、`markedSpans`、`location`、`original`、`status`、`submittedAt` 和可选的 `corrected`、`resolvedAt`。状态值是 `unresolved`、`resolved`、`rejected`。
 
+### 标注换版后的选区迁移
+
+如果新标注修改了已有勘误所在页的 OCR，部署前用两版 `kwyd-xxxxx.json.gz` 核对勘误选区。
+
+```sh
+node apps/dataset-viewer/scripts/rebase-corrections.ts \
+  corrections.json /path/to/previous-annotations /path/to/next-annotations corrections.rebased.json
+```
+
+脚本按同一扫描图上的选中字格换算 `range` 和 `selectedText`，`original` 和 `markedSpans` 继续表示提交时的原文及标记。无法核实对应字格时，检查报出的记录并人工确认；脚本会在全部记录校验通过后生成新文件。换入文件前停止 API，确认服务当前记录与脚本输入一致，并备份当前记录。换入后启动 API，从详情面板和阅读器验证选区。
+
 ### `PATCH /__app/corrections/{id}`
 
 管理员状态更新需要 `Authorization: Bearer <KXZD_CORRECTIONS_ADMIN_TOKEN>`。此凭据不能由浏览器公开页面持有。
