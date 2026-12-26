@@ -29,7 +29,11 @@ function App() {
     return <CorrectionsPage initialRecordId={params.get(CORRECTION_ID_PARAM) ?? undefined}
       initialFilters={readCorrectionFilters(params)} />
   }
-  const reader = params.has('page') || params.get('view') === 'reader' || (desktop && hasSavedDesktopPage())
+  // 桌面 App 启动地址带 view=reader：凭 localStorage 上次进度进阅读页，首次安装仍展示主页。
+  // 裸 URL（返回键 assign('./')、站点导航）不看 localStorage，一律渲染主页，
+  // 否则返回键剥掉参数重载后又会凭进度落回阅读页。
+  const reader = params.has('page')
+    || (params.get('view') === 'reader' && (!desktop || hasSavedDesktopPage()))
   if (!reader) return <HomePage desktop={desktop} />
   const preview = window.self !== window.top && params.get('view') === 'preview'
   return <DatasetApp mode={resolveViewerMode(desktop, preview)} />

@@ -179,7 +179,9 @@ fn main() {
 }
 
 fn create_main_window(handle: &AppHandle, url: &str) -> tauri::Result<()> {
-    let url: tauri::Url = url.parse().expect("窗口地址构造失败");
+    // 启动地址带 view=reader：由查看器凭 localStorage 上次进度决定是否进阅读页（main.tsx），
+    // 与返回键的裸 URL（渲染主页）区分开——启动要恢复阅读页、返回要回主页，地址必须不同。
+    let url: tauri::Url = format!("{url}?view=reader").parse().expect("窗口地址构造失败");
     let window = WebviewWindowBuilder::new(handle, "main", WebviewUrl::External(url))
         .title("康熙字典 · 数据集")
         .inner_size(1280.0, 860.0)
