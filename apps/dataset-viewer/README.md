@@ -62,7 +62,7 @@ make release-web OUT="$KXZD_WORK/var/releases/$VIEWER_VERSION"
 
 ## 已发布数据快照
 
-数据集 v0.0.1 的[GitHub Release](https://github.com/jiaowenjun/kxzd-dataset/releases/tag/v0.0.1) 和 [GitHub Pages 历史站点](https://jiaowenjun.github.io/kxzd-dataset/)继续保留。桌面端下载器使用[固定的 ModelScope 数据版本](../dataset-desktop/README.md#下载数据集)。此数据版本与查看器版本分别记录。
+源数据版本由 [kxzd-ocr-dataset 的 Git 标签](https://github.com/jiaowenjun/kxzd-ocr-dataset/tags)固定。桌面端下载器使用[固定的 ModelScope 数据版本](../dataset-desktop/README.md#下载数据集)。数据与查看器分别记录版本。
 
 ## 阅读范围
 

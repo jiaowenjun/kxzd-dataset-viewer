@@ -7,7 +7,7 @@
 | 项目 | 网址与作用 |
 | --- | --- |
 | 数据集维护仓库 | [GitHub · kxzd-ocr-dataset](https://github.com/jiaowenjun/kxzd-ocr-dataset)：维护扫描数据、标注、清单、字体及数据发布 |
-| 数据集托管 | [Hugging Face · jiaowenjun/kxzd](https://huggingface.co/datasets/jiaowenjun/kxzd)（国外访问）；[ModelScope · jiaowenjun/kxzd-ocr](https://www.modelscope.cn/datasets/jiaowenjun/kxzd-ocr)（国内访问）：托管可下载的数据集版本 |
+| 数据集托管与下载 | [Hugging Face · jiaowenjun/kxzd-ocr](https://huggingface.co/datasets/jiaowenjun/kxzd-ocr)（国外访问）、[ModelScope · jiaowenjun/kxzd-ocr](https://www.modelscope.cn/datasets/jiaowenjun/kxzd-ocr)（国内访问） |
 | 在线浏览与客户端 | [GitHub · kxzd-dataset-viewer](https://github.com/jiaowenjun/kxzd-dataset-viewer)（国外访问）；[Gitee · kxzd-dataset-viewer](https://gitee.com/jiaowenjun/kxzd-dataset-viewer)（国内访问）：维护 Web 在线查看器及 macOS、Windows 桌面应用 |
 
 ## 论文引用
