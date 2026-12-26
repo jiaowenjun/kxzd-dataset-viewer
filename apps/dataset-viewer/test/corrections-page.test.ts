@@ -41,8 +41,8 @@ test('the list leads with the suspect text, pages ascending, and the status tabs
   const newer = record('bbbb2222', { original: '不如識一丁', page: 315, pageId: 'kwyd-00315',
     location: { volume: '子集上', radical: '一部', headword: '丁' } })
   const rejected = record('cccc3333', { original: '三古文', status: 'rejected', page: 317, pageId: 'kwyd-00317' })
-  const confirmed = record('dddd4444', { original: '古文个', status: 'resolved', corrected: '古文𠀃',
-    submittedAt: day(25), resolvedAt: day(26) })
+  const confirmed = record('dddd4444', { original: '古文个', status: 'resolved', selectedText: '古文𠀃',
+    corrected: '古文个', submittedAt: day(25), resolvedAt: day(26) })
   const html = renderToStaticMarkup(createElement(CorrectionsPage, { records: [older, newer, rejected, confirmed] }))
   match(html, /全部<span class="corrections-tab__count">4<\/span>/)
   match(html, /待修订<span class="corrections-tab__count">2<\/span>/)
@@ -54,7 +54,7 @@ test('the list leads with the suspect text, pages ascending, and the status tabs
   ok(at('古文个') < at('不如識一丁'))
   ok(at('不如識一丁') < at('三古文'))
   match(html, /<u class="correction-marked">極<\/u>/)
-  // 已修订的记录带着修正文本；已驳回的状态只在标签里出现一次。
+  // 已修订的记录箭头后是修订后的当前页文本（corrected 是 original 的复制，不展示）；已驳回的状态只在标签里出现一次。
   match(html, /<span[^>]*correction-row__arrow[^>]*>→<\/span>古文𠀃/)
   ok(!/correction-row__arrow[^>]*>→<\/span>已驳回/.test(html))
   match(html, /<span>第 315 页<\/span><span>子集上 · 一部 · 丁<\/span>/)

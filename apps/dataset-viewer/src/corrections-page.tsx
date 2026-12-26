@@ -144,7 +144,7 @@ export function visibleCorrections(records: readonly CorrectionRecord[], { statu
   return records.filter(record => {
     if (status !== 'all' && record.status !== status) return false
     if (!needle) return true
-    const haystack = [record.original, record.corrected, String(record.page), record.pageId,
+    const haystack = [record.original, record.selectedText, String(record.page), record.pageId,
       record.location.volume, record.location.radical, record.location.headword]
       .join('').replace(/\s+/g, '').toLowerCase()
     return haystack.includes(needle)
@@ -162,8 +162,9 @@ function CorrectionRow({ record, onOpen }: {
         <span className="correction-row__title">
           <span className="correction-row__text">
             <MarkedOriginal text={record.original} spans={record.markedSpans} />
-            {record.status === 'resolved' && record.corrected && <>
-              <span aria-hidden className="correction-row__arrow">→</span>{record.corrected}
+            {/* 已修订的记录箭头后是修订后的当前页文本（selectedText），与修复前的 original 对比；corrected 只是 original 的复制，不展示。 */}
+            {record.status === 'resolved' && record.selectedText !== record.original && <>
+              <span aria-hidden className="correction-row__arrow">→</span>{record.selectedText}
             </>}
           </span>
           <StatusBadge status={record.status} />
