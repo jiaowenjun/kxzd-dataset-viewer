@@ -12,7 +12,8 @@
     "build:local": "pnpm build:viewer && node scripts/viewer/stage.ts",
     "build:demo": "pnpm generate:data && tsc -b && node scripts/build-demo.ts",
     "preview": "vite preview",
-    "copy:fonts": "node scripts/import-fonts.ts"
+    "copy:fonts": "node scripts/import-fonts.ts",
+    "migrate:corrections": "node scripts/migrate-corrections.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.5",

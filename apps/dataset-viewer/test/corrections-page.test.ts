@@ -14,7 +14,7 @@ const server = await createServer({
   server: { middlewareMode: true, watch: null, ws: false }, optimizeDeps: { noDiscovery: true },
 })
 after(() => server.close())
-const { CorrectionsPage, formatCorrectionDate } = await server.ssrLoadModule('/src/corrections-page.tsx') as typeof import('../src/corrections-page.tsx')
+const { CorrectionsPage, formatCorrectionDate, MarkedOriginal } = await server.ssrLoadModule('/src/corrections-page.tsx') as typeof import('../src/corrections-page.tsx')
 
 test('the corrections page starts empty while loading records', () => {
   const html = renderToStaticMarkup(createElement(CorrectionsPage))
@@ -26,10 +26,25 @@ test('the corrections page starts empty while loading records', () => {
   ok(!html.includes('不赞同'))
 })
 
+test('the top bar lists both site links and marks the corrections page as current', () => {
+  const html = renderToStaticMarkup(createElement(CorrectionsPage))
+  const nav = html.match(/<nav\b[^>]*aria-label="站点导航"[^>]*>(.*?)<\/nav>/s)?.[1]
+  ok(nav)
+  deepEqual([...nav.matchAll(/<a [^>]*>.*?<\/a>/g)].map(([link]) => link), [
+    '<a class="site-nav__link" href="?">首页</a>',
+    '<a class="site-nav__link" href="?view=corrections" aria-current="page">勘误</a>',
+  ])
+})
+
 test('correction dates display UTC calendar dates for both date strings and API timestamps', () => {
   equal(formatCorrectionDate('2026-12-24'), '2026-12-24')
   equal(formatCorrectionDate('Thu, 24 Dec 2026 05:07:48 GMT'), '2026-12-24')
   equal(formatCorrectionDate('invalid'), '未知日期')
+})
+
+test('saved marked spans underline the matching UTF-16 range in the original', () => {
+  const html = renderToStaticMarkup(createElement(MarkedOriginal, { text: '也物之極也易繫辭', spans: [[3, 4]] }))
+  match(html, /也物之<u[^>]*>極<\/u>也易繫辭/)
 })
 
 test('a link to the reader preserves the exact occurrence and UTF-16 selection direction', () => {

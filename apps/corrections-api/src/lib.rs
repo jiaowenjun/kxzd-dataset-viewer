@@ -108,6 +108,7 @@ mod tests {
           "range": { "start": 1, "end": 2, "direction": "forward" },
           "selectedText": "一",
           "markedCellIds": [],
+          "markedSpans": [],
           "location": { "volume": "子集上", "radical": "一部", "headword": "一" }
         })
     }
@@ -141,7 +142,7 @@ mod tests {
         let app = router(Arc::new(CorrectionStore::memory()), None);
         let (status, payload) = send(app.clone(), "GET", "/__app/corrections", None, None).await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(payload["schemaVersion"], "kxzd-correction-record/v6");
+        assert_eq!(payload["schemaVersion"], "kxzd-correction-record/v7");
         assert_eq!(payload["records"], json!([]));
         let (status, created) = send(
             app.clone(),
@@ -156,11 +157,12 @@ mod tests {
         assert_eq!(created["range"]["start"], 1);
         assert_eq!(created["original"], "一");
         assert_eq!(created["markedCellIds"], json!([]));
+        assert_eq!(created["markedSpans"], json!([]));
         assert!(created.get("category").is_none());
         assert!(created.get("summary").is_none());
         assert!(created.get("detail").is_none());
         assert!(created.get("corrected").is_none());
-        for field in ["summary", "detail", "corrected", "category"] {
+        for field in ["summary", "detail", "corrected", "category", "markedSpans"] {
             let mut legacy_input = input();
             legacy_input[field] = json!("旧字段");
             let (status, _) = send(

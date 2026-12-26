@@ -8,13 +8,13 @@ import type { TocPlace } from './toc'
 import { useSelectionHeadword } from './use-selection-headword'
 
 async function saveCorrectionRecord(page: number, range: OcrRange, place: TocPlace & { headword?: string }, selectedText: string,
-  markedCellIds: readonly string[]) {
+  markedCellIds: readonly string[], markedSpans: readonly (readonly [number, number])[]) {
   const response = await fetch(import.meta.env.BASE_URL + '__app/corrections', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       pageId: pageId(page), page,
       range: { start: range.start, end: range.end, direction: range.direction ?? 'none' },
-      selectedText, markedCellIds,
+      selectedText, markedCellIds, markedSpans,
       location: { volume: place.volume ?? '', radical: place.radical ?? '', headword: place.headword ?? '' },
     }),
   })
@@ -30,6 +30,19 @@ type ProofreadProps = {
   place: TocPlace
   cssFonts: boolean | undefined
   onClose: () => void
+}
+
+function markedTextSpans(data: ScanAnnotations, range: OcrRange, markedCellIds: ReadonlySet<string>) {
+  if (!data.ocr) return []
+  const spans: Array<[number, number]> = []
+  for (const id of markedCellIds) {
+    const cell = data.ocr.cells.get(id)
+    if (!cell) continue
+    const start = Math.max(cell.start, range.start) - range.start
+    const end = Math.min(cell.end, range.end) - range.start
+    if (start < end) spans.push([start, end])
+  }
+  return spans.sort((a, b) => a[0] - b[0])
 }
 
 export function ProofreadDialog({ scan, data, range, missingCoordinates, directory, place, cssFonts, onClose }: ProofreadProps) {
@@ -55,7 +68,8 @@ export function ProofreadDialog({ scan, data, range, missingCoordinates, directo
     if (!canSubmit) return
     setSubmitting(true)
     setSubmitError(undefined)
-    void saveCorrectionRecord(data.page, range, location, selectedText, [...marked]).then(() => {
+    const spans = markedTextSpans(data, range, marked)
+    void saveCorrectionRecord(data.page, range, location, selectedText, [...marked], spans).then(() => {
       setSubmitted(true)
     }).catch(error => {
       const message = error instanceof Error ? error.message : String(error)

@@ -1004,6 +1004,7 @@ mod tests {
           "range": { "start": 1, "end": 2, "direction": "forward" },
           "selectedText": "一",
           "markedCellIds": ["cell-p0312-b3-l0-e0-g0"],
+          "markedSpans": [[0, 1]],
           "location": { "volume": "子集上", "radical": "一部", "headword": "一" }
         })
     }
@@ -1022,7 +1023,7 @@ mod tests {
             (
                 StatusCode::OK,
                 serde_json::json!({
-                    "schemaVersion": "kxzd-correction-record/v6",
+                    "schemaVersion": "kxzd-correction-record/v7",
                     "rangeEncoding": "utf-16-half-open",
                     "records": []
                 })
@@ -1068,7 +1069,7 @@ mod tests {
         assert_eq!(list.status(), StatusCode::OK);
         assert_eq!(list.headers()[header::CACHE_CONTROL], "no-store");
         let payload: serde_json::Value = serde_json::from_str(&text(list).await).unwrap();
-        assert_eq!(payload["schemaVersion"], "kxzd-correction-record/v6");
+        assert_eq!(payload["schemaVersion"], "kxzd-correction-record/v7");
         assert_eq!(payload["rangeEncoding"], "utf-16-half-open");
         assert!(payload["records"].as_array().unwrap().is_empty());
         let created = router

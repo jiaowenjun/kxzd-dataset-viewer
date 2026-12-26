@@ -35,13 +35,22 @@ cargo run --manifest-path apps/corrections-api/Cargo.toml
   "range": { "start": 18, "end": 19, "direction": "forward" },
   "selectedText": "一",
   "markedCellIds": ["cell-p0312-b3-l0-e0-g0"],
+  "markedSpans": [[0, 1]],
   "location": { "volume": "子集上", "radical": "一部", "headword": "一" }
 }
 ```
 
 `markedCellIds` 由选区内的字格位置 ID 组成。它是必填数组，未标记时传 `[]`。同页相同文字的不同字格有各自的 ID。
 
-完整记录使用 `kxzd-correction-record/v6`，包含 `id`、`pageId`、`page`、`range`、`selectedText`、`markedCellIds`、`location`、`original`、`status`、`submittedAt` 和可选的 `corrected`、`resolvedAt`。状态值是 `unresolved`、`resolved`、`rejected`。
+`markedSpans` 是必填数组，每项为相对于 `original` 的 UTF-16 半开区间 `[start, end]`。提交端根据当前页 OCR 和已标记字格计算，勘误列表据此直接标出原文字形。无标记或没有对应原文字符的标记格传 `[]`。
+
+现有 v6 JSON 需先用页面标注迁移，再启动 v7 API。迁移脚本会原地更新文件，运行前先停止 API 服务。
+
+```sh
+node apps/dataset-viewer/scripts/migrate-corrections.ts /path/to/corrections.json
+```
+
+完整记录使用 `kxzd-correction-record/v7`，包含 `id`、`pageId`、`page`、`range`、`selectedText`、`markedCellIds`、`markedSpans`、`location`、`original`、`status`、`submittedAt` 和可选的 `corrected`、`resolvedAt`。状态值是 `unresolved`、`resolved`、`rejected`。
 
 ### `PATCH /__app/corrections/{id}`
 
@@ -51,7 +60,7 @@ cargo run --manifest-path apps/corrections-api/Cargo.toml
 { "status": "resolved", "corrected": "壹" }
 ```
 
-`status` 仅允许 `resolved` 或 `rejected`。首次标记为已解决时需要提供非空的 `corrected`，即选区修复后的文本。拒绝示例为 `{ "status": "rejected" }`。服务使用 v6 持久化文件。
+`status` 仅允许 `resolved` 或 `rejected`。首次标记为已解决时需要提供非空的 `corrected`，即选区修复后的文本。拒绝示例为 `{ "status": "rejected" }`。服务使用 v7 持久化文件。
 
 ## 持久化
 

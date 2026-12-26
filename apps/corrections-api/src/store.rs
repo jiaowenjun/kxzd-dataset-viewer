@@ -2,7 +2,7 @@ use std::{collections::HashSet, fs, path::PathBuf, sync::Mutex, time::SystemTime
 
 use serde::{Deserialize, Serialize};
 
-const SCHEMA_VERSION: &str = "kxzd-correction-record/v6";
+const SCHEMA_VERSION: &str = "kxzd-correction-record/v7";
 const RANGE_ENCODING: &str = "utf-16-half-open";
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -38,6 +38,7 @@ pub struct CorrectionRecord {
     pub range: CorrectionRange,
     pub selected_text: String,
     pub marked_cell_ids: Vec<String>,
+    pub marked_spans: Vec<[usize; 2]>,
     pub location: CorrectionLocation,
     pub original: String,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -64,6 +65,7 @@ pub struct NewCorrection {
     pub range: CorrectionRange,
     pub selected_text: String,
     pub marked_cell_ids: Vec<String>,
+    pub marked_spans: Vec<[usize; 2]>,
     pub location: CorrectionLocation,
 }
 
@@ -80,34 +82,6 @@ pub struct CorrectionStore {
     records: Mutex<Vec<CorrectionRecord>>,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct LegacyDesktopCollection {
-  range_encoding: String,
-  records: Vec<LegacyDesktopRecord>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct LegacyDesktopRecord {
-  id: String,
-  page_id: String,
-  page: u32,
-  range: CorrectionRange,
-  selected_text: String,
-  #[serde(default)]
-  original: Option<String>,
-  #[serde(default)]
-  marked_cell_ids: Vec<String>,
-  location: CorrectionLocation,
-  #[serde(default)]
-  corrected: Option<String>,
-  status: CorrectionStatus,
-  submitted_at: String,
-  #[serde(default)]
-  resolved_at: Option<String>,
-}
-
 impl CorrectionStore {
     pub fn memory() -> Self {
         Self {
@@ -117,60 +91,26 @@ impl CorrectionStore {
     }
 
     pub fn load(path: PathBuf) -> Result<Self, String> {
-    let (records, migrated) = match fs::read(&path) {
+        let records = match fs::read(&path) {
             Ok(bytes) => {
-        let value: serde_json::Value = serde_json::from_slice(&bytes)
+                let value: serde_json::Value = serde_json::from_slice(&bytes)
                     .map_err(|error| format!("读取勘误记录文件失败：{error}"))?;
-        match value["schemaVersion"].as_str() {
-          Some(SCHEMA_VERSION) => {
-            let collection: CorrectionCollection = serde_json::from_value(value)
-              .map_err(|error| format!("读取勘误记录文件失败：{error}"))?;
-            if collection.range_encoding != RANGE_ENCODING {
+                let collection: CorrectionCollection = serde_json::from_value(value)
+                    .map_err(|error| format!("读取勘误记录文件失败：{error}"))?;
+                if collection.schema_version != SCHEMA_VERSION
+                    || collection.range_encoding != RANGE_ENCODING
+                {
                     return Err("勘误记录文件的 schemaVersion 或 rangeEncoding 不受支持".into());
                 }
-            (collection.records, false)
-          }
-          Some("kxzd-correction-record/v3") => {
-            let collection: LegacyDesktopCollection = serde_json::from_value(value)
-              .map_err(|error| format!("读取旧版勘误记录失败：{error}"))?;
-            if collection.range_encoding != RANGE_ENCODING {
-              return Err("勘误记录文件的 schemaVersion 或 rangeEncoding 不受支持".into());
+                collection.records
             }
-            let records = collection
-              .records
-              .into_iter()
-              .map(|old| CorrectionRecord {
-                id: old.id,
-                page_id: old.page_id,
-                page: old.page,
-                range: old.range,
-                original: old.original.unwrap_or_else(|| old.selected_text.clone()),
-                selected_text: old.selected_text,
-                marked_cell_ids: old.marked_cell_ids,
-                location: old.location,
-                corrected: old.corrected,
-                status: old.status,
-                submitted_at: old.submitted_at,
-                resolved_at: old.resolved_at,
-              })
-              .collect();
-            (records, true)
-          }
-          _ => return Err("勘误记录文件的 schemaVersion 或 rangeEncoding 不受支持".into()),
-        }
-            }
-      Err(error) if error.kind() == std::io::ErrorKind::NotFound => (Vec::new(), false),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
             Err(error) => return Err(format!("打开勘误记录文件失败：{error}")),
         };
-    let store = Self {
+        Ok(Self {
             path,
             records: Mutex::new(records),
-    };
-    if migrated {
-      let records = store.records.lock().expect("勘误记录锁中毒");
-      store.persist(&records)?;
-    }
-    Ok(store)
+        })
     }
 
     pub fn collection(&self) -> CorrectionCollection {
@@ -191,6 +131,7 @@ impl CorrectionStore {
             original: input.selected_text.clone(),
             selected_text: input.selected_text,
             marked_cell_ids: input.marked_cell_ids,
+            marked_spans: input.marked_spans,
             location: input.location,
             corrected: None,
             status: CorrectionStatus::Unresolved,
@@ -231,7 +172,8 @@ impl CorrectionStore {
             if input.corrected.is_some() {
                 record.corrected = input.corrected;
             }
-      record.resolved_at = matches!(record.status, CorrectionStatus::Resolved).then(now_string);
+            record.resolved_at =
+                matches!(record.status, CorrectionStatus::Resolved).then(now_string);
         }
         let updated = records[index].clone();
         if let Err(error) = self.persist(&records) {
@@ -261,13 +203,14 @@ impl CorrectionStore {
             .map_err(|error| format!("编码勘误记录失败：{error}"))?;
         let temporary = self.path.with_extension("json.tmp");
         fs::write(&temporary, bytes).map_err(|error| format!("写入勘误记录失败：{error}"))?;
-    if let Err(error) = fs::rename(&temporary, &self.path) {
-      if error.kind() != std::io::ErrorKind::AlreadyExists {
-        return Err(format!("替换勘误记录失败：{error}"));
-      }
-      fs::remove_file(&self.path).map_err(|error| format!("移除旧勘误记录失败：{error}"))?;
-        fs::rename(&temporary, &self.path).map_err(|error| format!("替换勘误记录失败：{error}"))?;
-    }
+        if let Err(error) = fs::rename(&temporary, &self.path) {
+            if error.kind() != std::io::ErrorKind::AlreadyExists {
+                return Err(format!("替换勘误记录失败：{error}"));
+            }
+            fs::remove_file(&self.path).map_err(|error| format!("移除旧勘误记录失败：{error}"))?;
+            fs::rename(&temporary, &self.path)
+                .map_err(|error| format!("替换勘误记录失败：{error}"))?;
+        }
         Ok(())
     }
 }
@@ -291,6 +234,27 @@ fn validate_input(input: &NewCorrection) -> Result<(), String> {
     }
     if input.selected_text.is_empty() {
         return Err("selectedText 不能为空".into());
+    }
+    {
+        let spans = &input.marked_spans;
+        let mut previous_end = 0;
+        let mut boundaries = HashSet::from([0]);
+        let mut offset = 0;
+        for character in input.selected_text.chars() {
+            offset += character.len_utf16();
+            boundaries.insert(offset);
+        }
+        for [start, end] in spans {
+            if start >= end
+                || *end > offset
+                || *start < previous_end
+                || !boundaries.contains(start)
+                || !boundaries.contains(end)
+            {
+                return Err("markedSpans 必须是原文内有序且不重叠的 UTF-16 字符区间".into());
+            }
+            previous_end = *end;
+        }
     }
     let mut marked = HashSet::new();
     if input
@@ -322,6 +286,7 @@ mod tests {
             },
             selected_text: "一".into(),
             marked_cell_ids: Vec::new(),
+            marked_spans: Vec::new(),
             location: CorrectionLocation {
                 volume: "子集上".into(),
                 radical: "一部".into(),
@@ -370,6 +335,28 @@ mod tests {
     }
 
     #[test]
+    fn marked_spans_use_valid_utf16_character_boundaries() {
+        let store = CorrectionStore::memory();
+        let mut input = new_record();
+        input.selected_text = "𠀀一".into();
+        input.range.end = 3;
+        input.marked_spans = vec![[0, 1]];
+        assert!(store.create(input).unwrap_err().contains("markedSpans"));
+
+        let mut input = new_record();
+        input.selected_text = "𠀀一".into();
+        input.range.end = 3;
+        input.marked_spans = vec![[0, 2], [1, 3]];
+        assert!(store.create(input).unwrap_err().contains("markedSpans"));
+
+        let mut input = new_record();
+        input.selected_text = "𠀀一".into();
+        input.range.end = 3;
+        input.marked_spans = vec![[0, 2], [2, 3]];
+        assert!(store.create(input).is_ok());
+    }
+
+    #[test]
     fn persistent_store_preserves_marked_cells() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("corrections.json");
@@ -377,37 +364,9 @@ mod tests {
         assert!(store.collection().records.is_empty());
         let mut input = new_record();
         input.marked_cell_ids = vec!["cell-p0312-b3-l0-e0-g0".into()];
+        input.marked_spans = vec![[0, 1]];
         let created = store.create(input).unwrap();
         let loaded = CorrectionStore::load(path).unwrap();
         assert_eq!(loaded.collection().records, vec![created]);
     }
-
-  #[test]
-  fn legacy_desktop_records_migrate_to_the_web_record_format() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("corrections.json");
-    fs::write(
-      &path,
-      r#"{
-          "schemaVersion":"kxzd-correction-record/v3",
-          "rangeEncoding":"utf-16-half-open",
-          "records":[{
-            "id":"correction-old","pageId":"kwyd-00312","page":312,
-            "range":{"start":1,"end":2,"direction":"forward"},
-            "selectedText":"一","category":"glyph",
-            "location":{"volume":"子集上","radical":"一部","headword":"一"},
-            "status":"unresolved","submittedAt":"Thu, 24 Dec 2026 05:07:48 GMT"
-          }]
-        }"#,
-    )
-    .unwrap();
-
-    let store = CorrectionStore::load(path.clone()).unwrap();
-    let record = &store.collection().records[0];
-    assert_eq!(record.id, "correction-old");
-    assert_eq!(record.original, "一");
-    assert!(record.marked_cell_ids.is_empty());
-    let saved: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
-    assert_eq!(saved["schemaVersion"], "kxzd-correction-record/v6");
-  }
 }

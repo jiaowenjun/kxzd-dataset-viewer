@@ -8,16 +8,8 @@
   background: radial-gradient(circle at 50% -14%, rgb(255 255 255 / 72%), transparent 42%), var(--dataset-bg); color: var(--dataset-ink);
 }
 .dark .corrections-page { --correction-accent: #86d9c4; --correction-accent-strong: #a6e8d6; --correction-paper: rgb(35 35 35 / 78%); --correction-line: rgb(255 255 255 / 12%); --correction-muted: #a3aaa7; background: radial-gradient(circle at 50% -16%, rgb(49 68 63 / 42%), transparent 44%), var(--dataset-bg); }
-.corrections-topbar { display: flex; width: min(100%, 1120px); min-height: 44px; align-items: center; justify-content: space-between; gap: 16px; margin: 0 auto; }
-.corrections-brand, .corrections-nav a { color: inherit; text-decoration: none; }
-.corrections-brand { display: inline-flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 680; }
-.corrections-brand__mark { border-radius: 18%; box-shadow: 0 5px 18px rgb(14 31 27 / 8%); }
-.corrections-nav { display: flex; align-items: center; gap: 16px; }
-.corrections-nav > a:first-child { color: var(--correction-muted); font-size: 14px; font-weight: 600; }
-.corrections-nav > a:first-child:hover { color: var(--correction-accent); }
-.corrections-github { display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid var(--correction-line); border-radius: 50%; background: var(--correction-paper); box-shadow: 0 6px 18px rgb(14 31 27 / 8%); }
-.corrections-github:hover { color: var(--correction-accent); border-color: color-mix(in srgb, var(--correction-accent) 46%, var(--correction-line)); transform: translateY(-1px); }
-.corrections-brand:focus-visible, .corrections-nav a:focus-visible, .correction-card__main:focus-visible { outline: 2px solid var(--correction-accent); outline-offset: 4px; }
+/* 顶栏见 site-header.css，与首页共用。 */
+.correction-card__main:focus-visible { outline: 2px solid var(--correction-accent); outline-offset: 4px; }
 .corrections-content { width: min(100%, 880px); margin: clamp(48px, 9vh, 84px) auto 0; }
 .corrections-heading { display: flex; align-items: end; justify-content: space-between; gap: 28px; }
 .corrections-summary { display: flex; align-items: center; gap: 12px; min-width: 250px; padding: 13px 16px; border: 1px solid var(--correction-line); border-radius: 14px; background: var(--correction-paper); color: var(--correction-muted); font-size: 12px; white-space: nowrap; }
@@ -37,6 +29,10 @@
    宋体没有粗体字重，这里不加粗，伪粗体会糊住笔画密的生僻字。 */
 .correction-card__change { display: inline-flex; align-items: center; gap: 11px; margin-top: 10px; color: var(--correction-accent); font-family: 'GujiPlane0', 'GujiPlane2', 'GujiPlaneF', 'GujiLarge', 'Songti SC', serif; font-size: 19px; font-weight: 400; }
 .correction-card__change span:nth-child(2) { color: var(--correction-muted); font-size: 15px; }
+/* 卡片原文里被标记的字：细波浪线，色调与详情弹窗中标记字格的红色描边一致。
+   可调旋钮：text-decoration-color（颜色）、text-decoration-thickness（线粗）、text-underline-offset（线与字的距离）。 */
+.correction-card__marked { text-decoration: underline wavy #d97c7c; text-decoration-thickness: 1px; text-underline-offset: 6px; }
+.dark .correction-card__marked { text-decoration-color: #e3a2a2; }
 .correction-card__footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 9px; }
 .correction-status { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 4px 8px; border-radius: 999px; font-size: 11px; font-weight: 650; white-space: nowrap; }
 .correction-status--resolved { background: color-mix(in srgb, var(--correction-accent) 13%, transparent); color: var(--correction-accent-strong); }
@@ -59,11 +55,6 @@
   .corrections-summary i { height: 22px; }
 }
 @media (max-width: 430px) {
-  .corrections-topbar { min-height: 40px; }
-  .corrections-brand { font-size: 14px; }
-  .corrections-brand__mark { width: 26px; height: 26px; }
-  .corrections-brand span { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .corrections-github { width: 38px; height: 38px; }
   .correction-card__main { padding-inline: 15px; }
   .correction-card__heading { align-items: start; flex-direction: column; gap: 8px; }
 }
