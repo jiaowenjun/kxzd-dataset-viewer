@@ -17,21 +17,25 @@ export function readerSelectionHref({ page, range, selectedText }: ReaderSelecti
   return '?' + params
 }
 
-// 勘误页的筛选条件写在 URL 里：刷新、分享和前进后退都不丢。默认值（全部、空搜索）不写入。
+// 勘误页的筛选条件写在 URL 里：刷新、分享和前进后退都不丢。默认值（全部、空搜索、按页码）不写入。
 export type CorrectionStatusFilter = 'all' | 'unresolved' | 'resolved' | 'rejected'
-export type CorrectionFilters = { status: CorrectionStatusFilter; q: string }
+export type CorrectionSort = 'page' | 'time'
+export type CorrectionFilters = { status: CorrectionStatusFilter; q: string; sort: CorrectionSort }
 
 export function readCorrectionFilters(params: URLSearchParams): CorrectionFilters {
   const status = params.get('status')
+  const sort = params.get('sort')
   return {
     status: status === 'unresolved' || status === 'resolved' || status === 'rejected' ? status : 'all',
     q: params.get('q') ?? '',
+    sort: sort === 'time' ? 'time' : 'page',
   }
 }
 
 export function correctionsHref(correctionId?: string, filters?: CorrectionFilters) {
   const params = new URLSearchParams({ view: 'corrections' })
   if (filters?.status && filters.status !== 'all') params.set('status', filters.status)
+  if (filters?.sort && filters.sort !== 'page') params.set('sort', filters.sort)
   const query = filters?.q.trim()
   if (query) params.set('q', query)
   if (correctionId) params.set(CORRECTION_ID_PARAM, correctionId)

@@ -1,5 +1,5 @@
 import { Check, CircleX, Clock3, PencilLine, Search, X } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { pageId } from './catalog'
 import { useHomeTheme } from './home-page'
@@ -110,22 +110,18 @@ export function MarkedOriginal({ text, spans }: { text: string; spans: readonly 
   return <>{nodes}</>
 }
 
-/** 文案只说审核结论：已确认表示疑误成立，不代表已经修订。枚举值存在接口里，改文案不动 schema。 */
+/** 文案按修订进度表达：待修订还没改，已修订已完成修订。枚举值存在接口里，改文案不动 schema。 */
 const STATUSES = {
-  unresolved: { label: '待审核', tone: 'open', icon: Clock3 },
-  resolved: { label: '已确认', tone: 'resolved', icon: Check },
+  unresolved: { label: '待修订', tone: 'open', icon: Clock3 },
+  resolved: { label: '已修订', tone: 'resolved', icon: Check },
   rejected: { label: '已驳回', tone: 'rejected', icon: CircleX },
 } as const
-const STATUS_FILTERS = [['all', '全部'], ['unresolved', '待审核'], ['resolved', '已确认'], ['rejected', '已驳回']] as const
+const STATUS_FILTERS = [['all', '全部'], ['unresolved', '待修订'], ['resolved', '已修订'], ['rejected', '已驳回']] as const
+const SORTS = [['page', '页码'], ['time', '提交时间']] as const
 
 function StatusBadge({ status }: { status: CorrectionStatus }) {
   const { label, tone, icon: Icon } = STATUSES[status]
   return <span className={`correction-status correction-status--${tone}`}><Icon aria-hidden size={12} />{label}</span>
-}
-
-/** 顺序编号要改 schema；哈希 ID 的前 8 位同样稳定，够用来引用一条记录。 */
-export function shortCorrectionId(id: string) {
-  return id.replace(/^correction-/, '').slice(0, 8)
 }
 
 export function formatCorrectionDate(value: string) {
@@ -133,31 +129,34 @@ export function formatCorrectionDate(value: string) {
   return Number.isNaN(date.getTime()) ? '未知日期' : date.toISOString().slice(0, 10)
 }
 
-/** 记录一次全部取回，筛选和排序都在浏览器里做，最新提交在前。
+/** 记录一次全部取回，筛选和排序都在浏览器里做。
+    按页码：顺着书翻，同页按选区读序，再按 ID 稳定兜底；按提交时间：最新在前，同一时刻再按页码。
     疑误文本里的换行来自版面，搜索时两边都忽略空白。 */
-export function visibleCorrections(records: readonly CorrectionRecord[], { status, q }: CorrectionFilters) {
-  const needle = q.trim().replace(/^#/, '').replace(/\s+/g, '').toLowerCase()
+export function visibleCorrections(records: readonly CorrectionRecord[], { status, q, sort }: CorrectionFilters) {
+  const needle = q.trim().replace(/\s+/g, '').toLowerCase()
+  const byPosition = (a: CorrectionRecord, b: CorrectionRecord) =>
+    a.page - b.page || a.range.start - b.range.start || a.id.localeCompare(b.id)
   return records.filter(record => {
     if (status !== 'all' && record.status !== status) return false
     if (!needle) return true
     const haystack = [record.original, record.corrected, String(record.page), record.pageId,
-      record.location.volume, record.location.radical, record.location.headword, shortCorrectionId(record.id)]
+      record.location.volume, record.location.radical, record.location.headword]
       .join('').replace(/\s+/g, '').toLowerCase()
     return haystack.includes(needle)
-  }).sort((a, b) => Date.parse(b.submittedAt) - Date.parse(a.submittedAt) || a.id.localeCompare(b.id))
+  }).sort((a, b) => sort === 'time'
+    ? Date.parse(b.submittedAt) - Date.parse(a.submittedAt) || byPosition(a, b)
+    : byPosition(a, b))
 }
 
 function CorrectionRow({ record, onOpen }: {
   record: CorrectionRecord
   onOpen: () => void
 }) {
-  const { tone, icon: Icon } = STATUSES[record.status]
   const place = [record.location.volume, record.location.radical, record.location.headword].filter(Boolean).join(' · ')
   return (
     <li>
       <button type="button" className="correction-row" onClick={onOpen}>
         <span className="correction-row__title">
-          <Icon aria-hidden size={16} className={`correction-row__state correction-row__state--${tone}`} />
           <span className="correction-row__text">
             <MarkedOriginal text={record.original} spans={record.markedSpans} />
             {record.status === 'resolved' && record.corrected && <>
@@ -167,7 +166,6 @@ function CorrectionRow({ record, onOpen }: {
           <StatusBadge status={record.status} />
         </span>
         <span className="correction-row__meta">
-          <span>#{shortCorrectionId(record.id)}</span>
           <span>第 {record.page} 页</span>
           {place && <span>{place}</span>}
           <span className="correction-row__date">
@@ -230,7 +228,7 @@ export function CorrectionsPage({ initialRecordId, initialFilters, records: give
   useCorrectionFonts()
   const { records: loaded, source, loadError } = useCorrectionRecords(given)
   const records = given ?? loaded
-  const [filters, setFilters] = useState<CorrectionFilters>(initialFilters ?? { status: 'all', q: '' })
+  const [filters, setFilters] = useState<CorrectionFilters>(initialFilters ?? { status: 'all', q: '', sort: 'page' })
   const [selectedId, setSelectedId] = useState(initialRecordId)
   const selected = useMemo(() => records.find(record => record.id === selectedId), [records, selectedId])
   const visible = useMemo(() => visibleCorrections(records, filters), [records, filters])
@@ -241,8 +239,16 @@ export function CorrectionsPage({ initialRecordId, initialFilters, records: give
   }
   const changeFilters = (patch: Partial<CorrectionFilters>, replace = false) => {
     const next = { ...filters, ...patch }
+    // 点到当前已选的标签或排序时不重复写状态、不追加历史记录。
+    if (next.status === filters.status && next.q === filters.q && next.sort === filters.sort) return
     setFilters(next)
     writeUrl(next, selectedId, replace)
+  }
+  // 链接照常可分享、可在新标签打开；普通点击只改状态，不整页刷新。
+  const follow = (event: MouseEvent<HTMLAnchorElement>, patch: Partial<CorrectionFilters>) => {
+    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    changeFilters(patch)
   }
   const selectRecord = (id?: string) => {
     setSelectedId(id)
@@ -269,15 +275,20 @@ export function CorrectionsPage({ initialRecordId, initialFilters, records: give
             <input type="text" value={filters.q} placeholder="搜索文本或页码…" aria-label="搜索勘误记录"
               onChange={event => changeFilters({ q: event.target.value }, true)} />
           </form>
+          <nav className="corrections-sort" aria-label="排序方式">
+            {SORTS.map(([sort, label]) => (
+              <a key={sort} className="corrections-sort__option" aria-current={filters.sort === sort ? 'true' : undefined}
+                href={correctionsHref(selectedId, { ...filters, sort })}
+                onClick={event => follow(event, { sort })}>
+                {label}
+              </a>
+            ))}
+          </nav>
           <nav className="corrections-tabs" aria-label="按状态筛选">
             {STATUS_FILTERS.map(([status, label]) => (
               <a key={status} className="corrections-tab" aria-current={filters.status === status ? 'true' : undefined}
                 href={correctionsHref(selectedId, { ...filters, status })}
-                onClick={event => {
-                  if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-                  event.preventDefault()
-                  if (filters.status !== status) changeFilters({ status })
-                }}>
+                onClick={event => follow(event, { status })}>
                 {label}<span className="corrections-tab__count">
                   {status === 'all' ? records.length : records.filter(record => record.status === status).length}
                 </span>

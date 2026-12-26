@@ -18,6 +18,12 @@
 .corrections-search svg { flex: none; }
 .corrections-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: var(--dataset-ink); font-size: 14px; outline: none; }
 .corrections-search input::placeholder { color: var(--correction-muted); opacity: 1; }
+/* 排序切换：页码 / 提交时间，与搜索框同高。可调旋钮：.corrections-sort__option 的 padding-inline、font-size。 */
+.corrections-sort { display: inline-flex; align-items: stretch; height: 36px; padding: 2px; border: 1px solid var(--correction-line); border-radius: 10px; background: var(--correction-paper); }
+.corrections-sort__option { display: inline-flex; align-items: center; padding: 0 10px; border-radius: 7px; color: var(--correction-muted); font-size: 12px; font-weight: 600; text-decoration: none; white-space: nowrap; transition: color 140ms ease, background-color 140ms ease; }
+.corrections-sort__option:hover { color: var(--dataset-ink); }
+.corrections-sort__option[aria-current] { color: var(--correction-accent-strong); background: color-mix(in srgb, var(--correction-accent) 12%, transparent); }
+.corrections-sort__option:focus-visible { outline: 2px solid var(--correction-accent); outline-offset: -2px; }
 /* 状态标签自带计数，不再单列统计卡片。 */
 .corrections-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-left: auto; }
 .corrections-tab { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; color: var(--correction-muted); font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; transition: color 140ms ease, background-color 140ms ease; }
@@ -36,14 +42,11 @@
 .correction-row:hover { background: color-mix(in srgb, var(--correction-accent) 6%, transparent); }
 .correction-row:focus-visible { outline: 2px solid var(--correction-accent); outline-offset: -2px; }
 .correction-row__title { display: flex; align-items: flex-start; gap: 10px; }
-.correction-row__state { flex: none; margin-top: 5px; }
-.correction-row__state--open { color: #b97826; }
-.dark .correction-row__state--open { color: #e4b572; }
-.correction-row__state--resolved { color: var(--correction-accent); }
-.correction-row__state--rejected { color: var(--correction-muted); }
 /* 疑误文本：沿用阅读器纯文本的宋体栈，生僻字不缺字；宋体不加粗，伪粗体会糊住笔画密的字。最多两行。
-   可调旋钮：font-size（字号）、-webkit-line-clamp（行数）。 */
-.correction-row__text { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--dataset-ink); font-family: 'GujiPlane0', 'GujiPlane2', 'GujiPlaneF', 'GujiLarge', 'Songti SC', serif; font-size: 16px; font-weight: 400; line-height: 1.6; transition: color 120ms ease; }
+   可调旋钮：font-size（字号）、-webkit-line-clamp（行数）。
+   两行截断要靠 overflow: hidden，它会把下沿的波浪线裁掉一截：用 padding-bottom 把裁剪边界下移，
+   再用等量的负 margin-bottom 抵消，行高不变。旋钮：这对 padding/margin 的数值（留出波浪线的空间）。 */
+.correction-row__text { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; padding-bottom: 6px; margin-bottom: -6px; color: var(--dataset-ink); font-family: 'GujiPlane0', 'GujiPlane2', 'GujiPlaneF', 'GujiLarge', 'Songti SC', serif; font-size: 16px; font-weight: 400; line-height: 1.6; transition: color 120ms ease; }
 .correction-row:hover .correction-row__text { color: var(--correction-accent); }
 .correction-row__arrow { padding-inline: 3px; color: var(--correction-muted); }
 /* 被标记的字：细波浪线，与详情弹窗里标记字格的红色描边同调。
@@ -56,8 +59,8 @@
 .correction-status--open { background: color-mix(in srgb, #b97826 12%, transparent); color: #a2671d; }
 .correction-status--rejected { background: color-mix(in srgb, var(--correction-muted) 14%, transparent); color: var(--correction-muted); }
 .dark .correction-status--open { color: #e4b572; }
-/* 第二行元数据：编号、页码、卷部字头，提交时间靠右。左侧缩进对齐疑误文本的起点。 */
-.correction-row__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin-top: 5px; padding-left: 26px; color: var(--correction-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+/* 第二行元数据：页码、卷部字头，提交时间靠右。与疑误文本左对齐。 */
+.correction-row__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin-top: 5px; color: var(--correction-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .correction-row__meta > span + span::before { content: '·'; margin-right: 6px; }
 .correction-row__date { margin-left: auto; }
 .correction-row__meta > span + .correction-row__date::before { content: none; }
@@ -71,5 +74,4 @@
 }
 @media (max-width: 430px) {
   .correction-row { padding-inline: 12px; }
-  .correction-row__meta { padding-left: 0; }
 }

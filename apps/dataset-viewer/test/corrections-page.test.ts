@@ -36,7 +36,7 @@ test('the corrections page starts empty while loading records', () => {
   ok(!html.includes('不赞同'))
 })
 
-test('the list leads with the suspect text, newest first, and the status tabs carry the counts', () => {
+test('the list leads with the suspect text, pages ascending, and the status tabs carry the counts', () => {
   const older = record('aaaa1111', { original: '也物之極也易繫辭', markedSpans: [[3, 4]], submittedAt: day(24) })
   const newer = record('bbbb2222', { original: '不如識一丁', page: 315, pageId: 'kwyd-00315',
     location: { volume: '子集上', radical: '一部', headword: '丁' } })
@@ -45,20 +45,31 @@ test('the list leads with the suspect text, newest first, and the status tabs ca
     submittedAt: day(25), resolvedAt: day(26) })
   const html = renderToStaticMarkup(createElement(CorrectionsPage, { records: [older, newer, rejected, confirmed] }))
   match(html, /全部<span class="corrections-tab__count">4<\/span>/)
-  match(html, /待审核<span class="corrections-tab__count">2<\/span>/)
-  match(html, /已确认<span class="corrections-tab__count">1<\/span>/)
+  match(html, /待修订<span class="corrections-tab__count">2<\/span>/)
+  match(html, /已修订<span class="corrections-tab__count">1<\/span>/)
   match(html, /已驳回<span class="corrections-tab__count">1<\/span>/)
-  // 同一天提交的按 ID 排序，更早提交的排在后面。
+  // 按页码升序排列；同页同起点的两条再按 ID 稳定排序。
   const at = (text: string) => html.indexOf(text)
+  ok(at('也物之') < at('古文个'))
+  ok(at('古文个') < at('不如識一丁'))
   ok(at('不如識一丁') < at('三古文'))
-  ok(at('三古文') < at('古文个'))
-  ok(at('古文个') < at('也物之'))
   match(html, /<u class="correction-marked">極<\/u>/)
-  // 已确认的记录带着修正文本；已驳回的状态只在标签里出现一次。
+  // 已修订的记录带着修正文本；已驳回的状态只在标签里出现一次。
   match(html, /<span[^>]*correction-row__arrow[^>]*>→<\/span>古文𠀃/)
   ok(!/correction-row__arrow[^>]*>→<\/span>已驳回/.test(html))
-  match(html, /#bbbb2222<\/span><span>第 315 页<\/span><span>子集上 · 一部 · 丁<\/span>/)
+  match(html, /<span>第 315 页<\/span><span>子集上 · 一部 · 丁<\/span>/)
   match(html, /提交于 2026-12-25 · 处理于 2026-12-26/)
+  // 排序切换默认按页码；另一档的链接带着 sort 参数，可分享。
+  match(html, /<a class="corrections-sort__option" aria-current="true" href="\?view=corrections">页码<\/a>/)
+  match(html, /<a class="corrections-sort__option" href="\?view=corrections&amp;sort=time">提交时间<\/a>/)
+  const byTime = renderToStaticMarkup(createElement(CorrectionsPage, { records: [older, newer, rejected, confirmed],
+    initialFilters: { status: 'all', q: '', sort: 'time' } }))
+  const atTime = (text: string) => byTime.indexOf(text)
+  // 按提交时间：最新在前；同一时刻提交的再按页码。
+  ok(atTime('不如識一丁') < atTime('三古文'))
+  ok(atTime('三古文') < atTime('古文个'))
+  ok(atTime('古文个') < atTime('也物之'))
+  match(byTime, /<a class="corrections-sort__option" aria-current="true" href="\?view=corrections&amp;sort=time">提交时间<\/a>/)
 })
 
 test('records are filtered by status and searched by text, page or location', () => {
@@ -66,8 +77,8 @@ test('records are filtered by status and searched by text, page or location', ()
   const b = record('bbbb2222', { original: '不如識一丁', page: 315, pageId: 'kwyd-00315',
     location: { volume: '子集上', radical: '一部', headword: '丁' } })
   const c = record('cccc3333', { original: '三\n古文\n弎', status: 'rejected', page: 317, pageId: 'kwyd-00317' })
-  const ids = (records: readonly CorrectionRecord[], filters: { status: 'all' | 'unresolved' | 'resolved' | 'rejected'; q: string }) =>
-    visibleCorrections(records, filters).map(item => item.id)
+  const ids = (records: readonly CorrectionRecord[], filters: { status?: 'all' | 'unresolved' | 'resolved' | 'rejected'; q?: string; sort?: 'page' | 'time' }) =>
+    visibleCorrections(records, { status: 'all', q: '', sort: 'page', ...filters }).map(item => item.id)
   deepEqual(ids([c, a, b], { status: 'all', q: '' }), [a.id, b.id, c.id])
   deepEqual(ids([a, b, c], { status: 'rejected', q: '' }), [c.id])
   deepEqual(ids([a, b, c], { status: 'unresolved', q: '' }), [a.id, b.id])
@@ -75,8 +86,11 @@ test('records are filtered by status and searched by text, page or location', ()
   deepEqual(ids([a, b, c], { status: 'all', q: ' 丁 ' }), [b.id])
   // 原文里的换行来自版面，搜索时忽略。
   deepEqual(ids([a, b, c], { status: 'all', q: '文弎' }), [c.id])
-  deepEqual(ids([a, b, c], { status: 'all', q: '#bbbb2222' }), [b.id])
   deepEqual(ids([a, b, c], { status: 'all', q: '不存在' }), [])
+  // 按提交时间：最新在前；同一时刻提交的再按页码。
+  const late = record('eeee5555', { page: 313, pageId: 'kwyd-00313', submittedAt: day(27) })
+  deepEqual(ids([a, b, c, late], { sort: 'time' }), [late.id, a.id, b.id, c.id])
+  deepEqual(ids([a, b, c, late], { sort: 'page' }), [a.id, late.id, b.id, c.id])
 })
 
 test('the top bar lists both site links and marks the corrections page as current', () => {
@@ -133,10 +147,13 @@ test('a return link preserves the correction ID until the reader selection is cl
 })
 
 test('filters live in the URL and survive opening a record', () => {
-  equal(correctionsHref('correction-1', { status: 'rejected', q: ' 極 ' }),
+  equal(correctionsHref('correction-1', { status: 'rejected', q: ' 極 ', sort: 'page' }),
     '?view=corrections&status=rejected&q=%E6%A5%B5&correction=correction-1')
-  // 默认的筛选条件不写进链接。
-  equal(correctionsHref(undefined, { status: 'all', q: '  ' }), '?view=corrections')
-  deepEqual(readCorrectionFilters(new URLSearchParams('status=nonsense&q=%E6%A5%B5')), { status: 'all', q: '極' })
-  deepEqual(readCorrectionFilters(new URLSearchParams('status=resolved')), { status: 'resolved', q: '' })
+  // 默认的筛选条件（全部、空搜索、按页码）不写进链接。
+  equal(correctionsHref(undefined, { status: 'all', q: '  ', sort: 'page' }), '?view=corrections')
+  equal(correctionsHref(undefined, { status: 'all', q: '  ', sort: 'time' }), '?view=corrections&sort=time')
+  deepEqual(readCorrectionFilters(new URLSearchParams('status=nonsense&q=%E6%A5%B5&sort=other')),
+    { status: 'all', q: '極', sort: 'page' })
+  deepEqual(readCorrectionFilters(new URLSearchParams('status=resolved&sort=time')),
+    { status: 'resolved', q: '', sort: 'time' })
 })
