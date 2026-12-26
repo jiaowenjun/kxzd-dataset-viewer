@@ -8,6 +8,10 @@ name: app-windows
 
 on:
   workflow_dispatch:
+    inputs:
+      source_ref:
+        description: 'Viewer source ref (defaults to the workflow ref)'
+        type: string
 
 permissions:
   contents: read
@@ -23,13 +27,23 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.source_ref || github.ref }}
           persist-credentials: false
+
+      - name: 读取数据锁定提交
+        id: dataset-lock
+        shell: pwsh
+        run: |
+          $lock = Get-Content dataset.lock.json -Raw | ConvertFrom-Json
+          $commit = $lock.dataset.sourceCommit
+          if ($commit -cnotmatch '^[0-9a-f]{40}$') { throw 'Invalid dataset source commit' }
+          "commit=$commit" >> $env:GITHUB_OUTPUT
 
       - name: 检出锁定的数据版本
         uses: actions/checkout@v7
         with:
           repository: jiaowenjun/kxzd-ocr-dataset
-          ref: cda87d18a3ae8a700805d4708cd5082fadaf40a8
+          ref: ${{ steps.dataset-lock.outputs.commit }}
           path: kxzd-ocr-dataset
           sparse-checkout-cone-mode: false
           sparse-checkout: |
@@ -76,6 +90,7 @@ jobs:
 
       # 服务层的用例在 Windows 上重跑一遍：路径解析、记住的目录、按平台分支的那两个用例
       - name: 桌面端测试
+        shell: bash
         run: |
           make check-dataset
           pnpm --dir apps/dataset-desktop test
