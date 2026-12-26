@@ -11,7 +11,7 @@
 .corrections-topbar { display: flex; width: min(100%, 1120px); min-height: 44px; align-items: center; justify-content: space-between; gap: 16px; margin: 0 auto; }
 .corrections-brand, .corrections-nav a { color: inherit; text-decoration: none; }
 .corrections-brand { display: inline-flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 680; }
-.corrections-brand svg { color: var(--correction-accent); }
+.corrections-brand__mark { border-radius: 18%; box-shadow: 0 5px 18px rgb(14 31 27 / 8%); }
 .corrections-nav { display: flex; align-items: center; gap: 16px; }
 .corrections-nav > a:first-child { color: var(--correction-muted); font-size: 14px; font-weight: 600; }
 .corrections-nav > a:first-child:hover { color: var(--correction-accent); }
@@ -20,9 +20,6 @@
 .corrections-brand:focus-visible, .corrections-nav a:focus-visible, .correction-card__main:focus-visible { outline: 2px solid var(--correction-accent); outline-offset: 4px; }
 .corrections-content { width: min(100%, 880px); margin: clamp(48px, 9vh, 84px) auto 0; }
 .corrections-heading { display: flex; align-items: end; justify-content: space-between; gap: 28px; }
-.corrections-kicker { margin: 0 0 10px; color: var(--correction-accent); font-size: 11px; font-weight: 700; letter-spacing: .14em; }
-.corrections-heading h1 { margin: 0; font-size: clamp(34px, 5vw, 50px); letter-spacing: -.055em; line-height: 1.1; }
-.corrections-heading p:not(.corrections-kicker) { margin: 14px 0 0; color: var(--correction-muted); font-size: 16px; line-height: 1.6; }
 .corrections-summary { display: flex; align-items: center; gap: 12px; min-width: 250px; padding: 13px 16px; border: 1px solid var(--correction-line); border-radius: 14px; background: var(--correction-paper); color: var(--correction-muted); font-size: 12px; white-space: nowrap; }
 .corrections-summary > span { display: inline-flex; align-items: baseline; gap: 5px; }
 .corrections-summary strong { color: var(--dataset-ink); font-size: 21px; font-variant-numeric: tabular-nums; }
@@ -36,16 +33,18 @@
 .correction-card__main { display: block; width: 100%; padding: 18px 20px 14px; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
 .correction-card__heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .correction-card__location, .correction-card__meta { color: var(--correction-muted); font-size: 12px; }
-.correction-card__change { display: inline-flex; align-items: center; gap: 11px; margin-top: 10px; color: var(--correction-accent); font-size: 19px; font-weight: 650; }
+/* 原文行沿用阅读器纯文本的宋体栈，生僻字不缺字；字体声明由 useCorrectionFonts 挂的 fonts.css 提供。
+   宋体没有粗体字重，这里不加粗，伪粗体会糊住笔画密的生僻字。 */
+.correction-card__change { display: inline-flex; align-items: center; gap: 11px; margin-top: 10px; color: var(--correction-accent); font-family: 'GujiPlane0', 'GujiPlane2', 'GujiPlaneF', 'GujiLarge', 'Songti SC', serif; font-size: 19px; font-weight: 400; }
 .correction-card__change span:nth-child(2) { color: var(--correction-muted); font-size: 15px; }
-.correction-card__meta { display: block; margin-top: 9px; }
+.correction-card__footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 9px; }
 .correction-status { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 4px 8px; border-radius: 999px; font-size: 11px; font-weight: 650; white-space: nowrap; }
 .correction-status--resolved { background: color-mix(in srgb, var(--correction-accent) 13%, transparent); color: var(--correction-accent-strong); }
 .correction-status--open { background: color-mix(in srgb, #b97826 12%, transparent); color: #a2671d; }
 .correction-status--rejected { background: color-mix(in srgb, #a34c4c 12%, transparent); color: #9a4a4a; }
 .dark .correction-status--open { color: #e4b572; }
 .dark .correction-status--rejected { color: #df9b9b; }
-.correction-card__action { display: flex; align-items: center; justify-content: flex-end; gap: 4px; margin-top: 6px; color: var(--correction-accent); font-size: 12px; font-weight: 600; }
+.correction-card__action { display: inline-flex; align-items: center; gap: 4px; color: var(--correction-accent); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .correction-card__action svg { transform: rotate(180deg); }
 .corrections-footer { display: flex; justify-content: center; gap: 9px; margin: 26px auto 0; color: var(--correction-muted); font-size: 11px; }
 .corrections-footer a { color: inherit; }
@@ -56,13 +55,13 @@
 @media (max-width: 720px) {
   .corrections-page { padding-inline: max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-left)); }
   .corrections-content { margin-top: 50px; }
-  .corrections-heading { align-items: start; flex-direction: column; gap: 18px; }
   .corrections-summary { justify-content: space-between; width: 100%; min-width: 0; }
   .corrections-summary i { height: 22px; }
 }
 @media (max-width: 430px) {
   .corrections-topbar { min-height: 40px; }
   .corrections-brand { font-size: 14px; }
+  .corrections-brand__mark { width: 26px; height: 26px; }
   .corrections-brand span { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .corrections-github { width: 38px; height: 38px; }
   .correction-card__main { padding-inline: 15px; }

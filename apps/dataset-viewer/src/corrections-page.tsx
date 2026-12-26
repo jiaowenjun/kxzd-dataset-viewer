@@ -1,6 +1,7 @@
-import { Check, ChevronLeft, CircleX, Clock3, FileText, PencilLine, X } from 'lucide-react'
+import { Check, ChevronLeft, CircleX, Clock3, PencilLine, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import kangIcon from './assets/kang.png'
 import { pageId } from './catalog'
 import { useHomeTheme } from './home-page'
 import { correctionsHref, readerSelectionHref } from './reader-selection'
@@ -83,6 +84,17 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error)
 }
 
+/** 卡片原文用宋体栈显示生僻字。Guji 字体不在打包的 CSS 里，只有 fonts.css 声明，阅读器由 usePageFonts 挂载，这里要自己挂。 */
+function useCorrectionFonts() {
+  useEffect(() => {
+    const sheet = document.createElement('link')
+    sheet.rel = 'stylesheet'
+    sheet.href = import.meta.env.BASE_URL + 'fonts.css'
+    document.head.append(sheet)
+    return () => sheet.remove()
+  }, [])
+}
+
 function GitHubMark({ size = 20 }: { size?: number }) {
   return (
     <svg aria-hidden fill="currentColor" height={size} viewBox="0 0 24 24" width={size}>
@@ -115,12 +127,14 @@ function CorrectionCard({ record, onOpen }: {
           <span className="correction-card__location">第 {record.page} 页 · {record.location.volume} · {record.location.radical} · {record.location.headword}</span>
           <StatusBadge status={record.status} />
         </span>
-        <span className="correction-card__change"><span>{record.original}</span><span aria-hidden>→</span><span>{record.status === 'resolved' ? record.corrected : record.status === 'rejected' ? '已否决' : '待处理'}</span></span>
-        <span className="correction-card__meta">
-          提交于 {formatCorrectionDate(record.submittedAt)}
-          {record.resolvedAt && ` · 处理于 ${formatCorrectionDate(record.resolvedAt)}`}
+        <span className="correction-card__change"><span>{record.original}</span>{record.status !== 'unresolved' && <><span aria-hidden>→</span><span>{record.status === 'resolved' ? record.corrected : '已否决'}</span></>}</span>
+        <span className="correction-card__footer">
+          <span className="correction-card__meta">
+            提交于 {formatCorrectionDate(record.submittedAt)}
+            {record.resolvedAt && ` · 处理于 ${formatCorrectionDate(record.resolvedAt)}`}
+          </span>
+          <span className="correction-card__action">详情 <ChevronLeft aria-hidden size={15} /></span>
         </span>
-        <span className="correction-card__action">点击查看详情 <ChevronLeft aria-hidden size={15} /></span>
       </button>
     </article>
   )
@@ -168,6 +182,7 @@ function CorrectionDialog({ record, onClose }: {
 
 export function CorrectionsPage({ initialRecordId }: { initialRecordId?: string }) {
   useHomeTheme()
+  useCorrectionFonts()
   const { records, source, loadError } = useCorrectionRecords()
   const [selectedId, setSelectedId] = useState(initialRecordId)
   const selected = useMemo(() => records.find(record => record.id === selectedId), [records, selectedId])
@@ -179,15 +194,14 @@ export function CorrectionsPage({ initialRecordId }: { initialRecordId?: string 
   return (
     <main className="corrections-page">
       <header className="corrections-topbar" aria-label="勘误页导航">
-        <a className="corrections-brand" href="?" aria-label="返回康熙字典首页"><FileText aria-hidden size={19} /><span>康熙字典·武英殿刻本</span></a>
+        <a className="corrections-brand" href="?" aria-label="返回康熙字典首页"><img className="corrections-brand__mark" src={kangIcon} width="28" height="28" alt="" /><span>康熙字典·武英殿刻本</span></a>
         <nav className="corrections-nav" aria-label="站点导航">
           <a href="?">首页</a>
           <a className="corrections-github" href="https://github.com/jiaowenjun/kxzd-dataset-viewer" target="_blank" rel="noreferrer" aria-label="打开查看器 GitHub 仓库"><GitHubMark /></a>
         </nav>
       </header>
-      <section className="corrections-content" aria-labelledby="corrections-title">
+      <section className="corrections-content">
         <div className="corrections-heading">
-          <div><p className="corrections-kicker">COMMUNITY NOTES</p><h1 id="corrections-title">勘误记录</h1><p>记录阅读中发现的问题，帮助我们一起完善康熙字典数据。</p></div>
           <div className="corrections-summary"><span><strong>{records.length}</strong>条记录</span><i aria-hidden /><span><strong>{records.filter(record => record.status === 'resolved').length}</strong>条已解决</span><i aria-hidden /><span><strong>{records.filter(record => record.status === 'rejected').length}</strong>条已否决</span></div>
         </div>
         {source !== 'backend' && <div className={`corrections-notice${source === 'error' ? ' corrections-notice--warning' : ''}`} role="status">

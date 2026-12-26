@@ -18,7 +18,7 @@ const { CorrectionsPage, formatCorrectionDate } = await server.ssrLoadModule('/s
 
 test('the corrections page starts empty while loading records', () => {
   const html = renderToStaticMarkup(createElement(CorrectionsPage))
-  match(html, /<h1[^>]*>勘误记录<\/h1>/)
+  ok(!html.includes('corrections-kicker'))
   match(html, /正在读取勘误记录/)
   match(html, /<strong>0<\/strong>条记录/)
   ok(!html.includes('class="correction-card"'))
