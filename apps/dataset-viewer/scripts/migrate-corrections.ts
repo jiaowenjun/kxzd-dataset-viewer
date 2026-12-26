@@ -1,5 +1,6 @@
-import { readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { gunzipSync } from 'node:zlib'
 import { datasetRoot } from './paths.ts'
 import { readViewerDataset } from './dataset.ts'
 import { parseAnnotations } from '../src/page-document.ts'
@@ -21,9 +22,10 @@ type CorrectionCollection = {
 }
 
 const inputPath = process.argv[2]
-if (!inputPath) throw new Error('用法：node scripts/migrate-corrections.ts <勘误 JSON 路径>')
+if (!inputPath) throw new Error('用法：CORRECTIONS_ANNOTATION_DIR=... node scripts/migrate-corrections.ts <勘误 JSON 路径>')
 
 const path = resolve(inputPath)
+const annotationDir = process.env.CORRECTIONS_ANNOTATION_DIR
 const collection = JSON.parse(readFileSync(path, 'utf8')) as CorrectionCollection
 if (collection.schemaVersion !== 'kxzd-correction-record/v6'
   || collection.rangeEncoding !== 'utf-16-half-open' || !Array.isArray(collection.records)) {
@@ -36,8 +38,13 @@ const annotations = new Map<number, OcrText | null>()
 function pageOcr(page: number, pageId: string) {
   if (annotations.has(page)) return annotations.get(page)
   const entry = pages.get(page)
-  if (!entry || entry.page_id !== pageId) throw new Error(`勘误记录页面不匹配：第 ${page} 页 ${pageId}`)
-  const document = JSON.parse(readFileSync(entry.annotationFile, 'utf8'))
+  if (!annotationDir && (!entry || entry.page_id !== pageId)) throw new Error(`勘误记录页面不匹配：第 ${page} 页 ${pageId}`)
+  const annotationFile = annotationDir
+    ? resolve(annotationDir, `${pageId}.json.gz`)
+    : entry!.annotationFile
+  if (!existsSync(annotationFile)) throw new Error(`找不到第 ${page} 页标注：${annotationFile}`)
+  const bytes = readFileSync(annotationFile)
+  const document = JSON.parse(annotationFile.endsWith('.gz') ? gunzipSync(bytes).toString('utf8') : bytes.toString('utf8'))
   const ocr = parseAnnotations(document, page).ocr
   annotations.set(page, ocr)
   return ocr
