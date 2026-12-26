@@ -1,7 +1,8 @@
 import { ArrowDown, ArrowUp, Check, ChevronDown, CircleX, Clock3, PencilLine, Search, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { ButtonGroup, ButtonGroupSeparator } from '@/components/ui/button-group'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { pageId } from './catalog'
 import { useHomeTheme } from './home-page'
 import { CORRECTION_ID_PARAM, correctionsHref, defaultCorrectionOrder, readerSelectionHref, readCorrectionFilters, type CorrectionFilters, type CorrectionSort } from './reader-selection'
@@ -284,27 +285,27 @@ export function CorrectionsPage({ initialRecordId, initialFilters, records: give
             <input type="text" value={filters.q} placeholder="搜索文本或页码…" aria-label="搜索勘误记录"
               onChange={event => changeFilters({ q: event.target.value }, true)} />
           </form>
-          <div className="corrections-sort">
+          {/* 排序按钮组，同阅读页的「线框」分裂按钮：左段执行主要操作（带方向箭头，点一下翻转升序/降序），
+              竖线分隔，右段箭头展开菜单选排序字段。 */}
+          <ButtonGroup className="corrections-sort" aria-label="排序">
+            <Button type="button" variant="outline" onClick={flipOrder}
+              aria-label={`按${sortLabel}${filters.order === 'asc' ? '升序' : '降序'}排列，点击改为${filters.order === 'asc' ? '降序' : '升序'}`}>
+              {filters.order === 'asc' ? <ArrowUp aria-hidden /> : <ArrowDown aria-hidden />}{sortLabel}
+            </Button>
+            <ButtonGroupSeparator />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="outline" aria-label={`排序方式：${sortLabel}`}>
-                  {sortLabel}<ChevronDown aria-hidden />
+                <Button type="button" variant="outline" size="icon" aria-label="排序字段选项" title="排序字段">
+                  <ChevronDown aria-hidden />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuLabel>排序方式</DropdownMenuLabel>
+              <DropdownMenuContent align="start">
                 <DropdownMenuRadioGroup value={filters.sort} onValueChange={chooseSort}>
                   {SORTS.map(([sort, label]) => <DropdownMenuRadioItem key={sort} value={sort}>{label}</DropdownMenuRadioItem>)}
                 </DropdownMenuRadioGroup>
               </DropdownMenuContent>
             </DropdownMenu>
-            {/* 方向按钮显示当前方向，点一下翻转。 */}
-            <Button variant="outline" size="icon"
-              aria-label={`${filters.order === 'asc' ? '升序' : '降序'}，改为${filters.order === 'asc' ? '降序' : '升序'}`}
-              onClick={flipOrder}>
-              {filters.order === 'asc' ? <ArrowUp aria-hidden /> : <ArrowDown aria-hidden />}
-            </Button>
-          </div>
+          </ButtonGroup>
           <nav className="corrections-tabs" aria-label="按状态筛选">
             {STATUS_FILTERS.map(([status, label]) => (
               <a key={status} className="corrections-tab" aria-current={filters.status === status ? 'true' : undefined}

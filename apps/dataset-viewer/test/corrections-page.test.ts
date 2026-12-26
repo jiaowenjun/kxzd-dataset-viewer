@@ -59,12 +59,20 @@ test('the list leads with the suspect text, pages ascending, and the status tabs
   ok(!/correction-row__arrow[^>]*>→<\/span>已驳回/.test(html))
   match(html, /<span>第 315 页<\/span><span>子集上 · 一部 · 丁<\/span>/)
   match(html, /提交于 2026-12-25 · 处理于 2026-12-26/)
-  // 排序：字段按钮带下拉菜单，显示当前字段；方向按钮显示当前方向。
-  const sortControl = (markup: string) => ({
-    field: markup.match(/<button[^>]*aria-haspopup="menu"[^>]*>(.*?)<\/button>/s)?.[1].replace(/<svg.*?<\/svg>/s, ''),
-    direction: markup.match(/aria-label="(?:升序|降序)，改为(?:升序|降序)"/)?.[0],
-  })
-  deepEqual(sortControl(html), { field: '页码', direction: 'aria-label="升序，改为降序"' })
+  // 排序：一个按钮组（同阅读页的「线框」分裂按钮）。左段带方向箭头、点一下翻转方向，竖线分隔，右段只有箭头、点开菜单选字段。
+  match(html, /<div[^>]*role="group"[^>]*aria-label="排序"/)
+  match(html, /data-slot="button-group-separator"/)
+  const sortControl = (markup: string) => {
+    const group = markup.slice(markup.indexOf('aria-label="排序"'), markup.indexOf('corrections-tabs'))
+    const buttons = [...group.matchAll(/<button([^>]*)>(.*?)<\/button>/gs)]
+    const text = (inner: string) => inner.replace(/<svg.*?<\/svg>/gs, '').replace(/<!-- -->/g, '')
+    return {
+      field: text(buttons[0]?.[2] ?? ''),
+      direction: buttons[0]?.[1].match(/aria-label="[^"]*"/)?.[0],
+      chevronOnly: /aria-haspopup="menu"/.test(buttons[1]?.[1] ?? '') && text(buttons[1]?.[2] ?? '') === '',
+    }
+  }
+  deepEqual(sortControl(html), { field: '页码', direction: 'aria-label="按页码升序排列，点击改为降序"', chevronOnly: true })
   const byTime = renderToStaticMarkup(createElement(CorrectionsPage, { records: [older, newer, rejected, confirmed],
     initialFilters: { status: 'all', q: '', sort: 'time', order: 'desc' } }))
   const atTime = (text: string) => byTime.indexOf(text)
@@ -72,7 +80,7 @@ test('the list leads with the suspect text, pages ascending, and the status tabs
   ok(atTime('不如識一丁') < atTime('三古文'))
   ok(atTime('三古文') < atTime('古文个'))
   ok(atTime('古文个') < atTime('也物之'))
-  deepEqual(sortControl(byTime), { field: '提交时间', direction: 'aria-label="降序，改为升序"' })
+  deepEqual(sortControl(byTime), { field: '提交时间', direction: 'aria-label="按提交时间降序排列，点击改为升序"', chevronOnly: true })
   // 页码降序是默认方向的整体翻转；同一页的仍按读序。
   const byPageDesc = renderToStaticMarkup(createElement(CorrectionsPage, { records: [older, newer, rejected, confirmed],
     initialFilters: { status: 'all', q: '', sort: 'page', order: 'desc' } }))
@@ -80,7 +88,7 @@ test('the list leads with the suspect text, pages ascending, and the status tabs
   ok(atDesc('三古文') < atDesc('不如識一丁'))
   ok(atDesc('不如識一丁') < atDesc('也物之'))
   ok(atDesc('也物之') < atDesc('古文个'))
-  deepEqual(sortControl(byPageDesc), { field: '页码', direction: 'aria-label="降序，改为升序"' })
+  deepEqual(sortControl(byPageDesc), { field: '页码', direction: 'aria-label="按页码降序排列，点击改为升序"', chevronOnly: true })
 })
 
 test('records are filtered by status and searched by text, page or location', () => {

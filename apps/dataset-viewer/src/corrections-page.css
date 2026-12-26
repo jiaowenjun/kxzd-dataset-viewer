@@ -18,8 +18,10 @@
 .corrections-search svg { flex: none; }
 .corrections-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: var(--dataset-ink); font-size: 14px; outline: none; }
 .corrections-search input::placeholder { color: var(--correction-muted); opacity: 1; }
-/* 排序：字段按钮带下拉菜单，方向按钮点一下翻转。两个按钮紧挨着，不加分隔线。可调旋钮：gap（间距）。 */
-.corrections-sort { display: flex; align-items: center; gap: 6px; }
+/* 排序按钮组，同阅读页的「线框」分裂按钮：两段共用边框，中间一段短竖线。可调旋钮：分隔线高度、两端圆角。 */
+.corrections-sort > :first-child { border-radius: 8px 0 0 8px; }
+.corrections-sort > :last-child { border-radius: 0 8px 8px 0; }
+.corrections-sort > [data-slot="button-group-separator"] { align-self: center; height: 16px; background: var(--correction-line); }
 /* 状态标签自带计数，不再单列统计卡片。 */
 .corrections-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-left: auto; }
 .corrections-tab { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; color: var(--correction-muted); font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; transition: color 140ms ease, background-color 140ms ease; }
