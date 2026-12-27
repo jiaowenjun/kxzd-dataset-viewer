@@ -42,15 +42,20 @@
 .correction-row__title { display: flex; align-items: flex-start; gap: 10px; }
 /* 疑误文本：沿用阅读器纯文本的宋体栈，生僻字不缺字；宋体不加粗，伪粗体会糊住笔画密的字。最多两行。
    可调旋钮：font-size（字号）、-webkit-line-clamp（行数）。
+   已修订的第二行（修订后文本，correction-row__revised）用 <br> 换行接在原文后，随原文排布、不加样式，两行合计仍受 clamp 约束。
    两行截断要靠 overflow: hidden，它会把下沿的波浪线裁掉一截：用 padding-bottom 把裁剪边界下移，
    再用等量的负 margin-bottom 抵消，行高不变。旋钮：这对 padding/margin 的数值（留出波浪线的空间）。 */
 .correction-row__text { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; padding-bottom: 6px; margin-bottom: -6px; color: var(--dataset-ink); font-family: 'GujiPlane0', 'GujiPlane2', 'GujiPlaneF', 'GujiLarge', 'Songti SC', serif; font-size: 16px; font-weight: 400; line-height: 1.6; transition: color 120ms ease; }
 .correction-row:hover .correction-row__text { color: var(--correction-accent); }
-.correction-row__arrow { padding-inline: 3px; color: var(--correction-muted); }
 /* 被标记的字：细波浪线，与详情弹窗里标记字格的红色描边同调。
    可调旋钮：text-decoration-color（颜色）、text-decoration-thickness（线粗）、text-underline-offset（线与字的距离）。 */
 .correction-marked { text-decoration: underline wavy #d97c7c; text-decoration-thickness: 1px; text-underline-offset: 6px; }
 .dark .correction-marked { text-decoration-color: #e3a2a2; }
+/* 上下两行逐字对比出的差异字：上行主题色波浪线、下行主题色横线（第二行只在 .correction-row__revised 里出现）。
+   提交者标了但实际没改的字不套用，只保留上面的浅红波浪线，也不下传到第二行。
+   可调旋钮：两处 text-decoration-thickness（线粗）、text-underline-offset（线距，与 .correction-marked 共用 6px）。 */
+.correction-diff { text-decoration: underline wavy var(--correction-accent); text-decoration-thickness: 1px; text-underline-offset: 6px; }
+.correction-row__revised .correction-diff { text-decoration-style: solid; text-decoration-thickness: 1px; }
 .correction-row .correction-status { margin-top: 2px; }
 .correction-status { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 650; white-space: nowrap; }
 .correction-status--resolved { background: color-mix(in srgb, var(--correction-accent) 13%, transparent); color: var(--correction-accent-strong); }

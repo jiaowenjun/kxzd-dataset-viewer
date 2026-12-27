@@ -98,17 +98,67 @@ function useCorrectionFonts() {
   }, [])
 }
 
-export function MarkedOriginal({ text, spans }: { text: string; spans: readonly (readonly [number, number])[] }) {
-  if (!spans?.length) return text
+/** 文本里的标记区间（UTF-16 半开区间）：marked=提交者标记的疑误字，diff=与修订后文本对比出的差异字。 */
+export type CorrectionMark = { start: number; end: number; kind: 'marked' | 'diff' }
+
+/** 把文本按标记区间切开渲染：marked 浅红波浪线，diff 主题色（第二行里降为横线，见 CSS）。 */
+function MarkedText({ text, marks }: { text: string; marks: readonly CorrectionMark[] }) {
+  if (!marks?.length) return text
   const nodes: ReactNode[] = []
   let at = 0
-  spans.forEach(([start, end], index) => {
+  marks.forEach(({ start, end, kind }, index) => {
     if (at < start) nodes.push(text.slice(at, start))
-    nodes.push(<u key={index} className="correction-marked">{text.slice(start, end)}</u>)
+    nodes.push(<u key={index} className={kind === 'diff' ? 'correction-diff' : 'correction-marked'}>{text.slice(start, end)}</u>)
     at = end
   })
   if (at < text.length) nodes.push(text.slice(at))
   return <>{nodes}</>
+}
+
+export function MarkedOriginal({ text, spans }: { text: string; spans: readonly (readonly [number, number])[] }) {
+  return <MarkedText text={text} marks={spans.map(([start, end]) => ({ start, end, kind: 'marked' }))} />
+}
+
+/** 已修订的两行逐字对齐（按码点做 LCS，头尾相等即配对，重复字因此对齐到最早的出现）：
+    没配上的字是真正改过的地方 → 两行都标主题色（上行波浪线、下行横线）；
+    配上了却落在提交者的标记里 → 提交者标错或标多了，只在原行保留浅红波浪线，不下传到第二行。 */
+export function diffCorrectionMarks(original: string, revised: string, markedSpans: readonly (readonly [number, number])[]) {
+  const points = (text: string) => {
+    const list: { at: number; cp: string }[] = []
+    let at = 0
+    for (const cp of text) { list.push({ at, cp }); at += cp.length }
+    return list
+  }
+  const a = points(original), b = points(revised)
+  const suffix = Array.from({ length: a.length + 1 }, () => new Uint16Array(b.length + 1))
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--)
+    suffix[i][j] = a[i].cp === b[j].cp ? suffix[i + 1][j + 1] + 1 : Math.max(suffix[i + 1][j], suffix[i][j + 1])
+  const aMatched = new Array<boolean>(a.length).fill(false), bMatched = new Array<boolean>(b.length).fill(false)
+  let i = 0, j = 0
+  while (i < a.length && j < b.length) {
+    if (a[i].cp === b[j].cp) { aMatched[i] = bMatched[j] = true; i++; j++ }
+    else if (suffix[i + 1][j] >= suffix[i][j + 1]) i++
+    else j++
+  }
+  const runs = (list: typeof a, kindOf: (index: number) => 'marked' | 'diff' | undefined) => {
+    const marks: CorrectionMark[] = []
+    list.forEach((point, index) => {
+      const kind = kindOf(index)
+      if (!kind) return
+      const last = marks[marks.length - 1]
+      if (last && last.kind === kind && last.end === point.at) last.end = point.at + point.cp.length
+      else marks.push({ start: point.at, end: point.at + point.cp.length, kind })
+    })
+    return marks
+  }
+  const originalKind = (index: number) => {
+    if (!aMatched[index]) return 'diff'
+    return markedSpans.some(([start, end]) => a[index].at >= start && a[index].at < end) ? 'marked' : undefined
+  }
+  return {
+    original: runs(a, originalKind),
+    revised: runs(b, index => bMatched[index] ? undefined : 'diff'),
+  }
 }
 
 /** 文案按修订进度表达：待修订还没改，已修订已完成修订。枚举值存在接口里，改文案不动 schema。 */
@@ -155,15 +205,20 @@ function CorrectionRow({ record, onOpen }: {
   onOpen: () => void
 }) {
   const place = [record.location.volume, record.location.radical, record.location.headword].filter(Boolean).join(' · ')
+  const revised = record.status === 'resolved' && record.selectedText !== record.original
+  const marks = revised
+    ? diffCorrectionMarks(record.original, record.selectedText, record.markedSpans)
+    : { original: record.markedSpans.map(([start, end]) => ({ start, end, kind: 'marked' as const })), revised: [] as CorrectionMark[] }
   return (
     <li>
       <button type="button" className="correction-row" onClick={onOpen}>
         <span className="correction-row__title">
           <span className="correction-row__text">
-            <MarkedOriginal text={record.original} spans={record.markedSpans} />
-            {/* 已修订的记录箭头后是修订后的当前页文本（selectedText），与修复前的 original 对比。 */}
-            {record.status === 'resolved' && record.selectedText !== record.original && <>
-              <span aria-hidden className="correction-row__arrow">→</span>{record.selectedText}
+            <MarkedText text={record.original} marks={marks.original} />
+            {/* 已修订的记录第二行是修订后的当前页文本（selectedText），换行与修复前的 original 上下对比。
+                逐字标记：真正改过的字主题色（上行波浪线、下行横线）；提交者标了但没改的字只在上行保留浅红波浪线。 */}
+            {revised && <>
+              <br /><span className="correction-row__revised"><MarkedText text={record.selectedText} marks={marks.revised} /></span>
             </>}
           </span>
           <StatusBadge status={record.status} />

@@ -15,7 +15,7 @@ const server = await createServer({
   server: { middlewareMode: true, watch: null, ws: false }, optimizeDeps: { noDiscovery: true },
 })
 after(() => server.close())
-const { CorrectionsPage, formatCorrectionDate, MarkedOriginal, visibleCorrections } = await server.ssrLoadModule('/src/corrections-page.tsx') as typeof import('../src/corrections-page.tsx')
+const { CorrectionsPage, diffCorrectionMarks, formatCorrectionDate, MarkedOriginal, visibleCorrections } = await server.ssrLoadModule('/src/corrections-page.tsx') as typeof import('../src/corrections-page.tsx')
 
 const day = (date: number) => new Date(Date.UTC(2026, 11, date)).toUTCString()
 const record = (id: string, patch: Partial<CorrectionRecord> = {}): CorrectionRecord => ({
@@ -50,13 +50,13 @@ test('the list leads with the suspect text, pages ascending, and the status tabs
   match(html, /已驳回<span class="corrections-tab__count">1<\/span>/)
   // 按页码升序排列；同页同起点的两条再按 ID 稳定排序。
   const at = (text: string) => html.indexOf(text)
-  ok(at('也物之') < at('古文个'))
-  ok(at('古文个') < at('不如識一丁'))
+  ok(at('也物之') < at('古文<u'))
+  ok(at('古文<u') < at('不如識一丁'))
   ok(at('不如識一丁') < at('三古文'))
   match(html, /<u class="correction-marked">極<\/u>/)
-  // 已修订的记录箭头后是修订后的当前页文本；已驳回的状态只在标签里出现一次。
-  match(html, /<span[^>]*correction-row__arrow[^>]*>→<\/span>古文𠀃/)
-  ok(!/correction-row__arrow[^>]*>→<\/span>已驳回/.test(html))
+  // 已修订的记录换行两行展示：修复前原文在上，修订后的当前页文本在下；替换的字两行都标主题色。已驳回的没有第二行。
+  match(html, /古文<u[^>]*correction-diff[^>]*>个<\/u><br\/><span[^>]*correction-row__revised[^>]*>古文<u[^>]*correction-diff[^>]*>𠀃/)
+  ok(!/correction-row__revised[^>]*>[^<]*三古文/.test(html))
   match(html, /<span>第 315 页<\/span><span>子集上 · 一部 · 丁<\/span>/)
   match(html, /提交于 2026-12-25 · 处理于 2026-12-26/)
   // 排序：一个按钮组（同阅读页的「线框」分裂按钮）。左段带方向箭头、点一下翻转方向，竖线分隔，右段只有箭头、点开菜单选字段。
@@ -78,8 +78,8 @@ test('the list leads with the suspect text, pages ascending, and the status tabs
   const atTime = (text: string) => byTime.indexOf(text)
   // 按提交时间：最新在前；同一时刻提交的再按页码。
   ok(atTime('不如識一丁') < atTime('三古文'))
-  ok(atTime('三古文') < atTime('古文个'))
-  ok(atTime('古文个') < atTime('也物之'))
+  ok(atTime('三古文') < atTime('古文<u'))
+  ok(atTime('古文<u') < atTime('也物之'))
   deepEqual(sortControl(byTime), { field: '日期', direction: 'aria-label="按日期降序排列，点击改为升序"', chevronOnly: true })
   // 页码降序是默认方向的整体翻转；同一页的仍按读序。
   const byPageDesc = renderToStaticMarkup(createElement(CorrectionsPage, { records: [older, newer, rejected, confirmed],
@@ -87,7 +87,7 @@ test('the list leads with the suspect text, pages ascending, and the status tabs
   const atDesc = (text: string) => byPageDesc.indexOf(text)
   ok(atDesc('三古文') < atDesc('不如識一丁'))
   ok(atDesc('不如識一丁') < atDesc('也物之'))
-  ok(atDesc('也物之') < atDesc('古文个'))
+  ok(atDesc('也物之') < atDesc('古文<u'))
   deepEqual(sortControl(byPageDesc), { field: '页码', direction: 'aria-label="按页码降序排列，点击改为升序"', chevronOnly: true })
 })
 
@@ -134,6 +134,28 @@ test('correction dates display UTC calendar dates for both date strings and API 
 test('saved marked spans underline the matching UTF-16 range in the original', () => {
   const html = renderToStaticMarkup(createElement(MarkedOriginal, { text: '也物之極也易繫辭', spans: [[3, 4]] }))
   match(html, /也物之<u[^>]*>極<\/u>也易繫辭/)
+})
+
+test('resolved rows mark real changes in the accent color and keep stale submitter marks upstairs', () => {
+  const html = renderToStaticMarkup(createElement(CorrectionsPage, { records: [record('eeee5555', {
+    original: '篇韻作𥂇字彙作𥂇', selectedText: '篇韻作字彙作𥂇', status: 'resolved', markedSpans: [[8, 10]],
+  })] }))
+  // 重复字对齐到最早的出现：第 4 字真改了（上行主题色波浪线），第 8 字提交者标了但没改（上行保留浅红波浪线）。
+  match(html, /篇韻作<u[^>]*correction-diff[^>]*>𥂇<\/u>字彙作<u[^>]*correction-marked[^>]*>𥂇<\/u><br\/>/)
+  // 第二行全部配上，不带任何标记。
+  match(html, /<span[^>]*correction-row__revised[^>]*>篇韻作字彙作𥂇<\/span>/)
+})
+
+test('diffCorrectionMarks aligns repeated characters to the earliest change', () => {
+  deepEqual(diffCorrectionMarks('篇韻作𥂇字彙作𥂇', '篇韻作字彙作𥂇', [[8, 10]]), {
+    original: [{ start: 3, end: 5, kind: 'diff' }, { start: 8, end: 10, kind: 'marked' }],
+    revised: [],
+  })
+  // 修订行补出的字只在下行标记，原行不动。
+  deepEqual(diffCorrectionMarks('一人', '一个二人', []), {
+    original: [],
+    revised: [{ start: 1, end: 3, kind: 'diff' }],
+  })
 })
 
 test('a link to the reader preserves the exact occurrence and UTF-16 selection direction', () => {
