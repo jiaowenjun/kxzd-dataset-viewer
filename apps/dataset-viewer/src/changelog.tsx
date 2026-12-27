@@ -42,9 +42,11 @@ function ChangelogText({ text }: { text: string }) {
   return <>{parts.map((part, index) => index % 2 ? <code key={index}>{part}</code> : part)}</>
 }
 
-export function ChangelogDialog({ versions, onClose }: {
+export function ChangelogDialog({ versions, onClose, label = '版本更新日志' }: {
   versions: readonly ChangelogVersion[]
   onClose: () => void
+  /** 弹窗标题，应用与数据集两处日志共用此组件。 */
+  label?: string
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
@@ -59,7 +61,7 @@ export function ChangelogDialog({ versions, onClose }: {
   }
 
   return (
-    <dialog ref={dialog} className="proof-dialog changelog-dialog" aria-label="版本更新日志"
+    <dialog ref={dialog} className="proof-dialog changelog-dialog" aria-label={label}
       onClose={onClose} onCancel={close} onClick={event => {
         event.stopPropagation()
         if (event.target === event.currentTarget) close()
@@ -67,8 +69,8 @@ export function ChangelogDialog({ versions, onClose }: {
       <div className="proof-panel changelog-panel">
         <header>
           <History aria-hidden="true" size={17} />
-          <h2>版本更新日志</h2>
-          <button type="button" aria-label="关闭版本更新日志" onClick={close}><X size={18} /></button>
+          <h2>{label}</h2>
+          <button type="button" aria-label={`关闭${label}`} onClick={close}><X size={18} /></button>
         </header>
         <div className="proof-body">
           <ol className="changelog-versions">

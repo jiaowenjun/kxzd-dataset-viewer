@@ -5,6 +5,7 @@ import { ButtonGroup } from '@/components/ui/button-group'
 import huggingFaceIcon from './assets/huggingface.png'
 import modelScopeIcon from './assets/modelscope.png'
 import { CHANGELOG_VERSIONS, ChangelogDialog } from './changelog'
+import { DATASET_CHANGELOG_VERSIONS } from './dataset-changelog'
 import {
   readOcrStateMessage, readOutlineStateMessage, SELECT_PREVIEW_OCR, SELECT_PREVIEW_OUTLINE,
   type PreviewOcrState, type PreviewOutlineState,
@@ -233,6 +234,7 @@ export function openDatasetDownloader() {
 export function HomePage({ desktop = false }: { desktop?: boolean }) {
   useHomeTheme()
   const [changelogOpen, setChangelogOpen] = useState(false)
+  const [datasetChangelogOpen, setDatasetChangelogOpen] = useState(false)
 
   return (
     <main className="home-page">
@@ -268,9 +270,16 @@ export function HomePage({ desktop = false }: { desktop?: boolean }) {
           v{import.meta.env.VITE_APP_VERSION}
         </button>
         <span aria-hidden>·</span>
-        <span>{`更新于 ${import.meta.env.VITE_BUILD_DATE}`}</span>
+        <button type="button" className="home-footer__version" aria-label="查看数据集版本更新日志"
+          onClick={() => setDatasetChangelogOpen(true)}>
+          {`数据集 v${import.meta.env.VITE_DATASET_VERSION}`}
+        </button>
       </footer>
       {changelogOpen && <ChangelogDialog versions={CHANGELOG_VERSIONS} onClose={() => setChangelogOpen(false)} />}
+      {datasetChangelogOpen && (
+        <ChangelogDialog label="数据集版本更新日志" versions={DATASET_CHANGELOG_VERSIONS}
+          onClose={() => setDatasetChangelogOpen(false)} />
+      )}
     </main>
   )
 }

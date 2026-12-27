@@ -9,8 +9,8 @@ import { appRoot, generatedDataDir } from '../scripts/paths.ts'
 const server = await createServer({
   root: appRoot, configFile: false, cacheDir: join(generatedDataDir(), '.vite-home-test'),
   resolve: { alias: { '@': join(appRoot, 'src') } },
-  // 查看器版本号和部署日期由 vite.config.ts 在构建时注入，这里给哨兵值，确认页脚读的是注入值而非写死的字符串。
-  define: { 'import.meta.env.VITE_APP_VERSION': '"9.9.9"', 'import.meta.env.VITE_BUILD_DATE': '"2000-01-02"' },
+  // 查看器与数据集版本号由 vite.config.ts 在构建时注入，这里给哨兵值，确认页脚读的是注入值而非写死的字符串。
+  define: { 'import.meta.env.VITE_APP_VERSION': '"9.9.9"', 'import.meta.env.VITE_DATASET_VERSION': '"0.0.4"' },
   server: { middlewareMode: true, watch: null, ws: false }, optimizeDeps: { noDiscovery: true },
 })
 after(() => server.close())
@@ -82,12 +82,13 @@ test('the desktop download action opens the injected downloader', t => {
   equal(opened, 1)
 })
 
-test('the home footer shows the viewer version and build date injected at build time', () => {
+test('the home footer shows both injected versions, each opening its own changelog', () => {
   const html = renderToStaticMarkup(createElement(HomePage))
-  // 版本号是打开更新日志的按钮，构建日期仍是纯文本。
+  // 应用版本与数据集版本各是一个打开对应更新日志的按钮。
   equal(html.match(/<footer\b[^>]*>(.*?)<\/footer>/s)?.[1],
     '<button type="button" class="home-footer__version" aria-label="查看版本更新日志">v9.9.9</button>' +
-    '<span aria-hidden="true">·</span><span>更新于 2000-01-02</span>')
+    '<span aria-hidden="true">·</span>' +
+    '<button type="button" class="home-footer__version" aria-label="查看数据集版本更新日志">数据集 v0.0.4</button>')
   doesNotMatch(html, /<dialog\b/)
 })
 

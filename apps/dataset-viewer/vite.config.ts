@@ -68,8 +68,10 @@ export default defineConfig(({ mode }) => {
   const appVersion = (JSON.parse(
     readFileSync(path.resolve(import.meta.dirname, '../dataset-desktop/tauri.conf.json'), 'utf8'),
   ) as { version: string }).version
-  // 页脚的部署日期取构建时的北京时间（UTC+8，无夏令时），不依赖构建机器的时区，也不用手工维护。
-  const buildDate = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10)
+  // 数据集版本取自锁定的快照，与部署脚本核对的 manifest.datasetVersion 同源；去掉前导 v 与阅读端展示一致。
+  const datasetVersion = ((JSON.parse(
+    readFileSync(path.resolve(import.meta.dirname, '../../dataset.lock.json'), 'utf8'),
+  ) as { dataset: { releaseVersion: string } }).dataset.releaseVersion).replace(/^v/, '')
   const generatedData: Plugin = {
     name: 'generated-dataset-data',
     resolveId(id) {
@@ -94,7 +96,7 @@ export default defineConfig(({ mode }) => {
     define: {
       'import.meta.env.VITE_FIRST_READING_PAGE': JSON.stringify(FIRST_READING_PAGE),
       'import.meta.env.VITE_APP_VERSION': JSON.stringify(appVersion),
-      'import.meta.env.VITE_BUILD_DATE': JSON.stringify(buildDate),
+      'import.meta.env.VITE_DATASET_VERSION': JSON.stringify(datasetVersion),
     },
     server: {
       host: '127.0.0.1', port: 5176, strictPort: true,
