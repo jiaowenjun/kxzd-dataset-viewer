@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, type Dispatch, type PointerEvent, type ReactNode, type RefObject, type SetStateAction } from 'react'
 import { SelectionOverlay } from './selection-menu'
-import { beginLayoutSelection, cellRange, rangeFromCells, type OcrRange, type OcrText } from './ocr-selection'
+import { beginLayoutSelection, cellRange, rangeFromCells, spanAtCell, type OcrRange, type OcrText } from './ocr-selection'
 import { attachReadonlyCaret } from './readonly-caret'
 import { useTouchSelection } from './use-touch-selection'
 
@@ -42,6 +42,8 @@ export function PlainText({ paneProps, ocr, range, marks, menuOpen, setMenuOpen,
     let dragging = false
     let toggle: MouseEvent | null = null
     let clearOnClick = false
+    // 按在同页另一处命中上：原生放下的光标先不报出去，松手时没拖动就整处选中那一处（见 finish）。
+    let pressing: OcrRange | null = null
     const begin = (event: MouseEvent) => {
       if (event.button !== 0) return
       clearOnClick = !event.shiftKey && !event.altKey && input.selectionStart !== input.selectionEnd
@@ -51,6 +53,7 @@ export function PlainText({ paneProps, ocr, range, marks, menuOpen, setMenuOpen,
         toggle = event
         return
       }
+      pressing = event.shiftKey || event.altKey ? null : caret.current?.markAt(event.clientX, event.clientY) ?? null
       dragging = true
       setMenuOpen(false)
     }
@@ -63,6 +66,12 @@ export function PlainText({ paneProps, ocr, range, marks, menuOpen, setMenuOpen,
       }
       if (!dragging) return
       dragging = false
+      // 按在另一处命中上松手、中途没拖出选区：整处选中那一处。
+      if (pressing) {
+        const hit = pressing
+        pressing = null
+        if (input.selectionStart === input.selectionEnd) { onChange({ ...hit, direction: 'forward' }); return }
+      }
       const selected = input.selectionStart !== input.selectionEnd
       setMenuOpen(selected)
       if (!selected && clearOnClick) onChange(null)
@@ -74,6 +83,9 @@ export function PlainText({ paneProps, ocr, range, marks, menuOpen, setMenuOpen,
       // 触控拖选写入的范围已同步，延迟到达的原生事件不能中断手势或提前弹出菜单。
       if (event.type === 'selectionchange' && previous?.start === start && previous.end === end &&
         previous.direction === direction) return
+      if (event.type === 'blur') pressing = null
+      // 按在另一处命中上：原生放下的光标先不报出去，松手时没拖动就整处选中那一处。
+      if (pressing && start === end) return
       if (event.type === 'blur') {
         dragging = false
         toggle = null
@@ -126,7 +138,7 @@ export function PlainText({ paneProps, ocr, range, marks, menuOpen, setMenuOpen,
     caret.current?.reveal()
   }, [range, setMenuOpen])
 
-  // 搜索在同一页的其余几处命中衬在测量层里（readonly-caret.ts），随选区一起收起。
+  // 搜索在同一页的其余几处命中：衬在测量层里（readonly-caret.ts），点上去就切换成选中那一处；随选区一起收起。
   useLayoutEffect(() => { caret.current?.setMarks(marks ?? []) }, [marks])
 
   return <section className="ocr-pane" aria-label="OCR 纯文本" data-touch-selection={touch || undefined} {...paneProps}
@@ -149,7 +161,7 @@ function textCell(target: EventTarget | null) {
   return cell?.hasAttribute('data-empty') ? null : cell
 }
 
-export function LayoutSelection({ paneProps, ocr, range, menuOpen, setMenuOpen, onChange, onSearch, onProofread, children }: SelectionProps & { children: ReactNode }) {
+export function LayoutSelection({ paneProps, ocr, range, marks, menuOpen, setMenuOpen, onChange, onSearch, onProofread, children }: SelectionProps & { children: ReactNode }) {
   const drag = useRef<{ pointer: number; anchor: string; head: string; openOnRelease: boolean } | null>(null)
   const touch = useTouchSelection({
     pane: paneProps.ref, inert: paneProps.inert, ocr, range, onChange, setMenuOpen, textCell,
@@ -165,6 +177,13 @@ export function LayoutSelection({ paneProps, ocr, range, menuOpen, setMenuOpen, 
     event.preventDefault()
     event.currentTarget.focus({ preventScroll: true })
     cell.setPointerCapture(event.pointerId)
+    // 按在同页另一处命中上（Shift 是扩选，不算）：整处切换成选区，衬底不动；随后拖动仍从这一格重新选取，不弹菜单。
+    const hit = event.shiftKey ? undefined : marks && spanAtCell(ocr, marks, id)
+    if (hit) {
+      drag.current = { pointer: event.pointerId, anchor: id, head: id, openOnRelease: false }
+      onChange({ ...hit, direction: 'forward' })
+      return
+    }
     const { anchor, range: next } = beginLayoutSelection(ocr, id, range, event)
     const openOnRelease = next === range ? !menuOpen : next?.start !== next?.end
     drag.current = { pointer: event.pointerId, anchor, head: id, openOnRelease }

@@ -52,6 +52,18 @@ export function attachReadonlyCaret(input: HTMLTextAreaElement) {
     paint()
   }
 
+  // 视口坐标下的点落在哪一处衬底上。
+  function markAt(x: number, y: number) {
+    for (const { span, boxes } of marks) {
+      for (const box of boxes) {
+        if (box.hidden) continue
+        const rect = box.getBoundingClientRect()
+        if (rect.left <= x && x < rect.right && rect.top <= y && y < rect.bottom) return span
+      }
+    }
+    return undefined
+  }
+
   function position(reveal = false) {
     paint()
     caret.hidden = input.selectionStart !== input.selectionEnd
@@ -176,5 +188,5 @@ export function attachReadonlyCaret(input: HTMLTextAreaElement) {
     document.fonts.removeEventListener('loadingdone', update)
     mirror.remove()
   }
-  return { detach, reveal: () => position(true), selectionRects, selectionContains, touchUnits, setMarks }
+  return { detach, reveal: () => position(true), selectionRects, selectionContains, touchUnits, setMarks, markAt }
 }

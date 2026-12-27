@@ -8,7 +8,7 @@ import { ProgressiveScan, previewUrl } from './progressive-scan'
 import type { DesktopPage } from './desktop-pages'
 import { loadAnnotations, type AnnotationResult } from './load-annotations'
 import { MatrixPage } from './renderer/MatrixPage'
-import { cellAt, cellRange, containsPoint, projectSelection, projectSpans, type OcrRange } from './ocr-selection'
+import { cellAt, cellRange, containsPoint, projectSelection, projectSpans, spanAtPoint, type OcrRange } from './ocr-selection'
 import { LayoutSelection, PlainText } from './ocr-selection-views'
 import { ProofreadDialog } from './proofread-dialog'
 import { matchingReaderRange, type ReaderSelection } from './reader-selection'
@@ -229,15 +229,16 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, cssFonts, ...
   const { mounted, paneProps } = useOcrPane(showOcr)
   const panel = mounted ? ocr : null
   const [range, setRange] = useState<OcrRange | null>(null)
-  // 搜索定位时字词在这一页的各处命中，第一处是选区，其余几处衬一层较浅的高亮（marks）。
+  // 搜索定位时字词在这一页的各处命中：其中一处是选区（点哪一处就换成哪一处），其余几处衬一层较浅的高亮（marks）。
   const [matches, setMatches] = useState<OcrRange[] | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   // 对话框归还焦点时，浏览器可能先折叠纯文本选区。保留打开时的范围和方向，关闭后重新同步。
   const [proof, setProof] = useState<OcrRange | null>(null)
   const active = proof ?? range
   const selection = useMemo(() => ocr && projectSelection(ocr, active), [ocr, active])
-  // 其余几处命中（第二处起）：原图取多边形、排版取字格、纯文本在测量层里衬底，都比选区浅一层，不进选区。
-  const others = useMemo(() => matches?.slice(1) ?? null, [matches])
+  // 选区是这几处里的哪一处；其余几处原图取多边形、排版取字格、纯文本在测量层里衬底，都比选区浅一层，不进选区。
+  const chosen = matches?.find(match => match.start === range?.start && match.end === range?.end) ?? null
+  const others = useMemo(() => matches && chosen ? matches.filter(match => match !== chosen) : null, [matches, chosen])
   const marks = useMemo(() => others && ocr ? projectSpans(ocr, others) : undefined, [ocr, others])
   const layout = props.annotations.data?.layout
   const onProofread = layout && props.annotations.image && selection?.polygons.length
@@ -257,7 +258,7 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, cssFonts, ...
       : findText(ocr.text, here.needle, here.atEnd)
     if (found) {
       setRange('range' in here ? found : { ...found, direction: 'forward' })
-      // 字词在这一页另有几处的，从第二处起都记下来衬高亮；跨叶的命中只有页尾词头那一处。
+      // 字词在这一页有几处就都记下来，点其中哪一处就换成选区、其余衬高亮；跨叶的命中只有页尾词头那一处。
       const everywhere = 'range' in here || here.atEnd ? undefined : findTextAll(ocr.text, here.needle)
       setMatches(everywhere && everywhere.length > 1 ? everywhere : null)
       const first = projectSelection(ocr, found).polygons[0]
@@ -271,10 +272,10 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, cssFonts, ...
     props.onLocated?.()
   }, [ocr, props.locate, props.entry.page])
 
-  // 其余几处只衬在定位到的那一处选区旁边：选区被另选或清空就收起；只是失焦、换了方向（偏移不变）不算。
+  // 这几处只跟着其中的那一处选区：选区被另选或清空就都收起；只是失焦、换了方向（偏移不变）不算。
   useEffect(() => {
-    setMatches(current => current && range && range.start === current[0].start && range.end === current[0].end ? current : null)
-  }, [range])
+    if (matches && !chosen) setMatches(null)
+  }, [matches, chosen])
 
   // 纸面按标注尺寸等比显示，屏幕坐标按纸面比例换算回原图坐标。
   function pick(event: MouseEvent<HTMLElement>) {
@@ -292,7 +293,12 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, cssFonts, ...
     if (single) {
       // 选区内的显式空格也有高亮，单击时按实际高亮的多边形命中。
       if (selection?.polygons.some(points => containsPoint(points, x, y))) setMenuOpen(open => !open)
-      else { setMenuOpen(false); setRange(null) }
+      else {
+        // 点在同页另一处命中上：整处切换成选区，衬底不动。
+        const hit = others && spanAtPoint(data.ocr, others, x, y)
+        setMenuOpen(false)
+        setRange(hit ? { ...hit, direction: 'forward' } : null)
+      }
       return
     }
     const hit = cellAt(data.ocr, x, y)

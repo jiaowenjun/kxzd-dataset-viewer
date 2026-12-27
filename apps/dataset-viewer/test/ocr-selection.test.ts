@@ -2,7 +2,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict'
 import { test } from 'node:test'
 import { annotations, example } from './examples.ts'
 import { parseAnnotations } from '../src/page-document.ts'
-import { beginLayoutSelection, cellAt, cellRange, projectSelection, projectSpans, rangeFromCells, selectionText, type OcrText } from '../src/ocr-selection.ts'
+import { beginLayoutSelection, cellAt, cellRange, projectSelection, projectSpans, rangeFromCells, selectionText, spanAtCell, spanAtPoint, type OcrText } from '../src/ocr-selection.ts'
 import { compactText, findTextAll } from '../src/search.ts'
 
 // Expectations for hit testing come from the source boxes in the page JSON, not from the polygons under test.
@@ -161,6 +161,21 @@ test('the other matches of a search on the page project to the union of their ce
   deepEqual(union.polygons, each.flatMap(({ polygons }) => polygons))
   // 选区那一处的头一格不在其中。
   equal(union.cellIds.has([...projectSelection(ocr, first).cellIds][0]), false)
+})
+
+test('a pressed cell or a point on the scan resolves to the match it falls in', () => {
+  const { ocr } = annotations(368)
+  const both = findTextAll(ocr.text, '數五')
+  const [first, second] = both.map(span => [...projectSelection(ocr, span).cellIds][0])
+  // 其余几处只有第二处时：按在它的字格上落在它里面，按在选区那一处的字格上或字格不存在都不算。
+  equal(spanAtCell(ocr, [both[1]], second), both[1])
+  equal(spanAtCell(ocr, [both[1]], first), undefined)
+  equal(spanAtCell(ocr, [both[1]], 'no-such-cell'), undefined)
+  // 原图坐标同理：取第二处头一个多边形各顶点的平均位置，必在它里面。
+  const [x, y] = projectSelection(ocr, both[1]).polygons[0]
+    .reduce(([sx, sy], [px, py], _, { length }) => [sx + px / length, sy + py / length], [0, 0])
+  equal(spanAtPoint(ocr, both, x, y), both[1])
+  equal(spanAtPoint(ocr, both, -1, -1), undefined)
 })
 
 test('hit testing resolves scan points to the cell whose source box contains them', () => {

@@ -121,3 +121,14 @@ export function projectSpans(ocr: OcrText, spans: readonly OcrRange[]) {
   }
   return { cellIds, polygons }
 }
+
+// 按下的字格落在哪一段里（搜索在同一页的其余几处命中）：字格与那一段有重叠就算，没有就不给。
+export function spanAtCell(ocr: OcrText, spans: readonly OcrRange[], id: string): OcrRange | undefined {
+  const cell = ocr.cells.get(id)
+  return cell && spans.find(span => cell.start < span.end && span.start < cell.end)
+}
+
+// 原图坐标下的点落在哪一段命中的字格里。
+export function spanAtPoint(ocr: OcrText, spans: readonly OcrRange[], x: number, y: number): OcrRange | undefined {
+  return spans.find(span => projectSelection(ocr, span).polygons.some(points => containsPoint(points, x, y)))
+}
