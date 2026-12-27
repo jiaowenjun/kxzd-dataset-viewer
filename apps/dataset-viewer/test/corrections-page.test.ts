@@ -45,9 +45,11 @@ test('the list leads with the suspect text, pages ascending, and the status tabs
     submittedAt: day(25), resolvedAt: day(26) })
   const html = renderToStaticMarkup(createElement(CorrectionsPage, { records: [older, newer, rejected, confirmed] }))
   match(html, /全部<span class="corrections-tab__count">4<\/span>/)
-  match(html, /待修订<span class="corrections-tab__count">2<\/span>/)
-  match(html, /已修订<span class="corrections-tab__count">1<\/span>/)
-  match(html, /已驳回<span class="corrections-tab__count">1<\/span>/)
+  // 三个状态标签文字前带图标（与行内徽标同款），「全部」不带。
+  match(html, /corrections-tab" href="[^"]*status=unresolved"><svg[^>]*>.*?<\/svg>待修<span class="corrections-tab__count">2<\/span>/s)
+  match(html, /已修<span class="corrections-tab__count">1<\/span>/)
+  match(html, /驳回<span class="corrections-tab__count">1<\/span>/)
+  ok(!/corrections-tab" aria-current[^>]*><svg/.test(html))
   // 按页码升序排列；同页同起点的两条再按 ID 稳定排序。
   const at = (text: string) => html.indexOf(text)
   ok(at('也物之') < at('古文<u'))
@@ -61,8 +63,8 @@ test('the list leads with the suspect text, pages ascending, and the status tabs
   // 字头定位不在列表行里显示（详情弹窗里仍有）。
   ok(!html.includes('一部'))
   // 列表行的状态标记只留图标，title 兜底说明。
-  match(html, /correction-status--resolved"[^>]*title="已修订"[^>]*><svg/)
-  ok(!/correction-status--open"><svg[^>]*><\/svg>待修订/.test(html))
+  match(html, /correction-status--resolved"[^>]*title="已修"[^>]*><svg/)
+  ok(!/correction-status--open"><svg[^>]*><\/svg>待修/.test(html))
   match(html, />2026-12-25 · 2026-12-26</)
   // 排序：一个按钮组（同阅读页的「线框」分裂按钮）。左段带方向箭头、点一下翻转方向，竖线分隔，右段只有箭头、点开菜单选字段。
   match(html, /<div[^>]*role="group"[^>]*aria-label="排序"/)

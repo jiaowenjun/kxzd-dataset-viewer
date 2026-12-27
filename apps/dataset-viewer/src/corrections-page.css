@@ -19,12 +19,16 @@
 .corrections-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: var(--dataset-ink); font-size: 14px; outline: none; }
 .corrections-search input::placeholder { color: var(--correction-muted); opacity: 1; }
 /* 排序按钮组，同阅读页的「线框」分裂按钮：两段共用边框，中间一段短竖线。可调旋钮：分隔线高度、两端圆角。 */
+/* 字体字号字重与状态标签（.corrections-tab）一致。 */
+.corrections-sort button { font-size: 13px; font-weight: 600; }
 .corrections-sort > :first-child { border-radius: 8px 0 0 8px; }
 .corrections-sort > :last-child { border-radius: 0 8px 8px 0; }
 .corrections-sort > [data-slot="button-group-separator"] { align-self: center; height: 16px; background: var(--correction-line); }
 /* 状态标签自带计数，不再单列统计卡片。 */
 .corrections-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin-left: auto; }
 .corrections-tab { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; color: var(--correction-muted); font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; transition: color 140ms ease, background-color 140ms ease; }
+/* 状态标签文字前的图标与行内徽标同款（全部不加），随标签当前色。可调旋钮：图标字号（tsx 里 size）。 */
+.corrections-tab svg { flex: none; }
 .corrections-tab:hover { color: var(--dataset-ink); background: color-mix(in srgb, var(--correction-accent) 8%, transparent); }
 .corrections-tab[aria-current] { color: var(--correction-accent-strong); background: color-mix(in srgb, var(--correction-accent) 12%, transparent); }
 .corrections-tab__count { min-width: 18px; padding: 1px 6px; border-radius: 999px; background: color-mix(in srgb, var(--correction-muted) 16%, transparent); color: var(--correction-muted); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }

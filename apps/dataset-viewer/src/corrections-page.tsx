@@ -161,13 +161,13 @@ export function diffCorrectionMarks(original: string, revised: string, markedSpa
   }
 }
 
-/** 文案按修订进度表达：待修订还没改，已修订已完成修订。枚举值存在接口里，改文案不动 schema。 */
+/** 文案按修订进度表达：待修还没改，已修已完成修订。枚举值存在接口里，改文案不动 schema。 */
 const STATUSES = {
-  unresolved: { label: '待修订', tone: 'open', icon: Clock3 },
-  resolved: { label: '已修订', tone: 'resolved', icon: Check },
-  rejected: { label: '已驳回', tone: 'rejected', icon: CircleX },
+  unresolved: { label: '待修', tone: 'open', icon: Clock3 },
+  resolved: { label: '已修', tone: 'resolved', icon: Check },
+  rejected: { label: '驳回', tone: 'rejected', icon: CircleX },
 } as const
-const STATUS_FILTERS = [['all', '全部'], ['unresolved', '待修订'], ['resolved', '已修订'], ['rejected', '已驳回']] as const
+const STATUS_FILTERS = [['all', '全部'], ['unresolved', '待修'], ['resolved', '已修'], ['rejected', '驳回']] as const
 const SORTS = [['page', '页码'], ['time', '日期']] as const
 
 /** 列表行里的状态标记只留图标（title/aria-label 兜底说明），详情弹窗头部仍带文字。 */
@@ -365,15 +365,18 @@ export function CorrectionsPage({ initialRecordId, initialFilters, records: give
             </DropdownMenu>
           </ButtonGroup>
           <nav className="corrections-tabs" aria-label="按状态筛选">
-            {STATUS_FILTERS.map(([status, label]) => (
-              <a key={status} className="corrections-tab" aria-current={filters.status === status ? 'true' : undefined}
-                href={correctionsHref(selectedId, { ...filters, status })}
-                onClick={event => follow(event, { status })}>
-                {label}<span className="corrections-tab__count">
-                  {status === 'all' ? records.length : records.filter(record => record.status === status).length}
-                </span>
-              </a>
-            ))}
+            {STATUS_FILTERS.map(([status, label]) => {
+              const Icon = status === 'all' ? null : STATUSES[status].icon
+              return (
+                <a key={status} className="corrections-tab" aria-current={filters.status === status ? 'true' : undefined}
+                  href={correctionsHref(selectedId, { ...filters, status })}
+                  onClick={event => follow(event, { status })}>
+                  {Icon && <Icon aria-hidden size={13} />}{label}<span className="corrections-tab__count">
+                    {status === 'all' ? records.length : records.filter(record => record.status === status).length}
+                  </span>
+                </a>
+              )
+            })}
           </nav>
         </div>
         {source !== 'backend' && <div className={`corrections-notice${source === 'error' ? ' corrections-notice--warning' : ''}`} role="status">
