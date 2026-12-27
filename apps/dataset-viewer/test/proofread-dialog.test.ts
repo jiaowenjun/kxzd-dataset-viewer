@@ -66,15 +66,27 @@ test('rendered-only crops retain a marked glyph even without scan coordinates', 
   equal(html.match(/data-marked="true"/g)?.length, 1)
 })
 
-test('a resolved comparison keeps the same read-only highlight on the scan and both renderings', () => {
+test('a resolved comparison themes the changed cell on both renderings and keeps the submitter mark on the scan', () => {
   // 修复前渲染用 original 替换当前排版的文本，修复后渲染就是该页当前标注。
   const html = renderToStaticMarkup(createElement(SelectionCrops, {
     ...sample, showCaptions: true, expectedText: '廣韻', originalText: '廣音',
   }))
   match(html, /原图裁片.*修复前渲染裁片.*修复后渲染裁片/)
   match(html, />音<.*>韻</)
-  equal(html.match(/data-marked="true"/g)?.length, 3)
+  // 变了的字格（g1：音→韻）两张渲染裁片都描主题色；提交者标的也是 g1，浅红只留在原图裁片上。
+  equal(html.match(/data-diff="true"/g)?.length, 2)
+  equal(html.match(/data-marked="true"/g)?.length, 1)
   doesNotMatch(html, /role="button"/)
+})
+
+test('a stale submitter mark stays light red on the before rendering only', () => {
+  const html = renderToStaticMarkup(createElement(SelectionCrops, {
+    ...sample, markedCellIds: ['cell-p0312-b4-l0-run-0-g0'],
+    showCaptions: true, expectedText: '廣韻', originalText: '廣音',
+  }))
+  // g0（廣）没变：原图与修复前保留浅红、修复后不描；g1（音→韻）两张渲染裁片都描主题色。
+  equal(html.match(/data-marked="true"/g)?.length, 2)
+  equal(html.match(/data-diff="true"/g)?.length, 2)
 })
 
 test('a mismatched page, invalid range or stale text never displays another selection', () => {

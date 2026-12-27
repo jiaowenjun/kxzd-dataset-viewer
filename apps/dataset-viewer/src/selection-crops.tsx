@@ -9,6 +9,7 @@ import {
   renderCellPolygons, replacedLayout, singleColumn, type CropBounds,
 } from './proofread'
 import { MatrixPage } from './renderer/MatrixPage'
+import type { PageLayout } from './renderer/page-layout'
 import { ScanCrop } from './scan-crop'
 import type { Polygon, ScanAnnotations } from './scan-annotations'
 import { tocForDirectory, tocPlace, type TocPlace } from './toc'
@@ -41,6 +42,8 @@ export type SelectionCropsProps = {
 }
 
 type LoadedPage = { data: ScanAnnotations; entry: PageEntry; directory: PageDirectory }
+
+const noCells: ReadonlySet<string> = new Set()
 
 async function loadCropPage(page: number, signal: AbortSignal): Promise<LoadedPage> {
   const directory = await loadDirectory(signal)
@@ -95,6 +98,17 @@ function PageSelection(props: SelectionCropsProps) {
   }} />
 }
 
+/** 排版里各字格的文本（raised 与各 band 的字格、大字条目），遍历结构与 replacedLayout 的替换一致。 */
+function cellTexts(layout: PageLayout) {
+  const texts = new Map<string, string>()
+  for (const cell of layout.raised) texts.set(cell.cellId, cell.text)
+  for (const band of layout.bands) for (const item of band.items) {
+    if (item.kind === 'large') texts.set(item.cellId, item.text)
+    else for (const cell of item.cells) texts.set(cell.cellId, cell.text)
+  }
+  return texts
+}
+
 function prepareCrops(data: ScanAnnotations, range: OcrRange, mode: SelectionCropsProps['mode'],
   expectedText?: string, originalText?: string) {
   const { ocr, layout, page } = data
@@ -123,13 +137,25 @@ function prepareCrops(data: ScanAnnotations, range: OcrRange, mode: SelectionCro
   }
   const before = render && originalText !== undefined
     ? replacedLayout(render.layout, ocr, range, originalText) : undefined
-  return { proof, focus, scan, render, before }
+  // 修复前后逐字对比（按字格文本）：变了的字格是真正的修订处，两张渲染裁片都用主题色描边（CSS data-diff）；
+  // 提交者标了但没变的字格只在修复前保留浅红描边，修复后不描。原图裁片始终按提交者的标记描边。
+  const diffCells = new Set<string>()
+  if (before) {
+    const texts = cellTexts(before)
+    for (const id of proof.cellIds) {
+      const span = ocr.cells.get(id)
+      const text = span && texts.get(id)
+      if (span && text !== undefined && text !== ocr.text.slice(span.start, span.end)) diffCells.add(id)
+    }
+  }
+  return { proof, focus, scan, render, before, diffCells }
 }
 
-function ProofCellMarkers({ bounds, cells, marked, onToggle, label }: {
+function ProofCellMarkers({ bounds, cells, marked, diff, onToggle, label }: {
   bounds: CropBounds
   cells: ReadonlyMap<string, Polygon>
   marked: ReadonlySet<string>
+  diff?: ReadonlySet<string>
   onToggle?: (id: string) => void
   label?: string
 }) {
@@ -137,9 +163,9 @@ function ProofCellMarkers({ bounds, cells, marked, onToggle, label }: {
     <svg className="proof-cell-markers" viewBox={`${bounds.x} ${bounds.y} ${bounds.width} ${bounds.height}`}
       preserveAspectRatio="none" role={onToggle ? 'group' : undefined} aria-label={label}
       aria-hidden={onToggle ? undefined : true}>
-      {[...cells].map(([id, points], index) => (onToggle || marked.has(id)) && (
+      {[...cells].map(([id, points], index) => (onToggle || marked.has(id) || diff?.has(id)) && (
         <polygon key={id} points={points.map(point => point.join(',')).join(' ')}
-          vectorEffect="non-scaling-stroke" data-marked={marked.has(id) || undefined}
+          vectorEffect="non-scaling-stroke" data-marked={marked.has(id) || undefined} data-diff={diff?.has(id) || undefined}
           role={onToggle ? 'button' : undefined} tabIndex={onToggle ? 0 : undefined}
           aria-label={onToggle ? `字格 ${index + 1}` : undefined}
           aria-pressed={onToggle ? marked.has(id) : undefined}
@@ -154,13 +180,14 @@ function ProofCellMarkers({ bounds, cells, marked, onToggle, label }: {
   )
 }
 
-function CropFigure({ bounds, height, label, caption, cells, marked, onToggle, dimmed, children }: {
+function CropFigure({ bounds, height, label, caption, cells, marked, diff, onToggle, dimmed, children }: {
   bounds: CropBounds
   height: number
   label: string
   caption?: string
   cells: ReadonlyMap<string, Polygon>
   marked: ReadonlySet<string>
+  diff?: ReadonlySet<string>
   onToggle?: (id: string) => void
   dimmed?: boolean
   children: ReactNode
@@ -180,7 +207,7 @@ function CropFigure({ bounds, height, label, caption, cells, marked, onToggle, d
     <figure style={{ width: `calc(min(${height}px, var(--crop-max-height, 100dvh)) * ${ratio})` }} aria-label={label}>
       <div ref={crop} className={dimmed ? 'proof-crop proof-render-dimmed' : 'proof-crop'} style={{ aspectRatio: ratio }}>
         {children}
-        <ProofCellMarkers bounds={bounds} cells={cells} marked={marked} onToggle={onToggle} label={label} />
+        <ProofCellMarkers bounds={bounds} cells={cells} marked={marked} diff={diff} onToggle={onToggle} label={label} />
       </div>
       {caption && <figcaption>{caption}</figcaption>}
     </figure>
@@ -196,10 +223,10 @@ function CropView({ page, range, mode = 'both', showTitle = true, markedCellIds,
   const font = useRenderSmallFont(cssFonts, mode !== 'original')
   const marked = useMemo(() => new Set(markedCellIds), [markedCellIds])
   if (typeof crops === 'string') return <CropError message={crops} />
-  const { scan, render, before, focus, proof } = crops
+  const { scan, render, before, focus, proof, diffCells } = crops
   const parts = [location.volume, location.radical, location.headword].filter(Boolean)
   const height = (render?.bounds.height ?? scan!.height) * 1.35
-  const common = { height, marked, onToggle: onToggleMark }
+  const common = { height, onToggle: onToggleMark }
   return (
     <div className="selection-crops" data-render-small-font={font.applied}>
       {showTitle && parts.length > 0 && <aside className="proof-location" aria-label={`选中文字所在位置：${parts.join('·')}`}>
@@ -208,14 +235,19 @@ function CropView({ page, range, mode = 'both', showTitle = true, markedCellIds,
           <span>{part}</span>
         </Fragment>)}
       </aside>}
-      {scan && <CropFigure {...common} bounds={scan} cells={proof.scanCells} label="原图裁片"
+      {scan && <CropFigure {...common} marked={marked} bounds={scan} cells={proof.scanCells} label="原图裁片"
         caption={showCaptions ? '原图裁片' : undefined}>
         <ScanCrop source={source} page={data} bounds={scan} polygons={proof.scanPolygons} focus={focus} />
       </CropFigure>}
       {/* 渲染图对比：给 originalText（修复前文本）时替换进当前排版当修复前、该页当前标注当修复后；
-          没给时只有当前页一张，即修复前的样子。 */}
+          没给时只有当前页一张，即修复前的样子。对比出变了的字格（diffCells）两张都描主题色；
+          提交者标了但没变的字格只在修复前描浅红（修复后不描），与列表行的两行标记同规则。 */}
       {render && [before ?? render.layout, before && render.layout].map((layout, index) => layout && (
         <CropFigure key={index} {...common} bounds={render.bounds} cells={render.cells} dimmed={focus}
+          marked={before
+            ? index ? noCells : new Set([...marked].filter(id => !diffCells.has(id)))
+            : marked}
+          diff={before ? diffCells : undefined}
           label={index ? '修复后渲染图裁片' : before ? '修复前渲染图裁片' : '渲染图裁片'}
           caption={showCaptions ? (index ? '修复后渲染裁片' : '修复前渲染裁片') : undefined}>
           <div className="proof-sheet" style={{

@@ -43,5 +43,7 @@ p.proof-crop-message[role="alert"] { color: #a34c4c; }
 .proof-cell-markers polygon { fill: none; stroke-width: 3px; stroke-linejoin: round; }
 .proof-cell-markers [role="button"] { pointer-events: fill; cursor: pointer; }
 .proof-cell-markers [data-marked] { stroke: #f09696; }
+/* 勘误详情的修复前后渲染裁片：逐字对比变了的字格描主题色（--correction-accent 由勘误页提供）。 */
+.proof-cell-markers [data-diff] { stroke: var(--correction-accent); }
 .proof-cell-markers [role="button"]:focus-visible { outline: none; stroke-dasharray: 3 2; }
 .proof-cell-markers [role="button"]:focus-visible:not([data-marked]) { stroke: var(--float-accent); }
