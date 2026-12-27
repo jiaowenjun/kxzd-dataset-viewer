@@ -186,4 +186,4 @@ scripts/deploy-txy.sh --full --version 0.1.4
 
 更新 `data/<集名>/labels/annotations/` 下的 JSON 后，先按数据仓库的[分集清单与路径规范](https://github.com/jiaowenjun/kxzd-ocr-dataset/blob/main/docs/specs/collection-manifest.md)核对图像路径、页码和覆盖记录。在数据仓库根目录运行 `make check` 校验数据，运行 `make test` 检查页面解析、选区和排版。用 `make dev` 启动查看器，输入页码核对图层。发布时重新构建站点，让预览、压缩标注和站点清单使用同一版数据。
 
-[312 页](https://github.com/jiaowenjun/kxzd-ocr-dataset/blob/main/data/子集/labels/annotations/kwyd-00312.json)展示算法矩形版框、8 个大列、11 个小列和左侧鱼尾栏。[314 页](https://github.com/jiaowenjun/kxzd-ocr-dataset/blob/main/data/子集/labels/annotations/kwyd-00314.json)展示人工八点版框、8 个大列、16 个小列和左侧鱼尾栏。两页的鱼尾栏均为待复核候选。[349 页](https://github.com/jiaowenjun/kxzd-ocr-dataset/blob/main/data/子集/labels/annotations/kwyd-00349.json)展示带圈大字和右侧鱼尾栏。
+[312 页](https://github.com/jiaowenjun/kxzd-ocr-dataset/blob/main/data/子集/labels/annotations/kwyd-00312.json)展示算法矩形版框、8 个大列、11 个小列和左侧鱼尾栏。[314 页](https://github.com/jiaowenjun/kxzd-ocr-dataset/blob/main/data/子集/labels/annotations/kwyd-00314.json)展示人工八点版框、8 个大列、16 个小列和左侧鱼尾栏。两页的版心卷名、部名均已人工复核。[349 页](https://github.com/jiaowenjun/kxzd-ocr-dataset/blob/main/data/子集/labels/annotations/kwyd-00349.json)展示带圈大字和右侧鱼尾栏。
