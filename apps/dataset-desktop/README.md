@@ -46,7 +46,7 @@
 
 更改后的目录即使暂时不可用也会被记住，页面会说明原因并改用线上资源。外置盘接回后按 ⌘R（Ctrl+R）重新载入。通过启动参数或 `KXZD_DATASET_DIR` 打开的目录不会改写已记住的配置。
 
-常规的窗口应用，关窗即退出。原生菜单保留标准的编辑菜单，正文里的 ⌘C、⌘A 照常可用；另有「显示 › 重新载入」（⌘R、Ctrl+R）。菜单按各平台的惯例组织：macOS 有应用、文件、编辑、显示、窗口五个菜单；Windows 是文件、编辑、显示、帮助，「退出」在文件里，「关于」在帮助里，最小化与关闭交给标题栏。数据集目录的显示和更改只在下载器页面完成。
+常规的窗口应用，关窗即退出。原生菜单保留标准的编辑菜单，正文里的 ⌘C、⌘A 照常可用；另有「显示 › 重新载入」（⌘R、Ctrl+R）。菜单按各平台的惯例组织：macOS 有应用、文件、编辑、显示、窗口五个菜单；Windows 是文件、编辑、显示、帮助，「退出」在文件里，「关于」在帮助里，最小化与关闭交给标题栏。「文件」菜单里「检查应用更新…」与「检查数据集更新…」并列而相互独立（见下文两节）。数据集目录的显示和更改只在下载器页面完成。
 
 记住的目录写在应用配置目录的 `settings.json`：macOS 是 `~/Library/Application Support/ink.weimo.kxzd-dataset/`，Windows 是 `%APPDATA%\ink.weimo.kxzd-dataset\`。
 
@@ -65,6 +65,14 @@
 3. 确认面板显示的差异后点击「下载更新」。只传输缺失或摘要不同的文件，不加选其他分集。更新可能替换同路径的本地文件，包括 Git 工作区中的修改。更新前请保存需要保留的改动。更新可暂停或重试，暂存文件和断点可复用。
 
 新版文件和检索索引先写入同卷暂存目录。校验完成后才替换，并以 `.kxzd-modelscope.json` 的原子写入作为完成标记。若切换时意外退出，启动后按事务编号恢复旧文件或清理备份。请保留下载目录下的 `.kxzd-*` 文件和目录。
+
+### 应用自身的自动更新
+
+「文件 › 检查应用更新…」和启动约 5 秒后的静默自检检查 App 自身的版本（`src/updater.rs`，tauri-plugin-updater）。它与数据集更新是两套互不相干的机制：应用更新只替换桌面程序和内嵌的查看器资源，不改动用户选择的数据集目录、下载记录和 ModelScope 数据文件。
+
+- 更新清单默认按序回退：Gitee 国内源 `https://gitee.com/jiaowenjun/kxzd-dataset-viewer/raw/app-latest/latest.json`（发布脚本把下载直链改写成 Gitee 附件后推 `app-latest` 孤儿分支）优先，GitHub Release 的 `latest/download/latest.json` 兜底。联调可用 `KXZD_UPDATER_URL` 覆盖为单端点。
+- 发现新版本先弹确认框，同意后才下载；minisign 签名校验（`updater.pubkey` 编入二进制；私钥在 `~/.tauri-keys/kxzd-dataset-updater.key`，丢失即无法再推送更新，务必备份）通过后安装并重启。检查或安装失败保留当前可运行版本，不影响数据集浏览和下载。
+- macOS 更新下载 `.app.tar.gz` 替换应用，Windows 静默重放 NSIS 安装包（对 `x64-setup.exe` 本体做 minisign 签名）。DMG 只用于首次安装，不进更新清单。
 
 ### 下载数据集
 
@@ -137,6 +145,7 @@ make app       # 构建共享查看器，再产出 .app 与 .dmg
 ```
 
 - 原始产物在 `var/dataset-desktop-target/release/bundle/`：`macos/康熙字典.app` 与 `dmg/康熙字典_<版本>_aarch64.dmg`。对外发布时只保留 macOS Apple Silicon DMG，并统一命名为 `kxzd-dataset-viewer_<版本>_macos-aarch64.dmg`。不发布 App ZIP。`.cargo/config.toml` 把 `target/` 指到仓库的 `var/`，按[磁盘使用规范](../../docs/repository-boundary.md#磁盘和生成文件)落在外置工作卷。
+- `bundle.createUpdaterArtifacts` 已开启：打包（含 `make app`）需要 `TAURI_SIGNING_PRIVATE_KEY`（如 `~/.tauri-keys/kxzd-dataset-updater.key`）对更新产物做 minisign 签名，`macos/` 下会多出 `康熙字典.app.tar.gz` 与 `.sig`（应用内更新包）。正式发布走 `scripts/release.sh`。
 - 改了查看器源码要重新 `make app` 或 `make app-dev`；日常前端开发仍走 `make dev`，在浏览器里看。
 - `make app` 构建的是当时工作副本里的查看器，包括尚未提交的改动。
 - 测试用 `pnpm --dir apps/dataset-desktop test`。Rust 测试用本地 HTTP 服务模拟断线、无响应、持续低速、限流、暂停、Range 应答、错误长度、摘要损坏与重复下载。
@@ -147,7 +156,7 @@ make app       # 构建共享查看器，再产出 .app 与 .dmg
 
 ### Windows 版
 
-Windows 的安装包（NSIS）只能在 Windows 上构建。开发机是 macOS 时走 GitHub Actions：`.github/workflows/app-windows.yml`（手动触发的 `app-windows`）在 `windows-latest` 上装好字体裁剪的 Python 依赖、跑桌面端测试、构建安装包、做启动检查，把安装包和 `SHA256SUMS` 留作 artifact。手边有 Windows 机器时（Rust 工具链、Visual Studio Build Tools、Node.js、pnpm）也可以直接构建：
+Windows 的安装包（NSIS）只能在 Windows 上构建。开发机是 macOS 时走 GitHub Actions：`.github/workflows/app-windows.yml`（手动触发的 `app-windows`）在 `windows-latest` 上装好字体裁剪的 Python 依赖、跑桌面端测试、构建安装包（用 `TAURI_SIGNING_PRIVATE_KEY` Secret 顺带产出更新签名 `.exe.sig`）、做启动检查，把安装包、签名和 `version.txt` 留作 artifact。手边有 Windows 机器时（Rust 工具链、Visual Studio Build Tools、Node.js、pnpm）也可以直接构建：
 
 ```sh
 make app-windows   # 等于 pnpm --dir apps/dataset-desktop tauri build --bundles nsis
@@ -156,15 +165,20 @@ make app-windows   # 等于 pnpm --dir apps/dataset-desktop tauri build --bundle
 - 原始产物是 `var/dataset-desktop-target/release/bundle/nsis/康熙字典_<版本>_x64-setup.exe`。发布包统一命名为 `kxzd-dataset-viewer_<版本>_x64-setup.exe`：64 位，装给当前用户，不需要管理员；安装界面随系统语言显示简体中文或英文。
 - 运行依赖 WebView2：Windows 11 和保持更新的 Windows 10 自带；缺少时安装包联网下载安装。
 - 没有代码签名，别人首次运行时 SmartScreen 会提示「Windows 已保护你的电脑」，点「更多信息 › 仍要运行」。
-- 只做 x64，没有 ARM64 和 MSI，也没有自动更新。
+- 只做 x64，没有 ARM64 和 MSI。Windows 自动更新重放 NSIS 安装包本体（minisign 更新签名，非 Authenticode 代码签名），SmartScreen 提示不变。
 
 ### 发布附件
 
-每个平台的 Release 只上传以下文件：
+发布脚本 [`scripts/release.sh`](scripts/release.sh) 汇总并上传以下文件（前两类用于首次安装，其余供自动更新与校验）：
 
 - `kxzd-dataset-viewer_<版本>_macos-aarch64.dmg`
 - `kxzd-dataset-viewer_<版本>_x64-setup.exe`
+- `kxzd-dataset-viewer.app.tar.gz` 与 `.sig`（macOS 更新包及其 minisign 签名）
+- `kxzd-dataset-viewer_<版本>_x64-setup.exe.sig`（Windows 更新签名）
+- `latest.json`（updater 清单：版本、发布时间与按平台 `darwin-aarch64`/`windows-x86_64` 的下载直链和签名）
 - `SHA256SUMS`
+
+脚本同时把附件同步到 Gitee 发行版，并把下载直链改写成 Gitee 后以孤儿提交强推 `app-latest` 分支——它是 Gitee 端更新清单的数据源。用法和前置条件见脚本头部注释，完整发布流程见[发布流程](../../docs/release-process.md)。
 
 推送之前想在 macOS 上先查一遍 Windows 分支的代码能否编译：`rustup target add x86_64-pc-windows-msvc` 之后运行 `cargo check --target x86_64-pc-windows-msvc --tests`（在 `apps/dataset-desktop/` 里）。它只做类型检查、不链接，但构建脚本要编资源文件，所以还要 `llvm-rc` 在 PATH 里（Homebrew 的 `llvm` 自带）。
 
@@ -192,15 +206,17 @@ python3 apps/dataset-desktop/scripts/generate-icons.py "$TMPDIR/kang-1024.png"
 | `KXZD_CONFIG_DIR` | 系统给的应用配置目录 | 把配置目录（记住的目录、下载的记录）和下载的默认位置一并指到别处，联调用 |
 | `KXZD_DOWNLOAD_DIR` | 见下载说明 | 指定默认的下载目录，使用绝对路径 |
 | `KXZD_DOWNLOAD_MANIFEST` | 内嵌的清单 | 换一份下载清单（JSON），启动检查用它指向本机的假来源 |
+| `KXZD_UPDATER_URL` | 无 | 覆盖应用更新清单端点（单端点，联调用；release 构建仅接受 https） |
 | `RUST_LOG` | `kxzd_dataset_desktop=info` | 日志过滤。设为 `kxzd_dataset_desktop=debug` 可看到窗口发出的每个请求 |
 
 ## 工程结构
 
 ```text
 apps/dataset-desktop/
-├── Cargo.toml            # tauri 2、axum、rust-embed、tokio；下载器用 reqwest（native-tls）、sha2
+├── Cargo.toml            # tauri 2、axum、rust-embed、tokio；下载器用 reqwest（native-tls）、sha2；应用更新用 tauri-plugin-updater
 ├── build.rs
-├── tauri.conf.json       # 窗口在 main.rs 里创建；frontendDist 填回环地址，资源由 rust-embed 单独内嵌
+├── tauri.conf.json       # 窗口在 main.rs 里创建；frontendDist 填回环地址，资源由 rust-embed 单独内嵌；updater 公钥与更新产物开关
+├── updater.pubkey        # 更新 minisign 公钥（编译期内嵌，与 tauri.conf.json 一致）
 ├── package.json          # @tauri-apps/cli；viewer 脚本把共享查看器构建到 dist-viewer/
 ├── .cargo/config.toml    # target/ 指到仓库的 var/
 ├── app-icon.svg          # 图标源文件
@@ -208,10 +224,12 @@ apps/dataset-desktop/
 ├── scripts/
 │   ├── index-modelscope.mjs  # 从固定提交生成文件索引
 │   ├── generate-icons.py     # 从 app-icon.svg 生成桌面和网页图标
-│   ├── pack-installer-ico.py  # NSIS 安装器图标：未压缩 BMP 条目的 ico
+│   ├── pack-installer-ico.py # NSIS 安装器图标：未压缩 BMP 条目的 ico
+│   ├── release.sh            # 发布：构建签名 → 拉取 Windows CI 产物 → latest.json → gh release → Gitee 镜像与 app-latest
 │   └── smoke.mjs         # 启动检查，macOS 与 Windows 共用
 └── src/
     ├── main.rs           # Tauri 装配：窗口、菜单、单实例、启动参数；启动时接着上次没下完的下载
+    ├── updater.rs        # 应用自动更新：端点回退、确认安装与重启（与数据集更新分离）
     ├── server.rs         # 回环服务：路由、选目录、端口候选、页目摘要和线上资源回退
     ├── site.rs           # 数据集目录的定位、校验与路径安全
     ├── download.rs       # 分批下载、进度记录与恢复

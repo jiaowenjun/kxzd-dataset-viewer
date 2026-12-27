@@ -1,6 +1,6 @@
 [package]
 name = "kxzd-dataset-desktop"
-version = "0.1.4"
+version = "0.1.5"
 edition = "2021"
 description = "康熙字典 OCR 数据集离线查看器（Tauri 壳 + 内嵌回环静态服务）"
 publish = false
@@ -25,6 +25,10 @@ sha2 = "0.10"
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-single-instance = "2"
+# updater 默认走 rustls（ring 的 C 代码本机交叉检查 Windows 时编不了，理由同上），
+# 换 native-tls 与下载器一致：Windows 走 SChannel、macOS 走系统框架；zip/tar
+# 是解更新包所需，system-proxy 让系统代理照常生效。
+tauri-plugin-updater = { version = "2", default-features = false, features = ["native-tls", "system-proxy", "zip"] }
 tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt", "sync", "time"] }
 tokio-util = { version = "0.7", features = ["io"] }
 tracing = "0.1"

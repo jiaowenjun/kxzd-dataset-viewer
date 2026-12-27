@@ -2,8 +2,10 @@
 # 打。本工作流在 windows-latest 上跑桌面端的测试、构建安装包、启动一次做检查，再把安装
 # 包留作 artifact。手动触发：Actions → app-windows → Run workflow。
 #
-# 不做代码签名与自动更新：安装包没有签名，别人首次运行时 SmartScreen 会拦一下，
-# 点「更多信息 › 仍要运行」。
+# 不做 Authenticode 代码签名（别人首次运行时 SmartScreen 会拦一下，点「更多信息 ›
+# 仍要运行」），但用 TAURI_SIGNING_PRIVATE_KEY Secret 对 setup.exe 做 minisign 更新
+# 签名（.exe.sig），供 tauri-plugin-updater 校验后自动更新。Secret 未配置时构建在
+# 签名一步失败。
 name: app-windows
 
 on:
@@ -95,8 +97,12 @@ jobs:
           make check-dataset
           pnpm --dir apps/dataset-desktop test
 
-      - name: 构建 Windows 安装包
+      - name: 构建 Windows 安装包（含 updater 签名产物）
         shell: bash
+        env:
+          # minisign 更新签名：createUpdaterArtifacts 对 setup.exe 本体出 .exe.sig
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           # NSIS 与 WebView2 引导程序是构建时现下的，下载偶尔 5xx，失败了自动重试
           for attempt in 1 2 3; do
@@ -106,16 +112,22 @@ jobs:
             sleep 15
           done
 
-      - name: 整理产物
+      - name: 整理产物（ASCII 资产名 + 版本校验文件）
         shell: bash
         run: |
           version=$(node -p "require('./apps/dataset-desktop/tauri.conf.json').version")
           mkdir -p dist-windows
+          nsis=var/dataset-desktop-target/release/bundle/nsis
           # 统一成 ASCII 发布名，日后挂到 Release 时直链才稳
-          cp var/dataset-desktop-target/release/bundle/nsis/*-setup.exe "dist-windows/kxzd-dataset-viewer_${version}_x64-setup.exe"
+          cp "$nsis"/*-setup.exe "dist-windows/kxzd-dataset-viewer_${version}_x64-setup.exe"
+          # Tauri v2 NSIS 的 updater 产物 = 对 setup.exe 本体的 minisign 签名（.exe.sig）
+          # ——没有 v1 时代的 .nsis.zip 包装，updater 直接下载 exe 校验签名后静默安装
+          cp "$nsis"/*-setup.exe.sig "dist-windows/kxzd-dataset-viewer_${version}_x64-setup.exe.sig"
+          # 发布脚本按它核对 CI 产物版本与本地一致才并入 Release
+          echo "$version" > dist-windows/version.txt
           cd dist-windows
-          sha256sum *-setup.exe > SHA256SUMS
           ls -la
+          sha256sum * > SHA256SUMS
           cat SHA256SUMS
           for file in *; do
             size=$(du -m "$file" | cut -f1)

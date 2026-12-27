@@ -10,6 +10,8 @@
 //!
 //! 窗口打开 Web 营销首页，阅读资源优先来自本地数据集，缺少的资源从固定线上数据版本读取。
 //! 数据集下载由首页按钮和原生应用菜单打开。关窗即退出，数据集本身不随 App 打包。
+//! 应用自身的更新走 `updater` 模块（「文件 › 检查应用更新…」+ 启动静默自检），
+//! 与数据集更新是两个入口、两套清单，互不影响。
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -17,6 +19,7 @@ mod download;
 mod server;
 mod settings;
 mod site;
+mod updater;
 
 use anyhow::{Context, Result};
 #[cfg(not(test))]
@@ -76,6 +79,12 @@ fn main() {
             show_main_window(app);
         }))
         .plugin(tauri_plugin_dialog::init())
+        // 应用自动更新：公钥编译期内嵌（updater.pubkey），端点在 src/updater.rs 运行时注入
+        .plugin(
+            tauri_plugin_updater::Builder::new()
+                .pubkey(include_str!("../updater.pubkey").to_string())
+                .build(),
+        )
         .on_menu_event(|app, event| match event.id().as_ref() {
             "download-dataset" => {
                 if let Some(window) = app.get_webview_window("main") {
@@ -87,6 +96,10 @@ fn main() {
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.eval("window.dispatchEvent(new Event('kxzd-check-dataset'))");
                 }
+            }
+            "check-app-update" => {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move { updater::check_update(app, true).await });
             }
             "reload" => reload(app),
             #[cfg(not(target_os = "macos"))]
@@ -172,6 +185,9 @@ fn main() {
             });
 
             create_main_window(&handle, &server.url())?;
+
+            // 启动后静默自检应用更新（手动检查走「文件 › 检查应用更新…」）
+            updater::spawn_silent_check(handle.clone());
             Ok(())
         })
         .run(tauri::generate_context!())
@@ -208,6 +224,13 @@ fn build_menu(handle: &AppHandle) -> Result<Menu<tauri::Wry>> {
         handle,
         "check-dataset",
         "检查数据集更新…",
+        true,
+        None::<&str>,
+    )?;
+    let check_app = MenuItem::with_id(
+        handle,
+        "check-app-update",
+        "检查应用更新…",
         true,
         None::<&str>,
     )?;
@@ -263,7 +286,17 @@ fn build_menu(handle: &AppHandle) -> Result<Menu<tauri::Wry>> {
                     &PredefinedMenuItem::quit(handle, Some(&format!("退出{name}")))?,
                 ],
             )?,
-            &Submenu::with_items(handle, "文件", true, &[&download, &check])?,
+            &Submenu::with_items(
+                handle,
+                "文件",
+                true,
+                &[
+                    &download,
+                    &check,
+                    &PredefinedMenuItem::separator(handle)?,
+                    &check_app,
+                ],
+            )?,
             &edit,
             &view,
             &Submenu::with_items(
@@ -291,6 +324,8 @@ fn build_menu(handle: &AppHandle) -> Result<Menu<tauri::Wry>> {
                 &[
                     &download,
                     &check,
+                    &PredefinedMenuItem::separator(handle)?,
+                    &check_app,
                     &PredefinedMenuItem::separator(handle)?,
                     &PredefinedMenuItem::quit(handle, Some(&format!("退出{name}")))?,
                 ],
