@@ -29,7 +29,9 @@ cd "$(dirname "$0")/.."
 
 REPO="jiaowenjun/kxzd-dataset-viewer"
 ROOT=$(git rev-parse --show-toplevel)
-BUNDLE="$ROOT/var/dataset-desktop-target/release/bundle"
+# CARGO_TARGET_DIR 可把整个构建（含 create-dmg 的 hdiutil 阶段）指到内置盘，
+# 绕开外置卷 detach 易卡/资源忙的问题；默认仍走外置工作卷
+BUNDLE="${CARGO_TARGET_DIR:-$ROOT/var/dataset-desktop-target}/release/bundle"
 VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' tauri.conf.json | head -1)
 
 # ---- Gitee 国内镜像（源码双推 + 发行版附件，供大陆免梯克隆/下载） ----
