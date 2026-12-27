@@ -170,9 +170,12 @@ const STATUSES = {
 const STATUS_FILTERS = [['all', '全部'], ['unresolved', '待修订'], ['resolved', '已修订'], ['rejected', '已驳回']] as const
 const SORTS = [['page', '页码'], ['time', '日期']] as const
 
-function StatusBadge({ status }: { status: CorrectionStatus }) {
+/** 列表行里的状态标记只留图标（title/aria-label 兜底说明），详情弹窗头部仍带文字。 */
+function StatusBadge({ status, iconOnly }: { status: CorrectionStatus; iconOnly?: boolean }) {
   const { label, tone, icon: Icon } = STATUSES[status]
-  return <span className={`correction-status correction-status--${tone}`}><Icon aria-hidden size={12} />{label}</span>
+  return <span className={`correction-status correction-status--${tone}`} title={iconOnly ? label : undefined} aria-label={iconOnly ? label : undefined}>
+    <Icon aria-hidden size={12} />{iconOnly ? null : label}
+  </span>
 }
 
 export function formatCorrectionDate(value: string) {
@@ -204,7 +207,6 @@ function CorrectionRow({ record, onOpen }: {
   record: CorrectionRecord
   onOpen: () => void
 }) {
-  const place = [record.location.volume, record.location.radical, record.location.headword].filter(Boolean).join(' · ')
   const revised = record.status === 'resolved' && record.selectedText !== record.original
   const marks = revised
     ? diffCorrectionMarks(record.original, record.selectedText, record.markedSpans)
@@ -214,21 +216,22 @@ function CorrectionRow({ record, onOpen }: {
       <button type="button" className="correction-row" onClick={onOpen}>
         <span className="correction-row__title">
           <span className="correction-row__text">
+            {revised && <span className="correction-row__side">修订前</span>}
             <MarkedText text={record.original} marks={marks.original} />
-            {/* 已修订的记录第二行是修订后的当前页文本（selectedText），换行与修复前的 original 上下对比。
+            {/* 已修订的记录第二行是修订后的当前页文本（selectedText），换行与修复前的 original 上下对比，
+                两行行首各带「修订前/修订后」小字提示。
                 逐字标记：真正改过的字主题色（上行波浪线、下行横线）；提交者标了但没改的字只在上行保留浅红波浪线。 */}
             {revised && <>
-              <br /><span className="correction-row__revised"><MarkedText text={record.selectedText} marks={marks.revised} /></span>
+              <br /><span className="correction-row__revised"><span className="correction-row__side">修订后</span><MarkedText text={record.selectedText} marks={marks.revised} /></span>
             </>}
           </span>
-          <StatusBadge status={record.status} />
+          <StatusBadge status={record.status} iconOnly />
         </span>
         <span className="correction-row__meta">
-          <span>第 {record.page} 页</span>
-          {place && <span>{place}</span>}
+          <span>{record.page} 页</span>
           <span className="correction-row__date">
-            提交于 {formatCorrectionDate(record.submittedAt)}
-            {record.resolvedAt && ` · 处理于 ${formatCorrectionDate(record.resolvedAt)}`}
+            {formatCorrectionDate(record.submittedAt)}
+            {record.resolvedAt && ` · ${formatCorrectionDate(record.resolvedAt)}`}
           </span>
         </span>
       </button>

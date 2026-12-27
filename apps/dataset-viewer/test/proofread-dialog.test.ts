@@ -71,7 +71,7 @@ test('a resolved comparison themes the changed cell on both renderings and keeps
   const html = renderToStaticMarkup(createElement(SelectionCrops, {
     ...sample, showCaptions: true, expectedText: '廣韻', originalText: '廣音',
   }))
-  match(html, /原图裁片.*修复前渲染裁片.*修复后渲染裁片/)
+  match(html, /原图裁片.*修订前.*修订后/)
   match(html, />音<.*>韻</)
   // 变了的字格（g1：音→韻）两张渲染裁片都描主题色；提交者标的也是 g1，浅红只留在原图裁片上。
   equal(html.match(/data-diff="true"/g)?.length, 2)

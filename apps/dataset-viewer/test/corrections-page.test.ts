@@ -54,11 +54,16 @@ test('the list leads with the suspect text, pages ascending, and the status tabs
   ok(at('古文<u') < at('不如識一丁'))
   ok(at('不如識一丁') < at('三古文'))
   match(html, /<u class="correction-marked">極<\/u>/)
-  // 已修订的记录换行两行展示：修复前原文在上，修订后的当前页文本在下；替换的字两行都标主题色。已驳回的没有第二行。
-  match(html, /古文<u[^>]*correction-diff[^>]*>个<\/u><br\/><span[^>]*correction-row__revised[^>]*>古文<u[^>]*correction-diff[^>]*>𠀃/)
+  // 已修订的记录换行两行展示：修复前原文在上，修订后的当前页文本在下，行首各带「修订前/修订后」小字；替换的字两行都标主题色。已驳回的没有第二行。
+  match(html, /修订前<\/span>古文<u[^>]*correction-diff[^>]*>个<\/u><br\/><span[^>]*correction-row__revised[^>]*><span[^>]*correction-row__side">修订后<\/span>古文<u[^>]*correction-diff[^>]*>𠀃/)
   ok(!/correction-row__revised[^>]*>[^<]*三古文/.test(html))
-  match(html, /<span>第 315 页<\/span><span>子集上 · 一部 · 丁<\/span>/)
-  match(html, /提交于 2026-12-25 · 处理于 2026-12-26/)
+  match(html, /<span>315 页<\/span>/)
+  // 字头定位不在列表行里显示（详情弹窗里仍有）。
+  ok(!html.includes('一部'))
+  // 列表行的状态标记只留图标，title 兜底说明。
+  match(html, /correction-status--resolved"[^>]*title="已修订"[^>]*><svg/)
+  ok(!/correction-status--open"><svg[^>]*><\/svg>待修订/.test(html))
+  match(html, />2026-12-25 · 2026-12-26</)
   // 排序：一个按钮组（同阅读页的「线框」分裂按钮）。左段带方向箭头、点一下翻转方向，竖线分隔，右段只有箭头、点开菜单选字段。
   match(html, /<div[^>]*role="group"[^>]*aria-label="排序"/)
   match(html, /data-slot="button-group-separator"/)
@@ -141,9 +146,9 @@ test('resolved rows mark real changes in the accent color and keep stale submitt
     original: '篇韻作𥂇字彙作𥂇', selectedText: '篇韻作字彙作𥂇', status: 'resolved', markedSpans: [[8, 10]],
   })] }))
   // 重复字对齐到最早的出现：第 4 字真改了（上行主题色波浪线），第 8 字提交者标了但没改（上行保留浅红波浪线）。
-  match(html, /篇韻作<u[^>]*correction-diff[^>]*>𥂇<\/u>字彙作<u[^>]*correction-marked[^>]*>𥂇<\/u><br\/>/)
+  match(html, /修订前<\/span>篇韻作<u[^>]*correction-diff[^>]*>𥂇<\/u>字彙作<u[^>]*correction-marked[^>]*>𥂇<\/u><br\/>/)
   // 第二行全部配上，不带任何标记。
-  match(html, /<span[^>]*correction-row__revised[^>]*>篇韻作字彙作𥂇<\/span>/)
+  match(html, /<span[^>]*correction-row__revised[^>]*><span[^>]*correction-row__side">修订后<\/span>篇韻作字彙作𥂇<\/span>/)
 })
 
 test('diffCorrectionMarks aligns repeated characters to the earliest change', () => {

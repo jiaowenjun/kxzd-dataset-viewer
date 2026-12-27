@@ -236,7 +236,7 @@ function CropView({ page, range, mode = 'both', showTitle = true, markedCellIds,
         </Fragment>)}
       </aside>}
       {scan && <CropFigure {...common} marked={marked} bounds={scan} cells={proof.scanCells} label="原图裁片"
-        caption={showCaptions ? '原图裁片' : undefined}>
+        caption={showCaptions ? '原图' : undefined}>
         <ScanCrop source={source} page={data} bounds={scan} polygons={proof.scanPolygons} focus={focus} />
       </CropFigure>}
       {/* 渲染图对比：给 originalText（修复前文本）时替换进当前排版当修复前、该页当前标注当修复后；
@@ -249,7 +249,7 @@ function CropView({ page, range, mode = 'both', showTitle = true, markedCellIds,
             : marked}
           diff={before ? diffCells : undefined}
           label={index ? '修复后渲染图裁片' : before ? '修复前渲染图裁片' : '渲染图裁片'}
-          caption={showCaptions ? (index ? '修复后渲染裁片' : '修复前渲染裁片') : undefined}>
+          caption={showCaptions ? (index ? '修订后' : '修订前') : undefined}>
           <div className="proof-sheet" style={{
             transform: `scale(var(--crop-scale)) translate(${-render.bounds.x}px, ${-render.bounds.y}px)`,
           }}>

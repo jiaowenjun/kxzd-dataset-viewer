@@ -56,13 +56,16 @@
    可调旋钮：两处 text-decoration-thickness（线粗）、text-underline-offset（线距，与 .correction-marked 共用 6px）。 */
 .correction-diff { text-decoration: underline wavy var(--correction-accent); text-decoration-thickness: 1px; text-underline-offset: 6px; }
 .correction-row__revised .correction-diff { text-decoration-style: solid; text-decoration-thickness: 1px; }
-.correction-row .correction-status { margin-top: 2px; }
+/* 两行行首的「修订前/修订后」小字提示：字体、字号、字色都与底部元信息行一致（正文宋体栈要在这里显式盖掉）。可调旋钮：margin-right。 */
+.correction-row__side { margin-right: 6px; font-family: "Geist Variable", -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; font-size: 12px; color: var(--correction-muted); }
+/* 列表行里的状态标记只有图标：收成小圆点（弹窗里的带文字徽标不受影响）。可调旋钮：padding（圆点大小）。 */
+.correction-row .correction-status { margin-top: 2px; padding: 4px; }
 .correction-status { display: inline-flex; align-items: center; gap: 4px; flex: none; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 650; white-space: nowrap; }
 .correction-status--resolved { background: color-mix(in srgb, var(--correction-accent) 13%, transparent); color: var(--correction-accent-strong); }
 .correction-status--open { background: color-mix(in srgb, #b97826 12%, transparent); color: #a2671d; }
 .correction-status--rejected { background: color-mix(in srgb, var(--correction-muted) 14%, transparent); color: var(--correction-muted); }
 .dark .correction-status--open { color: #e4b572; }
-/* 第二行元数据：页码、卷部字头，提交时间靠右。与疑误文本左对齐。 */
+/* 第二行元数据：页码与提交时间（字头定位在详情弹窗里看，列表行保持简洁）。与疑误文本左对齐。 */
 .correction-row__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin-top: 5px; color: var(--correction-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
 .correction-row__meta > span + span::before { content: '·'; margin-right: 6px; }
 .correction-row__date { margin-left: auto; }
