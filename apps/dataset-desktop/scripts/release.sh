@@ -60,7 +60,7 @@ gitee_api() { # $1=METHOD $2=path $3=JSON(可空)
     printf '%s' "$resp" | sed '$d'
     return 0
   fi
-  echo "  !! Gitee API $1 $2 -> HTTP $code：$(printf '%s' "$resp" | sed '$d' | head -c 300)" >&2
+   echo "  !! Gitee API $1 $2 -> HTTP ${code}：$(printf '%s' "$resp" | sed '$d' | head -c 300)" >&2
   return 1
 }
 
@@ -194,11 +194,11 @@ RUN_ID=$(gh run list --repo "$REPO" --workflow app-windows.yml --status success 
 if [ -n "$RUN_ID" ]; then
   rm -rf "$WIN_DIR" && mkdir -p "$WIN_DIR"
   gh run download "$RUN_ID" --repo "$REPO" --name kxzd-dataset-windows-x64 --dir "$WIN_DIR" \
-    || { echo "  !! 拉取 Windows 产物失败（run $RUN_ID）" >&2; exit 1; }
+    || { echo "  !! 拉取 Windows 产物失败（run ${RUN_ID}）" >&2; exit 1; }
   CI_VERSION=$(cat "$WIN_DIR/version.txt")
   if [ "$CI_VERSION" = "$VERSION" ]; then
     WIN_PRESENT=1
-    echo "  · Windows 产物已就绪（run $RUN_ID，v$CI_VERSION）"
+    echo "  · Windows 产物已就绪（run ${RUN_ID}，v${CI_VERSION}）"
   else
     echo "  · 跳过 Windows 产物：CI 版本 v$CI_VERSION 与本地 v$VERSION 不一致（push 后请重新 dispatch app-windows 工作流）"
   fi
