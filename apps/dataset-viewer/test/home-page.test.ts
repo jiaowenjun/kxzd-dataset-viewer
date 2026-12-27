@@ -84,8 +84,11 @@ test('the desktop download action opens the injected downloader', t => {
 
 test('the home footer shows the viewer version and build date injected at build time', () => {
   const html = renderToStaticMarkup(createElement(HomePage))
+  // 版本号是打开更新日志的按钮，构建日期仍是纯文本。
   equal(html.match(/<footer\b[^>]*>(.*?)<\/footer>/s)?.[1],
-    '<span>v9.9.9</span><span aria-hidden="true">·</span><span>更新于 2000-01-02</span>')
+    '<button type="button" class="home-footer__version" aria-label="查看版本更新日志">v9.9.9</button>' +
+    '<span aria-hidden="true">·</span><span>更新于 2000-01-02</span>')
+  doesNotMatch(html, /<dialog\b/)
 })
 
 test('the top bar lists both site links and marks the home page as current', () => {

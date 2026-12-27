@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { ButtonGroup } from '@/components/ui/button-group'
 import huggingFaceIcon from './assets/huggingface.png'
 import modelScopeIcon from './assets/modelscope.png'
+import { CHANGELOG_VERSIONS, ChangelogDialog } from './changelog'
 import {
   readOcrStateMessage, readOutlineStateMessage, SELECT_PREVIEW_OCR, SELECT_PREVIEW_OUTLINE,
   type PreviewOcrState, type PreviewOutlineState,
@@ -231,6 +232,7 @@ export function openDatasetDownloader() {
 
 export function HomePage({ desktop = false }: { desktop?: boolean }) {
   useHomeTheme()
+  const [changelogOpen, setChangelogOpen] = useState(false)
 
   return (
     <main className="home-page">
@@ -261,10 +263,14 @@ export function HomePage({ desktop = false }: { desktop?: boolean }) {
       <ReaderPreview />
 
       <footer className="home-footer">
-        <span>v{import.meta.env.VITE_APP_VERSION}</span>
+        <button type="button" className="home-footer__version" aria-label="查看版本更新日志"
+          onClick={() => setChangelogOpen(true)}>
+          v{import.meta.env.VITE_APP_VERSION}
+        </button>
         <span aria-hidden>·</span>
         <span>{`更新于 ${import.meta.env.VITE_BUILD_DATE}`}</span>
       </footer>
+      {changelogOpen && <ChangelogDialog versions={CHANGELOG_VERSIONS} onClose={() => setChangelogOpen(false)} />}
     </main>
   )
 }
