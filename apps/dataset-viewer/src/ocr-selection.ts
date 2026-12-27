@@ -109,3 +109,15 @@ export function projectSelection(ocr: OcrText, range: OcrRange | null) {
   }
   return { cellIds, polygons }
 }
+
+// 几段各自投影后合在一起（搜索在同一页的其余几处命中）：字格去重，多边形按读序接上。
+export function projectSpans(ocr: OcrText, spans: readonly OcrRange[]) {
+  const cellIds = new Set<string>()
+  const polygons: Polygon[] = []
+  for (const span of spans) {
+    const projected = projectSelection(ocr, span)
+    for (const id of projected.cellIds) cellIds.add(id)
+    polygons.push(...projected.polygons)
+  }
+  return { cellIds, polygons }
+}

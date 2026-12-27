@@ -1,4 +1,4 @@
-import { caretRange, graphemes } from './ocr-selection.ts'
+import { caretRange, graphemes, type OcrRange } from './ocr-selection.ts'
 import type { TouchUnit } from './touch-selection.ts'
 
 // Keep selection and copying native. Measure the block in a hidden sibling
@@ -14,7 +14,46 @@ export function attachReadonlyCaret(input: HTMLTextAreaElement) {
   mirror.append(text, caret)
   input.after(mirror)
 
+  // 搜索在同一页的其余几处命中：每处按行各衬一块，量自这一层、钉在文字底下（dataset.css 的 .ocr-mark）。
+  // 方块复用，行数变了多出来的藏起来。
+  let marks: { span: OcrRange; boxes: HTMLElement[] }[] = []
+
+  function paint() {
+    if (!marks.length) return
+    const origin = mirror.getBoundingClientRect()
+    const frame = input.getBoundingClientRect()
+    const range = new Range()
+    for (const { span, boxes } of marks) {
+      range.setStart(text, span.start)
+      range.setEnd(text, span.end)
+      const rects = [...range.getClientRects()].filter(rect => rect.width > 0)
+      while (boxes.length < rects.length) {
+        const box = document.createElement('span')
+        box.className = 'ocr-mark'
+        mirror.append(box)
+        boxes.push(box)
+      }
+      boxes.forEach((box, i) => {
+        const rect = rects[i]
+        box.hidden = !rect
+        if (!rect) return
+        const x = rect.left - origin.left + frame.left - origin.left - mirror.clientLeft
+        const y = rect.top - origin.top + frame.top - origin.top - mirror.clientTop
+        box.style.transform = `translate(${x - input.scrollLeft}px, ${y - input.scrollTop}px)`
+        box.style.width = `${rect.width}px`
+        box.style.height = `${rect.height}px`
+      })
+    }
+  }
+
+  function setMarks(spans: readonly OcrRange[]) {
+    for (const { boxes } of marks) boxes.forEach(box => box.remove())
+    marks = spans.map(span => ({ span, boxes: [] }))
+    paint()
+  }
+
   function position(reveal = false) {
+    paint()
     caret.hidden = input.selectionStart !== input.selectionEnd
     if (caret.hidden && !reveal) return
     const backward = input.selectionDirection === 'backward'
@@ -129,6 +168,7 @@ export function attachReadonlyCaret(input: HTMLTextAreaElement) {
   document.fonts.addEventListener('loadingdone', update)
   function detach() {
     observer.disconnect()
+    marks = []
     input.removeEventListener('keydown', move)
     input.removeEventListener('focus', update)
     input.removeEventListener('selectionchange', selectionChanged)
@@ -136,5 +176,5 @@ export function attachReadonlyCaret(input: HTMLTextAreaElement) {
     document.fonts.removeEventListener('loadingdone', update)
     mirror.remove()
   }
-  return { detach, reveal: () => position(true), selectionRects, selectionContains, touchUnits }
+  return { detach, reveal: () => position(true), selectionRects, selectionContains, touchUnits, setMarks }
 }

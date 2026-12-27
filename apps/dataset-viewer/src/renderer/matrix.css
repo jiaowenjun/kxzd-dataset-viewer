@@ -167,6 +167,10 @@
   background-color: #ffdf78;
   background-image: linear-gradient(#ffdf78, #ffdf78);
 }
+/* 搜索在同一页的其余几处命中（MatrixPage.tsx 的 data-mark）：同一抹黄按 --hit-mark 的浓淡衬底，字色不变，不进选区。 */
+.ocr-sheet [data-mark] {
+  background-image: linear-gradient(rgb(255 223 120 / calc(var(--hit-mark, .45) * 100%)), rgb(255 223 120 / calc(var(--hit-mark, .45) * 100%)));
+}
 
 /* 侧栏勾选或悬停的线框高亮渲染图的版面节点，不投影扫描图的像素坐标。
    线色、线宽与底色与原图共用 layer-highlight.css 的统一定义。 */

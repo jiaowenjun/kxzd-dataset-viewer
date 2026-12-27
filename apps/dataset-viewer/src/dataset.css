@@ -39,6 +39,8 @@ button { color: inherit; }
   /* 每栏的宽度上限：双栏总宽不超过 1440px；原图与右侧面板内容（渲染纸面、纯文本卡片）之间的水平间隙因此超过 100px 时，
      dataset-app.tsx 按纸面宽度设 --pane-max，两栏向中间收窄、纸面大小不变（没设时取 100%，只有 1440px 这一道）。 */
   --pane-cap: min(calc((1440px - var(--pane-gap)) / 2), var(--pane-max, 100%));
+  /* 搜索在同一页的其余几处命中的浓淡（相对选区，0–1）：原图、排版、纯文本三处同取这一个值。 */
+  --hit-mark: .45;
   position: relative;
   display: grid; grid-auto-flow: column;
   grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
@@ -427,6 +429,8 @@ button { color: inherit; }
 /* 线框高亮的线色、线宽与底色统一维护在 layer-highlight.css。 */
 .scan-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .scan-overlay .ocr-highlight polygon { fill: #ffed27; fill-opacity: .45; stroke: #713605; stroke-width: 1.8; }
+/* 搜索在同一页的其余几处命中（scan-layers.tsx 的 .ocr-marks）：同一抹黄、不描边，浓淡是选区的 --hit-mark 倍。 */
+.scan-overlay .ocr-marks polygon { fill: #ffed27; fill-opacity: calc(var(--hit-mark) * .45); }
 .ocr-pane { position: relative; overflow: hidden; outline: none; }
 .ocr-pane:focus-within .ocr-text { border-color: color-mix(in srgb, #bd881d 60%, var(--dataset-glass-border)); }
 /* 卡片与光标测量层一起居中，只有卡片受纸宽限制，测量层按实际文字区宽度换行。 */
@@ -569,6 +573,10 @@ textarea.ocr-text { max-width: var(--ocr-text-max, none); }
   position: absolute; top: 0; left: 0; background: white; mix-blend-mode: difference;
 }
 .ocr-text:focus + .ocr-mirror .ocr-caret:not([hidden]) { visibility: visible; }
+/* 搜索在同一页的其余几处命中（readonly-caret.ts 在测量层里量出的方块）：同一抹黄按 --hit-mark 的浓淡衬在字底下，
+   只染底色不染字——亮色主题用正片叠底；暗色主题字浅底深，换成滤色。失焦时也留着，与原图、排版两处一致。 */
+.ocr-mark { position: absolute; top: 0; left: 0; visibility: visible; background: #ffdf78; opacity: var(--hit-mark); mix-blend-mode: multiply; pointer-events: none; }
+.dark .ocr-mark { mix-blend-mode: screen; }
 @keyframes ocr-caret-blink { 50% { opacity: 0; } }
 @media (prefers-reduced-motion: no-preference) {
   .ocr-text:focus + .ocr-mirror .ocr-caret:not([hidden]),

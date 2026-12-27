@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { datasetRoot, generatedDataDir } from '../scripts/paths.ts'
 import { readDataset } from '../scripts/dataset.ts'
-import { compactText, currentHit, findText, highlight, hitLocation, neighborHits, searchBook, searchIndex, searchLeaves, searchSnippet, type SearchIndex } from '../src/search.ts'
+import { compactText, currentHit, findText, findTextAll, highlight, hitLocation, neighborHits, searchBook, searchIndex, searchLeaves, searchSnippet, type SearchIndex } from '../src/search.ts'
 import { projectSelection } from '../src/ocr-selection.ts'
 import { tocPath, tocStarts } from '../src/toc.ts'
 import { annotations } from './examples.ts'
@@ -179,6 +179,22 @@ test('a hit is located in the page text across column breaks and empty cells', (
   deepEqual(findText(text, '韻', true), { start: 29, end: 30 })
   deepEqual(findText(text, '正韻', true), { start: 28, end: 30 })
   equal(findText(text, '唐也', true), null)
+})
+
+test('every match on the page is located, in reading order, across whitespace and without overlapping', () => {
+  const text = '康熙字典\n\n 子集上\n\n  一部\n\n一古文弌唐韻\n\n集韻正韻益悉切𠀤漪入聲\n'
+  // 「韻」有三处，都给出来；首尾两处与 findText 取的第一处、最后一处是同一个。
+  const every = findTextAll(text, '韻')
+  deepEqual(every.map(({ start, end }) => text.slice(start, end)), ['韻', '韻', '韻'])
+  deepEqual(every[0], findText(text, '韻'))
+  deepEqual(every.at(-1), findText(text, '韻', true))
+  // 跨列的一处，起止都落在有字的位置上。
+  deepEqual(findTextAll(text, '唐韻集韻'), [{ start: 22, end: 28 }])
+  // 首尾相接的重合只算一处：四个「甲」里有两个「甲甲」。
+  deepEqual(findTextAll('甲甲甲甲', '甲甲'), [{ start: 0, end: 2 }, { start: 2, end: 4 }])
+  // 找不到、或是空的字词给空数组。
+  deepEqual(findTextAll(text, '集韻唐'), [])
+  deepEqual(findTextAll(text, ' \n '), [])
 })
 
 test('the part a cross-leaf hit leaves on its first page is selected at the end of that page', () => {

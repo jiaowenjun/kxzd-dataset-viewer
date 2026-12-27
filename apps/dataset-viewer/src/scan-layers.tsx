@@ -8,12 +8,12 @@ import { ProgressiveScan, previewUrl } from './progressive-scan'
 import type { DesktopPage } from './desktop-pages'
 import { loadAnnotations, type AnnotationResult } from './load-annotations'
 import { MatrixPage } from './renderer/MatrixPage'
-import { cellAt, cellRange, containsPoint, projectSelection, type OcrRange } from './ocr-selection'
+import { cellAt, cellRange, containsPoint, projectSelection, projectSpans, type OcrRange } from './ocr-selection'
 import { LayoutSelection, PlainText } from './ocr-selection-views'
 import { ProofreadDialog } from './proofread-dialog'
 import { matchingReaderRange, type ReaderSelection } from './reader-selection'
 import { bookTitlePath, type Polygon, type ScanAnnotations } from './scan-annotations'
-import { findText } from './search'
+import { findText, findTextAll } from './search'
 import { useScanView, type useScanZoom } from './use-scan-view'
 import { type OutlineLayer, type OutlineVisibility } from './use-outline-layers'
 import { useToolbarMenu } from './use-toolbar-menu'
@@ -229,18 +229,23 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, cssFonts, ...
   const { mounted, paneProps } = useOcrPane(showOcr)
   const panel = mounted ? ocr : null
   const [range, setRange] = useState<OcrRange | null>(null)
+  // 搜索定位时字词在这一页的各处命中，第一处是选区，其余几处衬一层较浅的高亮（marks）。
+  const [matches, setMatches] = useState<OcrRange[] | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   // 对话框归还焦点时，浏览器可能先折叠纯文本选区。保留打开时的范围和方向，关闭后重新同步。
   const [proof, setProof] = useState<OcrRange | null>(null)
   const active = proof ?? range
   const selection = useMemo(() => ocr && projectSelection(ocr, active), [ocr, active])
+  // 其余几处命中（第二处起）：原图取多边形、排版取字格、纯文本在测量层里衬底，都比选区浅一层，不进选区。
+  const others = useMemo(() => matches?.slice(1) ?? null, [matches])
+  const marks = useMemo(() => others && ocr ? projectSpans(ocr, others) : undefined, [ocr, others])
   const layout = props.annotations.data?.layout
   const onProofread = layout && props.annotations.image && selection?.polygons.length
     ? () => setProof(range) : undefined
   const { viewport, zoom, fit } = props.sizing
   const view = useScanView(props.sizing, props.entry.page, !!panel && ocrMode === 'layout' && !!layout)
 
-  useEffect(() => { setRange(null); setProof(null) }, [ocr])
+  useEffect(() => { setRange(null); setProof(null); setMatches(null) }, [ocr])
   useLayoutEffect(() => { setMenuOpen(false) }, [showOcr, ocrMode, ocr])
 
   // 正文就绪后恢复选区。原图、排版和纯文本共用选区，缩放时同步滚到可见处。
@@ -252,6 +257,9 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, cssFonts, ...
       : findText(ocr.text, here.needle, here.atEnd)
     if (found) {
       setRange('range' in here ? found : { ...found, direction: 'forward' })
+      // 字词在这一页另有几处的，从第二处起都记下来衬高亮；跨叶的命中只有页尾词头那一处。
+      const everywhere = 'range' in here || here.atEnd ? undefined : findTextAll(ocr.text, here.needle)
+      setMatches(everywhere && everywhere.length > 1 ? everywhere : null)
       const first = projectSelection(ocr, found).polygons[0]
       if (first) {
         const { width, height } = props.annotations.data!
@@ -262,6 +270,11 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, cssFonts, ...
     }
     props.onLocated?.()
   }, [ocr, props.locate, props.entry.page])
+
+  // 其余几处只衬在定位到的那一处选区旁边：选区被另选或清空就收起；只是失焦、换了方向（偏移不变）不算。
+  useEffect(() => {
+    setMatches(current => current && range && range.start === current[0].start && range.end === current[0].end ? current : null)
+  }, [range])
 
   // 纸面按标注尺寸等比显示，屏幕坐标按纸面比例换算回原图坐标。
   function pick(event: MouseEvent<HTMLElement>) {
@@ -289,19 +302,19 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, cssFonts, ...
     if (hit || !caret) setRange(cellRange(data.ocr, hit, caret))
   }
 
-  const selectionProps = { paneProps, range, onChange: setRange, menuOpen, setMenuOpen, onSearch, onProofread }
+  const selectionProps = { paneProps, range, marks: others, onChange: setRange, menuOpen, setMenuOpen, onSearch, onProofread }
   return (
     <>
       <section className="scan-pane" aria-label="原始扫描图" {...view.scan} onClick={pick} onDoubleClick={pick}
         onMouseDown={event => { if (event.button === 0 && range && range.start !== range.end) event.preventDefault() }}>
-        <ScanPage {...props} proofreading={!!proof} highlight={selection?.polygons} />
+        <ScanPage {...props} proofreading={!!proof} highlight={selection?.polygons} marks={marks?.polygons} />
       </section>
       {panel && selection && (ocrMode === 'text'
         ? <PlainText ocr={panel} {...selectionProps} />
         : <LayoutSelection ocr={panel} {...selectionProps}>
           <div className="ocr-render" {...view.render}>
             {layout
-              ? <MatrixPage page={props.entry.page} layout={layout} selected={selection.cellIds}
+              ? <MatrixPage page={props.entry.page} layout={layout} selected={selection.cellIds} marked={marks?.cellIds}
                 caret={!!active && active.start === active.end}
                 // 画哪几层与原图侧是同一份：勾选的层，或悬停预览的那一行。
                 layers={layers.filter(key => props.visible[key])}
@@ -351,8 +364,10 @@ function DecodedScan({ scan, alt }: { scan: HTMLImageElement; alt: string }) {
   return <div ref={host} style={{ display: 'contents' }} />
 }
 
-function ScanPage({ entry, directory, preview, next, annotations, visible, highlight, sizing, proofreading }: ScanProps & {
+function ScanPage({ entry, directory, preview, next, annotations, visible, highlight, marks, sizing, proofreading }: ScanProps & {
   highlight?: Polygon[]
+  // 搜索在同一页的其余几处命中，比选区浅一层。
+  marks?: Polygon[]
   proofreading: boolean
 }) {
   const { data, image, onImage, scan } = annotations
@@ -378,6 +393,12 @@ function ScanPage({ entry, directory, preview, next, annotations, visible, highl
       {data && image && (
         <svg className="scan-overlay" viewBox={`0 0 ${data.width} ${data.height}`} aria-hidden="true">
           <Outlines data={data} visible={visible} />
+          {/* 其余几处命中画在选区下面。 */}
+          {marks && marks.length > 0 && (
+            <g className="ocr-marks">
+              {marks.map((points, i) => <polygon key={i} points={points.join(' ')} />)}
+            </g>
+          )}
           {highlight && highlight.length > 0 && (
             <g data-layer="ocr" className="ocr-highlight">
               {highlight.map((points, i) => <polygon key={i} points={points.join(' ')} />)}

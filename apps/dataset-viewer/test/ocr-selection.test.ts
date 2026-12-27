@@ -2,7 +2,8 @@ import { deepEqual, equal, ok } from 'node:assert/strict'
 import { test } from 'node:test'
 import { annotations, example } from './examples.ts'
 import { parseAnnotations } from '../src/page-document.ts'
-import { beginLayoutSelection, cellAt, cellRange, projectSelection, rangeFromCells, selectionText, type OcrText } from '../src/ocr-selection.ts'
+import { beginLayoutSelection, cellAt, cellRange, projectSelection, projectSpans, rangeFromCells, selectionText, type OcrText } from '../src/ocr-selection.ts'
+import { compactText, findTextAll } from '../src/search.ts'
 
 // Expectations for hit testing come from the source boxes in the page JSON, not from the polygons under test.
 type Box = [number, number, number, number]
@@ -141,6 +142,25 @@ test('a spacer line and a cleared selection highlight no cells', () => {
     equal(cellIds.size, 0)
     equal(polygons.length, 0)
   }
+})
+
+test('the other matches of a search on the page project to the union of their cells and polygons', () => {
+  // 搜索跳到第 368 页的「數五」：「天數五地數五」里的两处各占两个字格，第一处是选区，第二处另衬高亮。
+  const page = annotations(368)
+  const both = findTextAll(page.ocr.text, '數五')
+  equal(both.length, 2)
+  equal(compactText(page.ocr.text.slice(both[0].start, both[1].end)), '數五地數五')
+  for (const span of both) equal(projectSelection(page.ocr, span).cellIds.size, 2)
+  // 第 312 页七处「韻」里第一处之外的六处合在一起：字格去重，多边形按读序接上，与逐处投影再合并一致。
+  const { ocr } = annotations(312)
+  const [first, ...others] = findTextAll(ocr.text, '韻')
+  equal(others.length, 6)
+  const union = projectSpans(ocr, others)
+  const each = others.map(span => projectSelection(ocr, span))
+  deepEqual([...union.cellIds], [...new Set(each.flatMap(({ cellIds }) => [...cellIds]))])
+  deepEqual(union.polygons, each.flatMap(({ polygons }) => polygons))
+  // 选区那一处的头一格不在其中。
+  equal(union.cellIds.has([...projectSelection(ocr, first).cellIds][0]), false)
 })
 
 test('hit testing resolves scan points to the cell whose source box contains them', () => {

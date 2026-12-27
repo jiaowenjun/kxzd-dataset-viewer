@@ -16,14 +16,16 @@ function position([x, y, right, bottom]: Item['box'], origin = 0): CSSProperties
   }
 }
 
-type SelectionProps = { selected: ReadonlySet<string>; caret?: boolean }
+// marked 是搜索在同一页的其余几处命中：与选区同样衬底但浅一层，不进选区。
+type SelectionProps = { selected: ReadonlySet<string>; caret?: boolean; marked?: ReadonlySet<string> }
 
-function cellAttributes({ cellId, empty }: LayoutCell, { selected, caret }: SelectionProps) {
+function cellAttributes({ cellId, empty }: LayoutCell, { selected, caret, marked }: SelectionProps) {
   const active = selected.has(cellId)
   return {
     'data-cell-id': cellId,
     'data-empty': empty ? '' : undefined,
     'data-selected': active && !caret || undefined,
+    'data-mark': !active && marked?.has(cellId) || undefined,
     'data-caret': active && caret || undefined,
   }
 }

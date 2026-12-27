@@ -172,8 +172,8 @@ const BLANK = /\s/
 
 // 页面正文里命中的位置，给成正文里的选区（UTF-16 半开区间），与搜索结果列出的那一处一致。
 // 页面正文带着列间换行和字格空位，定位同样忽略空白：命中可以跨列，起止都落在有字的位置上。
-// 默认取第一处；跨叶的命中在起始叶上只是词头、落在页尾，取最后一处（last）。
-export function findText(text: string, query: string, last = false): { start: number; end: number } | null {
+// 同一页有多处时按读序全部给出，首尾相接的重合只算一处。
+export function findTextAll(text: string, query: string): { start: number; end: number }[] {
   const want = compactText(query)
   let compact = ''
   // 去掉空白后的第 k 个字符在正文里的下标
@@ -183,8 +183,17 @@ export function findText(text: string, query: string, last = false): { start: nu
     compact += text[at]
     offsets.push(at)
   }
-  const hit = want ? (last ? compact.lastIndexOf(want) : compact.indexOf(want)) : -1
-  return hit < 0 ? null : { start: offsets[hit], end: offsets[hit + want.length - 1] + 1 }
+  const found: { start: number; end: number }[] = []
+  for (let at = want ? compact.indexOf(want) : -1; at !== -1; at = compact.indexOf(want, at + want.length)) {
+    found.push({ start: offsets[at], end: offsets[at + want.length - 1] + 1 })
+  }
+  return found
+}
+
+// 默认取第一处；跨叶的命中在起始叶上只是词头、落在页尾，取最后一处（last）。
+export function findText(text: string, query: string, last = false) {
+  const found = findTextAll(text, query)
+  return last ? found.at(-1) ?? null : found[0] ?? null
 }
 
 let pending: Promise<SearchIndex> | undefined

@@ -8,6 +8,8 @@ type SelectionProps = {
   paneProps: { ref: RefObject<HTMLElement | null>; inert: boolean; 'data-entering'?: boolean }
   ocr: OcrText
   range: OcrRange | null
+  // 搜索在同一页的其余几处命中：纯文本面板把它们衬在测量层里，比选区浅一层。
+  marks?: readonly OcrRange[] | null
   menuOpen: boolean
   setMenuOpen: Dispatch<SetStateAction<boolean>>
   onChange: (range: OcrRange | null) => void
@@ -15,7 +17,7 @@ type SelectionProps = {
   onProofread?: () => void
 }
 
-export function PlainText({ paneProps, ocr, range, menuOpen, setMenuOpen, onChange, onSearch, onProofread }: SelectionProps) {
+export function PlainText({ paneProps, ocr, range, marks, menuOpen, setMenuOpen, onChange, onSearch, onProofread }: SelectionProps) {
   const field = useRef<HTMLTextAreaElement>(null)
   const caret = useRef<ReturnType<typeof attachReadonlyCaret> | null>(null)
   const lastSynced = useRef<OcrRange | null>(null)
@@ -123,6 +125,9 @@ export function PlainText({ paneProps, ocr, range, menuOpen, setMenuOpen, onChan
     restoring.current = false
     caret.current?.reveal()
   }, [range, setMenuOpen])
+
+  // 搜索在同一页的其余几处命中衬在测量层里（readonly-caret.ts），随选区一起收起。
+  useLayoutEffect(() => { caret.current?.setMarks(marks ?? []) }, [marks])
 
   return <section className="ocr-pane" aria-label="OCR 纯文本" data-touch-selection={touch || undefined} {...paneProps}
     onClick={event => { if (event.target === event.currentTarget) onChange(null) }}>
