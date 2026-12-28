@@ -255,17 +255,34 @@ fi
 REMOTE
 
 if [[ $mode == fast ]]; then
-  ssh "$remote" bash -s -- "$previous" "$remote_tmp" <<'REMOTE'
+  ssh "$remote" bash -s -- "$previous" "$remote_tmp" "$viewer_version" <<'REMOTE'
 set -eu
-previous=$1; tmp=$2
+previous=$1; tmp=$2; version=$3
 cp -al -- "$previous" "$tmp"
+# Detach the replaced files so changing permissions cannot affect the live release.
+rm -rf -- "$tmp/assets" "$tmp/catalog"
+rm -f -- "$tmp/index.html"
+if [[ -n "$version" ]]; then
+  rm -f -- "$tmp/manifest.json"
+fi
 REMOTE
-  rsync -a --delete "$stage/assets/" "$remote:$remote_tmp/assets/"
-  rsync -a --delete "$stage/catalog/" "$remote:$remote_tmp/catalog/"
+  rsync -a "$stage/assets/" "$remote:$remote_tmp/assets/"
+  rsync -a "$stage/catalog/" "$remote:$remote_tmp/catalog/"
   rsync -a "$stage/index.html" "$remote:$remote_tmp/index.html"
   if [[ -n $viewer_version ]]; then
     rsync -a "$stage/manifest.json" "$remote:$remote_tmp/manifest.json"
   fi
+  ssh "$remote" bash -s -- "$remote_tmp" "$viewer_version" <<'REMOTE'
+set -eu
+tmp=$1; version=$2
+# The local work volume may supply owner-only modes for static resources.
+find "$tmp/assets" "$tmp/catalog" -type d -exec chmod 755 {} +
+find "$tmp/assets" "$tmp/catalog" -type f -exec chmod 644 {} +
+chmod 644 "$tmp/index.html"
+if [[ -n "$version" ]]; then
+  chmod 644 "$tmp/manifest.json"
+fi
+REMOTE
 else
   ssh "$remote" "mkdir -p '$remote_tmp'"
   rsync -a --delete "$stage/" "$remote:$remote_tmp/"
@@ -310,7 +327,7 @@ bundle=$(find "$stage/assets" -maxdepth 1 -type f -name 'index-*.js' -print -qui
 [[ -n $bundle ]] || { echo "构建目录中缺少查看器 JS bundle" >&2; exit 1; }
 bundle_name=$(basename "$bundle")
 curl --fail --silent --show-error --location --max-time 30 "$base_url/assets/$bundle_name" |
-  rg --quiet --fixed-strings 'book-title-fill' || { echo "线上查看器 JS 未包含书名底色修复" >&2; exit 1; }
+  rg --fixed-strings 'book-title-fill' >/dev/null || { echo "线上查看器 JS 未包含书名底色修复" >&2; exit 1; }
 switched=0
 trap - EXIT INT TERM
 ssh "$remote" "rm -rf -- '$remote_tmp'" >/dev/null 2>&1 || true
