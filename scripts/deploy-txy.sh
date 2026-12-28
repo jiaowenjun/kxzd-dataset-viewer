@@ -257,7 +257,7 @@ REMOTE
 if [[ $mode == fast ]]; then
   ssh "$remote" bash -s -- "$previous" "$remote_tmp" "$viewer_version" <<'REMOTE'
 set -eu
-previous=$1; tmp=$2; version=$3
+previous=$1; tmp=$2; version=${3:-}
 cp -al -- "$previous" "$tmp"
 # Detach the replaced files so changing permissions cannot affect the live release.
 rm -rf -- "$tmp/assets" "$tmp/catalog"
@@ -274,7 +274,7 @@ REMOTE
   fi
   ssh "$remote" bash -s -- "$remote_tmp" "$viewer_version" <<'REMOTE'
 set -eu
-tmp=$1; version=$2
+tmp=$1; version=${2:-}
 # The local work volume may supply owner-only modes for static resources.
 find "$tmp/assets" "$tmp/catalog" -type d -exec chmod 755 {} +
 find "$tmp/assets" "$tmp/catalog" -type f -exec chmod 644 {} +
