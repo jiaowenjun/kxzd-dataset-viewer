@@ -189,7 +189,7 @@ function ReaderPreview() {
         </span>
         <div className="home-preview__controls">
           <div className="home-preview__field">
-            <span className="home-preview__label">{t('線框標註')}</span>
+            <span className="home-preview__label">{t('線框')}</span>
             <ButtonGroup className="home-preview__control-group home-preview__outline" aria-label={t('線框顯示類別')}>
               {OUTLINE_MODES.map(([mode, label]) => {
                 const selected = outline.selected === mode
@@ -206,7 +206,7 @@ function ReaderPreview() {
             </ButtonGroup>
           </div>
           <div className="home-preview__field">
-            <span className="home-preview__label">{t('文本標註')}</span>
+            <span className="home-preview__label">{t('文字')}</span>
             <ButtonGroup className="home-preview__control-group home-preview__ocr" aria-label={t('OCR 顯示模式')}>
               {OCR_MODES.map(([mode, label]) => {
                 const selected = ocr.selected === mode
@@ -269,19 +269,19 @@ export function HomePage({ desktop = false }: { desktop?: boolean }) {
       <ReaderPreview />
 
       <footer className="home-footer">
-        <button type="button" className="home-footer__version" aria-label={t('查看版本更新日誌')}
+        <button type="button" className="home-footer__version" aria-label={t('查看客戶端更新日誌')}
           onClick={() => setChangelogOpen(true)}>
-          v{import.meta.env.VITE_APP_VERSION}
+          {t('客戶端')} v{import.meta.env.VITE_APP_VERSION}
         </button>
         <span aria-hidden>·</span>
-        <button type="button" className="home-footer__version" aria-label={t('查看數據集版本更新日誌')}
+        <button type="button" className="home-footer__version" aria-label={t('查看數據集更新日誌')}
           onClick={() => setDatasetChangelogOpen(true)}>
           {t(`數據集 v${import.meta.env.VITE_DATASET_VERSION}`)}
         </button>
       </footer>
-      {changelogOpen && <ChangelogDialog versions={CHANGELOG_VERSIONS} onClose={() => setChangelogOpen(false)} />}
+      {changelogOpen && <ChangelogDialog versions={CHANGELOG_VERSIONS} showLead={false} onClose={() => setChangelogOpen(false)} />}
       {datasetChangelogOpen && (
-        <ChangelogDialog label="數據集版本更新日誌" versions={DATASET_CHANGELOG_VERSIONS}
+        <ChangelogDialog label="數據集更新日誌" versions={DATASET_CHANGELOG_VERSIONS} showLead={false}
           onClose={() => setDatasetChangelogOpen(false)} />
       )}
     </main>

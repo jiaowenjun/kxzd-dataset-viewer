@@ -10,8 +10,7 @@
 .dark .corrections-page { --correction-accent: #86d9c4; --correction-accent-strong: #a6e8d6; --correction-paper: rgb(35 35 35 / 78%); --correction-line: rgb(255 255 255 / 12%); --correction-muted: #a3aaa7; background: radial-gradient(circle at 50% -16%, rgb(49 68 63 / 42%), transparent 44%), var(--dataset-bg); }
 /* 顶栏见 site-header.css，与首页共用。 */
 .corrections-content { width: min(100%, 960px); margin: clamp(24px, 5vh, 48px) auto 0; }
-.corrections-content h1 { margin: 0; font-size: 20px; font-weight: 680; letter-spacing: -.01em; }
-.corrections-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 24px; margin-top: 14px; }
+.corrections-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 24px; }
 /* 搜索框。可调旋钮：max-width（宽度）、height（高度）。 */
 .corrections-search { display: flex; align-items: center; gap: 8px; flex: 1 1 260px; max-width: 420px; min-width: 0; height: 36px; padding-inline: 12px; border: 1px solid var(--correction-line); border-radius: 10px; background: var(--correction-paper); color: var(--correction-muted); transition: border-color 140ms ease, box-shadow 140ms ease; }
 .corrections-search:focus-within { border-color: var(--correction-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--correction-accent) 18%, transparent); }
@@ -49,7 +48,7 @@
    已修订的第二行（修订后文本，correction-row__revised）用 <br> 换行接在原文后，随原文排布、不加样式，两行合计仍受 clamp 约束。
    两行截断要靠 overflow: hidden，它会把下沿的波浪线裁掉一截：用 padding-bottom 把裁剪边界下移，
    再用等量的负 margin-bottom 抵消，行高不变。旋钮：这对 padding/margin 的数值（留出波浪线的空间）。 */
-.correction-row__text { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; padding-bottom: 6px; margin-bottom: -6px; color: var(--dataset-ink); font-family: 'GujiLarge', 'GujiWuyingdianPlane0', 'GujiWuyingdianPlane2', 'GujiWuyingdianPlaneF', 'Songti SC', serif; font-size: 16px; font-weight: 400; line-height: 1.6; transition: color 120ms ease; }
+.correction-row__text { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; padding-bottom: 6px; margin-bottom: -6px; color: var(--dataset-ink); font-family: 'GujiLarge', 'GujiWuyingdianPlane0', 'GujiWuyingdianPlane2', 'GujiWuyingdianPlaneF', 'Songti SC', serif; font-size: 17px; font-weight: 400; line-height: 1.6; transition: color 120ms ease; }
 .correction-row:hover .correction-row__text { color: var(--correction-accent); }
 /* 被标记的字：细波浪线，与详情弹窗里标记字格的红色描边同调。
    可调旋钮：text-decoration-color（颜色）、text-decoration-thickness（线粗）、text-underline-offset（线与字的距离）。 */

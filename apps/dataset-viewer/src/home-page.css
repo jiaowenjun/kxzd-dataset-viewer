@@ -75,7 +75,7 @@
   padding: 0 17px;
   border: 1px solid transparent;
   border-radius: 12px;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 620;
   text-decoration: none;
   cursor: pointer;
@@ -273,7 +273,7 @@
 .changelog-dialog .changelog-version__lead {
   margin: 6px 0 0;
   text-align: left;
-  font-size: 12.5px;
+  font-size: 16px;
   line-height: 1.55;
   color: var(--muted-foreground);
 }
@@ -290,7 +290,7 @@
 .changelog-version li {
   position: relative;
   padding-left: 14px;
-  font-size: 13px;
+  font-size: 16px;
   line-height: 1.6;
 }
 

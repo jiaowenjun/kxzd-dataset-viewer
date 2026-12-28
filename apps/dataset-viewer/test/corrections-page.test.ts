@@ -1,4 +1,4 @@
-import { deepEqual, equal, match, ok } from 'node:assert/strict'
+import { deepEqual, doesNotMatch, equal, match, ok } from 'node:assert/strict'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { createElement } from 'react'
@@ -15,7 +15,7 @@ const server = await createServer({
   server: { middlewareMode: true, watch: null, ws: false }, optimizeDeps: { noDiscovery: true },
 })
 after(() => server.close())
-const { CorrectionsPage, diffCorrectionMarks, formatCorrectionDate, MarkedOriginal, visibleCorrections } = await server.ssrLoadModule('/src/corrections-page.tsx') as typeof import('../src/corrections-page.tsx')
+const { CorrectionsPage, correctionLastModifiedAt, diffCorrectionMarks, formatCorrectionDate, MarkedOriginal, visibleCorrections } = await server.ssrLoadModule('/src/corrections-page.tsx') as typeof import('../src/corrections-page.tsx')
 
 const day = (date: number) => new Date(Date.UTC(2026, 11, date)).toUTCString()
 const record = (id: string, patch: Partial<CorrectionRecord> = {}): CorrectionRecord => ({
@@ -28,7 +28,7 @@ const record = (id: string, patch: Partial<CorrectionRecord> = {}): CorrectionRe
 test('the corrections page starts empty while loading records', () => {
   const html = renderToStaticMarkup(createElement(CorrectionsPage))
   ok(!html.includes('corrections-kicker'))
-  match(html, /<h1>勘誤紀錄<\/h1>/)
+  doesNotMatch(html, /<h1>/)
   match(html, /正在讀取勘誤紀錄/)
   match(html, /全部<span class="corrections-tab__count">0<\/span>/)
   ok(!html.includes('correction-card'))
@@ -65,7 +65,8 @@ test('the list leads with the suspect text, pages ascending, and the status tabs
   // 列表行的状态标记只留图标，title 兜底说明。
   match(html, /correction-status--resolved"[^>]*title="已修"[^>]*><svg/)
   ok(!/correction-status--open"><svg[^>]*><\/svg>待修/.test(html))
-  match(html, />2026-12-25 · 2026-12-26</)
+  match(html, />2026-12-26</)
+  doesNotMatch(html, /2026-12-25/)
   // 排序：一个按钮组（同阅读页的「线框」分裂按钮）。左段带方向箭头、点一下翻转方向，竖线分隔，右段只有箭头、点开菜单选字段。
   match(html, /<div[^>]*role="group"[^>]*aria-label="排序"/)
   match(html, /data-slot="button-group-separator"/)
@@ -83,9 +84,9 @@ test('the list leads with the suspect text, pages ascending, and the status tabs
   const byTime = renderToStaticMarkup(createElement(CorrectionsPage, { records: [older, newer, rejected, confirmed],
     initialFilters: { status: 'all', q: '', sort: 'time', order: 'desc' } }))
   const atTime = (text: string) => byTime.indexOf(text)
-  // 按提交时间：最新在前；同一时刻提交的再按页码。
+  // 按最后修改时间：最新在前；同一时刻再按页码。
+  ok(atTime('古文<u') < atTime('不如識一丁'))
   ok(atTime('不如識一丁') < atTime('三古文'))
-  ok(atTime('三古文') < atTime('古文<u'))
   ok(atTime('古文<u') < atTime('也物之'))
   deepEqual(sortControl(byTime), { field: '日期', direction: 'aria-label="按日期遞減排列，點選改為遞增"', chevronOnly: true })
   // 页码降序是默认方向的整体翻转；同一页的仍按读序。
@@ -136,6 +137,17 @@ test('correction dates display UTC calendar dates for both date strings and API 
   equal(formatCorrectionDate('2026-12-24'), '2026-12-24')
   equal(formatCorrectionDate('Thu, 24 Dec 2026 05:07:48 GMT'), '2026-12-24')
   equal(formatCorrectionDate('invalid'), '未知日期')
+})
+
+test('correction rows and date sorting use the last modified date', () => {
+  const submitted = day(24)
+  const resolved = day(26)
+  equal(correctionLastModifiedAt({ submittedAt: submitted }), submitted)
+  equal(correctionLastModifiedAt({ submittedAt: submitted, resolvedAt: resolved }), resolved)
+  const resolvedRecord = record('resolved-date', { submittedAt: submitted, resolvedAt: resolved, status: 'resolved' })
+  const newerSubmission = record('new-submission', { submittedAt: day(25) })
+  deepEqual(visibleCorrections([resolvedRecord, newerSubmission], { status: 'all', q: '', sort: 'time', order: 'desc' })
+    .map(item => item.id), [resolvedRecord.id, newerSubmission.id])
 })
 
 test('saved marked spans underline the matching UTF-16 range in the original', () => {

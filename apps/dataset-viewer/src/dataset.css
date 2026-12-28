@@ -297,7 +297,7 @@ button { color: inherit; }
 }
 .search-field:focus-within { border-color: var(--ring); box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 50%, transparent); }
 .search-field > svg { flex: none; width: 16px; height: 16px; }
-.search-field input { flex: 1; min-width: 0; height: 100%; color: var(--popover-foreground); background: none; border: none; outline: none; }
+.search-field input { flex: 1; min-width: 0; height: 100%; color: var(--popover-foreground); background: none; border: none; outline: none; font-size: 16px; }
 .search-field input::placeholder { color: var(--muted-foreground); opacity: 1; }
 .search-clear {
   flex: none; display: grid; place-items: center; width: 18px; height: 18px; padding: 0;
@@ -305,7 +305,7 @@ button { color: inherit; }
 }
 .search-clear > svg { width: 12px; height: 12px; stroke-width: 3; }
 .search-results { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.search-hit { padding: 8px 12px 9px; cursor: pointer; }
+.search-hit { padding: 8px 12px 9px; cursor: pointer; font-size: 16px; }
 .search-hit + .search-hit { border-top: 1px solid var(--border); }
 /* 悬停规则在前、高亮规则在后，两者优先级相同：高亮的行被悬停时仍是高亮的底色。 */
 .search-hit:hover { background: color-mix(in oklab, var(--accent) var(--search-hover), transparent); }
@@ -314,7 +314,7 @@ button { color: inherit; }
 .search-hit-page { color: var(--muted-foreground); font-size: var(--menu-small); font-weight: 400; font-variant-numeric: tabular-nums; }
 .search-hit-text {
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
-  font-size: var(--menu-small); line-height: 1.6; overflow-wrap: anywhere;
+  font-size: 16px; line-height: 1.6; overflow-wrap: anywhere;
 }
 /* 行内盒子上下各多衬 1px，底色盖住整个字面又不撑高行距；折行断开的每一截各自成圆角。 */
 .search-hit-text mark {

@@ -1,4 +1,4 @@
-# 康熙字典 OCR 数据集查看器（Web）
+# 康熙字典版面数据集查看器（Web）
 
 `apps/dataset-viewer` 是 React + Vite 查看器。页面清单、单页标注、原图和字体由独立的 [`kxzd-ocr-dataset`](https://github.com/jiaowenjun/kxzd-ocr-dataset) 仓库提供。Web 与桌面端共用本目录的查看器源码。
 
@@ -40,8 +40,8 @@ pnpm build:demo
 
 ```sh
 export DATASET_DIR=/path/to/kxzd-ocr-dataset
-export KXZD_WORK=/Volumes/GujiOCR-Work/kxzd-dataset-viewer
-df -h /Volumes/GujiOCR-Work
+export KXZD_WORK=/Volumes/WD-2T/kxzd-workdir/kxzd-dataset-viewer
+df -h /Volumes/WD-2T
 mkdir -p "$KXZD_WORK/var/generated" "$KXZD_WORK/tmp/viewer-build" "$KXZD_WORK/var/releases"
 export TMPDIR="$KXZD_WORK/tmp/viewer-build"
 export TMP="$TMPDIR" TEMP="$TMPDIR"

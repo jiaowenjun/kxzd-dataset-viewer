@@ -38,10 +38,10 @@ export function SiteHeader({ active }: { active: 'home' | 'corrections' }) {
   const t = useUiText()
   return (
     <header className="site-header">
-      <div className="site-brand">
+      <a className="site-brand" href="?" aria-label={t('返回首頁')}>
         <img className="site-brand__mark" src={kangIcon} width="28" height="28" alt="" />
         <span>{t('康熙字典版面數據集')}</span>
-      </div>
+      </a>
       <nav className="site-nav" aria-label={t('網站導覽')}>
         {SITE_LINKS.map(({ id, label, href }) => (
           <a key={id} className="site-nav__link" href={href} aria-current={id === active ? 'page' : undefined}>{t(label)}</a>

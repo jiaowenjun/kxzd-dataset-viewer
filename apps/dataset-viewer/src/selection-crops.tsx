@@ -139,7 +139,7 @@ function prepareCrops(data: ScanAnnotations, range: OcrRange, mode: SelectionCro
   const before = render && originalText !== undefined
     ? replacedLayout(render.layout, ocr, range, originalText) : undefined
   // 修复前后逐字对比（按字格文本）：变了的字格是真正的修订处，两张渲染裁片都用主题色描边（CSS data-diff）；
-  // 提交者标了但没变的字格只在修复前保留浅红描边，修复后不描。原图裁片始终按提交者的标记描边。
+  // 提交者标了但没变的字格只在修复前保留浅红描边，修复后不描。原图与渲染图都有标记的修订处统一使用主题色。
   const diffCells = new Set<string>()
   if (before) {
     const texts = cellTexts(before)
@@ -228,6 +228,7 @@ function CropView({ page, range, mode = 'both', showTitle = true, markedCellIds,
   const parts = [location.volume, location.radical, location.headword].filter(Boolean)
   const height = (render?.bounds.height ?? scan!.height) * 1.35
   const common = { height, onToggle: onToggleMark }
+  const scanDiff = before ? new Set([...marked].filter(id => diffCells.has(id))) : undefined
   return (
     <div className="selection-crops">
       {showTitle && parts.length > 0 && <aside className="proof-location" aria-label={t(`選取文字所在位置：${parts.join('·')}`)}>
@@ -236,7 +237,7 @@ function CropView({ page, range, mode = 'both', showTitle = true, markedCellIds,
           <span>{part}</span>
         </Fragment>)}
       </aside>}
-      {scan && <CropFigure {...common} marked={marked} bounds={scan} cells={proof.scanCells} label={t('原圖裁片')}
+      {scan && <CropFigure {...common} marked={marked} diff={scanDiff} bounds={scan} cells={proof.scanCells} label={t('原圖裁片')}
         caption={showCaptions ? t('原圖') : undefined}>
         <ScanCrop source={source} page={data} bounds={scan} polygons={proof.scanPolygons} focus={focus} />
       </CropFigure>}

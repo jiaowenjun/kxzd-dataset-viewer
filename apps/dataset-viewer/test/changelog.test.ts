@@ -70,8 +70,8 @@ test('the changelog dialog renders every version with its update items', () => {
     ],
     onClose: () => {},
   }))
-  match(html, /<dialog\b[^>]*class="proof-dialog changelog-dialog"[^>]*aria-label="版本更新日誌"/)
-  match(html, /aria-label="關閉版本更新日誌"/)
+  match(html, /<dialog\b[^>]*class="proof-dialog changelog-dialog"[^>]*aria-label="客戶端更新日誌"/)
+  match(html, /aria-label="關閉客戶端更新日誌"/)
   const headings = [...html.matchAll(/<h3>(.*?)<\/h3>/gs)]
   deepEqual(headings.map(([, heading]) => heading.replace(/<[^>]+>/g, '')), ['v0.2.02026-12-31', 'v0.1.92026-12-30'])
   match(headings[0][1], /<time dateTime="2026-12-31">/)
@@ -81,4 +81,14 @@ test('the changelog dialog renders every version with its update items', () => {
   equal(html.match(/<li>改动[一二]。<\/li>/g)?.length, 2)
   // 没有说明段的版本不输出空段落。
   ok(!html.includes('changelog-version__lead"></p>'))
+})
+
+test('the client changelog can hide version snapshot explanations', () => {
+  const html = renderToStaticMarkup(createElement(ChangelogDialog, {
+    versions: [{ version: 'v0.1.0', date: '2026-12-22', lead: '数据快照为 `cda87d18`。', items: ['改动。'] }],
+    showLead: false,
+    onClose: () => {},
+  }))
+  ok(!html.includes('数据快照'))
+  match(html, /<li>改动。<\/li>/)
 })

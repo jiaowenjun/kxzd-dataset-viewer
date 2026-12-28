@@ -66,15 +66,15 @@ test('rendered-only crops retain a marked glyph even without scan coordinates', 
   equal(html.match(/data-marked="true"/g)?.length, 1)
 })
 
-test('a resolved comparison themes the changed cell on both renderings and keeps the submitter mark on the scan', () => {
+test('a resolved comparison uses the theme color for the changed cell on every marked crop', () => {
   // 修复前渲染用 original 替换当前排版的文本，修复后渲染就是该页当前标注。
   const html = renderToStaticMarkup(createElement(SelectionCrops, {
     ...sample, showCaptions: true, expectedText: '廣韻', originalText: '廣音',
   }))
   match(html, /原圖裁片.*修訂前.*修訂後/)
   match(html, />音<.*>韻</)
-  // 变了的字格（g1：音→韻）两张渲染裁片都描主题色；提交者标的也是 g1，浅红只留在原图裁片上。
-  equal(html.match(/data-diff="true"/g)?.length, 2)
+  // 变了的字格（g1：音→韻）在原图和两张渲染裁片都描主题色。
+  equal(html.match(/data-diff="true"/g)?.length, 3)
   equal(html.match(/data-marked="true"/g)?.length, 1)
   doesNotMatch(html, /role="button"/)
 })

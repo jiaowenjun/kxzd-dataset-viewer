@@ -30,7 +30,7 @@
   justify-self: start;
   gap: 9px;
   color: inherit;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 680;
   letter-spacing: .01em;
   text-decoration: none;
@@ -59,7 +59,7 @@
   position: relative;
   padding: 8px 10px;
   color: var(--site-muted);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
@@ -144,6 +144,7 @@
   transform: translateY(-1px);
 }
 
+.site-brand:focus-visible,
 .site-nav__link:focus-visible,
 .site-locale button:focus-visible,
 .site-github:focus-visible {
@@ -153,9 +154,9 @@
 
 @media (max-width: 420px) {
   .site-header { min-height: 40px; gap: 8px; }
-  .site-brand { font-size: 14px; }
+  .site-brand { font-size: 16px; }
   .site-brand__mark { width: 26px; height: 26px; }
-  .site-nav__link { padding-inline: 8px; font-size: 13px; }
+  .site-nav__link { padding-inline: 8px; font-size: 16px; }
   .site-actions { gap: 4px; }
   .site-github { width: 38px; height: 38px; }
 }

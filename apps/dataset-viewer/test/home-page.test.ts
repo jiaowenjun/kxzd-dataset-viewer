@@ -27,7 +27,7 @@ test('the browse link opens page 312 and the embedded preview shows all outline 
   deepEqual(buttons.map(([, , label]) => label), ['大字', '小字', '書名', '排版', '純文字'])
   match(bar, /role="group"[^>]*aria-label="線框顯示類別"/)
   match(bar, /role="group"[^>]*aria-label="OCR 顯示模式"/)
-  for (const [caption, name] of [['線框標註', '線框顯示類別'], ['文本標註', 'OCR 顯示模式']]) {
+  for (const [caption, name] of [['線框', '線框顯示類別'], ['文字', 'OCR 顯示模式']]) {
     const at = bar.indexOf(caption)
     ok(at >= 0, `预览栏缺少「${caption}」说明`)
     ok(at < bar.indexOf(`aria-label="${name}"`), `「${caption}」应排在对应按钮组左边`)
@@ -65,7 +65,7 @@ test('the desktop home page starts preview and opens the downloader beside it', 
   match(buttons[0][2], /class="lucide lucide-download"/)
   match(buttons[0][2], /下載數據集/)
   match(html, /康熙字典閱讀器即時預覽/)
-  doesNotMatch(html, /客戶端/)
+  match(html, /客戶端 v9\.9\.9/)
 })
 
 test('the desktop download action opens the injected downloader', t => {
@@ -86,9 +86,9 @@ test('the home footer shows both injected versions, each opening its own changel
   const html = renderToStaticMarkup(createElement(HomePage))
   // 应用版本与数据集版本各是一个打开对应更新日志的按钮。
   equal(html.match(/<footer\b[^>]*>(.*?)<\/footer>/s)?.[1],
-    '<button type="button" class="home-footer__version" aria-label="查看版本更新日誌">v9.9.9</button>' +
+    '<button type="button" class="home-footer__version" aria-label="查看客戶端更新日誌">客戶端 v9.9.9</button>' +
     '<span aria-hidden="true">·</span>' +
-    '<button type="button" class="home-footer__version" aria-label="查看數據集版本更新日誌">數據集 v0.0.4</button>')
+    '<button type="button" class="home-footer__version" aria-label="查看數據集更新日誌">數據集 v0.0.4</button>')
   doesNotMatch(html, /<dialog\b/)
 })
 
@@ -96,7 +96,7 @@ test('the top bar lists both site links and marks the home page as current', () 
   const html = renderToStaticMarkup(createElement(HomePage))
   const header = html.match(/<header\b[^>]*>(.*?)<\/header>/s)?.[1]
   ok(header)
-  match(header, /^<div class="site-brand">/)
+  match(header, /^<a class="site-brand" href="\?" aria-label="返回首頁">/)
   doesNotMatch(html, /shuge\.org/)
   const nav = header.match(/<nav\b[^>]*aria-label="網站導覽"[^>]*>(.*?)<\/nav>/s)?.[1]
   ok(nav)

@@ -43,11 +43,13 @@ function ChangelogText({ text }: { text: string }) {
   return <>{parts.map((part, index) => index % 2 ? <code key={index}>{part}</code> : part)}</>
 }
 
-export function ChangelogDialog({ versions, onClose, label = '版本更新日誌' }: {
+export function ChangelogDialog({ versions, onClose, label = '客戶端更新日誌', showLead = true }: {
   versions: readonly ChangelogVersion[]
   onClose: () => void
   /** 弹窗标题，应用与数据集两处日志共用此组件。 */
   label?: string
+  /** 客户端更新日志保持简洁，不显示版本条目开头的数据快照说明。 */
+  showLead?: boolean
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const t = useUiText()
@@ -79,7 +81,7 @@ export function ChangelogDialog({ versions, onClose, label = '版本更新日誌
             {versions.map(version => (
               <li key={version.version} className="changelog-version">
                 <h3>{version.version}<time dateTime={version.date}>{version.date}</time></h3>
-                {version.lead && <p className="changelog-version__lead"><ChangelogText text={version.lead} /></p>}
+                {showLead && version.lead && <p className="changelog-version__lead"><ChangelogText text={version.lead} /></p>}
                 <ul>
                   {version.items.map((item, index): ReactNode => <li key={index}><ChangelogText text={item} /></li>)}
                 </ul>

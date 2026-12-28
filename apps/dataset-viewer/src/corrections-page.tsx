@@ -185,15 +185,19 @@ export function formatCorrectionDate(value: string) {
   return Number.isNaN(date.getTime()) ? '未知日期' : date.toISOString().slice(0, 10)
 }
 
+export function correctionLastModifiedAt(record: Pick<CorrectionRecord, 'submittedAt' | 'resolvedAt'>) {
+  return record.resolvedAt || record.submittedAt
+}
+
 /** 记录一次全部取回，筛选和排序都在浏览器里做。
-    升降序只作用于主键（页码或提交时间）；同一页、同一时刻的记录始终保持读序（选区起点，再按 ID 稳定兜底）。
+    升降序只作用于主键（页码或最后修改时间）；同一页、同一时刻的记录始终保持读序（选区起点，再按 ID 稳定兜底）。
     疑误文本里的换行来自版面，搜索时两边都忽略空白。 */
 export function visibleCorrections(records: readonly CorrectionRecord[], { status, q, sort, order }: CorrectionFilters) {
   const needle = q.trim().replace(/\s+/g, '').toLowerCase()
   const byPosition = (a: CorrectionRecord, b: CorrectionRecord) =>
     a.page - b.page || a.range.start - b.range.start || a.id.localeCompare(b.id)
   const primary = sort === 'time'
-    ? (a: CorrectionRecord, b: CorrectionRecord) => Date.parse(a.submittedAt) - Date.parse(b.submittedAt)
+    ? (a: CorrectionRecord, b: CorrectionRecord) => Date.parse(correctionLastModifiedAt(a)) - Date.parse(correctionLastModifiedAt(b))
     : (a: CorrectionRecord, b: CorrectionRecord) => a.page - b.page
   return records.filter(record => {
     if (status !== 'all' && record.status !== status) return false
@@ -233,8 +237,7 @@ function CorrectionRow({ record, onOpen }: {
         <span className="correction-row__meta">
           <span>{t(`${record.page} 頁`)}</span>
           <span className="correction-row__date">
-            {formatCorrectionDate(record.submittedAt)}
-            {record.resolvedAt && ` · ${formatCorrectionDate(record.resolvedAt)}`}
+            {formatCorrectionDate(correctionLastModifiedAt(record))}
           </span>
         </span>
       </button>
@@ -341,7 +344,6 @@ export function CorrectionsPage({ initialRecordId, initialFilters, records: give
     <main className="corrections-page">
       <SiteHeader active="corrections" />
       <section className="corrections-content">
-        <h1>{t('勘誤紀錄')}</h1>
         <div className="corrections-toolbar">
           <form className="corrections-search" role="search" onSubmit={event => event.preventDefault()}>
             <Search aria-hidden size={15} />

@@ -1,12 +1,12 @@
-# 《康熙字典》OCR 数据集查看器
+# 《康熙字典》版面数据集查看器
 
-《康熙字典》武英殿本 OCR 数据集的浏览入口。在线网站和 macOS、Windows 客户端把原始扫描图、按字格复刻的排版正文、OCR 文本和版面标注联动显示；客户端内置分集下载器，下载后可离线阅读。
+[武英殿本《康熙字典》](https://www.shuge.org/view/kang_xi_zi_dian/)版面数据集的浏览入口。在线网站和 macOS、Windows 客户端把原始扫描图、按字格复刻的排版正文、OCR 文本和版面标注联动显示；客户端内置分集下载器，下载后可离线阅读。
 
 **[在线浏览](https://weimo.ink/kxzd-dataset/?page=312)** · **[下载客户端](https://github.com/jiaowenjun/kxzd-dataset-viewer/releases/latest)**（[Gitee 镜像](https://gitee.com/jiaowenjun/kxzd-dataset-viewer/releases/latest)） · **[下载数据集](https://www.modelscope.cn/datasets/jiaowenjun/kxzd-ocr)**
 
 ## 数据集特点
 
-数据集按武英殿本《康熙字典》的刻版结构逐半叶标注。除了扫描图和转写文本，每个字在版面上的位置、字号和行款关系都有记录，可以从一个字回到原页，也可以按字格重排整页。
+数据集按[武英殿本《康熙字典》](https://www.shuge.org/view/kang_xi_zi_dian/)的刻版结构逐半叶标注。除了扫描图和转写文本，每个字在版面上的位置、字号和行款关系都有记录，可以从一个字回到原页，也可以按字格重排整页。
 
 下图是第 312 页「一部」在查看器里的各层标注，点击图片可查看原尺寸。
 
