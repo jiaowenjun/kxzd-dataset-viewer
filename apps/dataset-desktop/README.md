@@ -78,13 +78,13 @@
 
 新目录首次打开面板时检查最新版本，无法联网时可使用内嵌清单。勾选尚未下载的分集后点击「开始下载」，共享字体会自动加入。也可以单独下载字体或全选剩余分集。所有分集齐全后，面板只保留检查更新和更改目录等操作。
 
-内嵌基线数据来自 [jiaowenjun/kxzd-ocr 的固定提交 65d464d8](https://www.modelscope.cn/datasets/jiaowenjun/kxzd-ocr/commit/65d464d801aa18b6dad066b70574be8d9b7ee1f4)。全选共 14,543 个文件，约 15.25 GiB。每批按以下顺序处理，最多同时传输三个文件。
+内嵌基线数据来自 [jiaowenjun/kxzd-ocr 的固定提交 65cc36e1](https://www.modelscope.cn/datasets/jiaowenjun/kxzd-ocr/commit/65cc36e1dbf1816e6461b45d113baa788dea309f)。全选共 14,540 个文件，约 15.17 GiB。每批按以下顺序处理，最多同时传输三个文件。
 
-1. `fonts/` 包含七款 TTF、说明和校验表，共 9 个文件，约 212.4 MiB。只下字体时到此结束，查看器保持当前页面。
+1. `fonts/` 包含4 份 TTF、说明和校验表，共 6 个文件，约 132.9 MiB。只下字体时到此结束，查看器保持当前页面。
 2. 有正文时下载一份 `data/catalog.json`，随后按书序完整下载每个 `data/<集名>/`，保留原图、标注、清单和元数据的原始路径。酉集第 5781 页上游仅提供标注。
 3. 每集通过校验后即可打开。磁盘上的总目录保持原样，查看器为每个分集优先读取本地资源。下载器页面中已选的数据集目录完成下载后，页面会自动刷新并读取本地数据。
 
-桌面默认下载目录为应用数据目录中的 `modelscope/65d464d8/`。另选目录后，后续下载直接写入选定位置。旧 Python 目录的 `.index.json` 与内嵌索引一致时也可继续作为下载目录使用。文件先写到下载目录的 `<原文件名>.part`，长度和 SHA-256 都正确后再改名。Range 返回正确的 206 时追加，收到完整 200 时只重下该文件。已有成品也会校验。
+桌面默认下载目录为应用数据目录中的 `modelscope/65cc36e1/`。另选目录后，后续下载直接写入选定位置。旧 Python 目录的 `.index.json` 与内嵌索引一致时也可继续作为下载目录使用。文件先写到下载目录的 `<原文件名>.part`，长度和 SHA-256 都正确后再改名。Range 返回正确的 206 时追加，收到完整 200 时只重下该文件。已有成品也会校验。
 
 #### 连接停滞时自动恢复
 
@@ -105,7 +105,7 @@
 df -h /Volumes/WD-2T
 export WORK=/Volumes/WD-2T/kxzd-workdir/kxzd-dataset-viewer
 export TMPDIR="$WORK/tmp" TMP="$WORK/tmp" TEMP="$WORK/tmp"
-export KXZD_DOWNLOAD_DIR="$WORK/var/modelscope/65d464d8"
+export KXZD_DOWNLOAD_DIR="$WORK/var/modelscope/65cc36e1"
 "$WORK/var/dataset-desktop-target/release/kxzd-dataset-desktop" --download-ui
 ```
 

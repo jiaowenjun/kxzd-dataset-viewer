@@ -64,9 +64,9 @@ def initialize(destination, fonts):
     global output, families
     output = destination
     families = {}
-    # Keep the CSS fallback order. The merged small families use the first
+    # Keep the CSS fallback order. The merged small family uses the first
     # existing CSS name, including characters from planes 2 and F.
-    for family, stem in [('GujiLarge', 'guji-large'), ('GujiPlane0', 'guji'),
+    for family, stem in [('GujiLarge', 'guji-large'),
                          ('GujiWuyingdianPlane0', 'guji-wuyingdian')]:
         families[family] = []
         for plane in ([''] if family == 'GujiLarge' else ['-plane0', '-plane2', '-planef']):

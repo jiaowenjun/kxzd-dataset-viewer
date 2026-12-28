@@ -1,4 +1,3 @@
-/* 本地站点从 /fonts.css 加载。小字统一武英殿体（宋体平面声明保留作回退，无栈引用即不下载）。 */
 @font-face {
   font-family: "GujiLarge";
   src: url("./fonts/guji-large.ttf") format("truetype");
@@ -17,20 +16,5 @@
 @font-face {
   font-family: "GujiWuyingdianPlaneF";
   src: url("./fonts/guji-wuyingdian-planef.ttf") format("truetype");
-  font-display: swap;
-}
-@font-face {
-  font-family: "GujiPlane0";
-  src: url("./fonts/guji-plane0.ttf") format("truetype");
-  font-display: swap;
-}
-@font-face {
-  font-family: "GujiPlane2";
-  src: url("./fonts/guji-plane2.ttf") format("truetype");
-  font-display: swap;
-}
-@font-face {
-  font-family: "GujiPlaneF";
-  src: url("./fonts/guji-planef.ttf") format("truetype");
   font-display: swap;
 }

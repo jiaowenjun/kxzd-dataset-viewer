@@ -57,7 +57,7 @@ def make_family(args):
 
 if __name__ == '__main__':
     fonts.mkdir(parents=True, exist_ok=True)
-    families = [('GujiLarge', 'guji-', 'large'), ('Guji', 'guji-', 'small'),
+    families = [('GujiLarge', 'guji-', 'large'),
                 ('GujiWuyingdian', 'guji-wuyingdian-', 'small')]
     with ProcessPoolExecutor(3) as pool:
         rules = [rule for group in pool.map(make_family, families) for rule in group]

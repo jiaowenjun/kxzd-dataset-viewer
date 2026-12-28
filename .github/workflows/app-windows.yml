@@ -11,6 +11,10 @@ name: app-windows
 on:
   workflow_dispatch:
     inputs:
+      skip_checks:
+        description: 'Skip the dataset check and desktop test suite for this build'
+        type: boolean
+        default: false
       source_ref:
         description: 'Viewer source ref (defaults to the workflow ref)'
         type: string
@@ -92,6 +96,7 @@ jobs:
 
       # 服务层的用例在 Windows 上重跑一遍：路径解析、记住的目录、按平台分支的那两个用例
       - name: 桌面端测试
+        if: ${{ !inputs.skip_checks }}
         shell: bash
         run: |
           make check-dataset

@@ -2,6 +2,13 @@
 
 康熙字典 OCR 数据集（kxzd-ocr-dataset）的版本历史。数据版本与查看器应用版本相互独立：数据集按 `v0.0.x` 打 Git 标签发布，查看器通过 `dataset.lock.json` 锁定所用快照。版本标签见 [GitHub · kxzd-ocr-dataset](https://github.com/jiaowenjun/kxzd-ocr-dataset)，数据托管在 [Hugging Face](https://huggingface.co/datasets/jiaowenjun/kxzd-ocr)（国外访问）与 [ModelScope](https://www.modelscope.cn/datasets/jiaowenjun/kxzd-ocr)（国内访问）。
 
+## v0.0.5（2026-12-28）
+
+源仓库提交 `d2d57bb4825c2bd0a80cc6f3b32b9899f1f0ad33`，Hugging Face revision `fbd66a16cbe77a5dfc6b900b91fef6dde1932439`，ModelScope revision `65cc36e1dbf1816e6461b45d113baa788dea309f`。
+
+- 13 个分集共 6,824 页的鱼尾栏标注已标为人工复核，各分集版本同步更新。
+- 配套字体精简为 1 份大字字体和 3 份武英殿小字刻体，小字宋体已移至 guji-ocr。
+
 ## v0.0.4（2026-12-26）
 
 源仓库提交 `c935e53bfa268fbe0eec39cebe583cb978be89cf`，Hugging Face revision `1d694312d199c4168f25418f66d4baaa37089617`。

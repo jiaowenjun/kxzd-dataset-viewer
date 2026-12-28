@@ -50,26 +50,25 @@ class ReadingGroups(unittest.TestCase):
     def test_merged_woff2_preserves_glyphs_and_advance(self):
         fonts = Path(os.environ.get('DATASET_DIR', '../../../kxzd-ocr-dataset')) / 'fonts'
         page_fonts.initialize(None, fonts)
-        for family, stem in [('GujiPlane0', 'guji'), ('GujiWuyingdianPlane0', 'guji-wuyingdian')]:
-            planes = page_fonts.families[family]
-            # Include overlapping ASCII and a non-BMP character from each extension.
-            chars = {32, ord('康'), ord('字')}
-            for (_, points), plane in zip(planes, [0, 2, 15], strict=True):
-                chars.add(min(cp for cp in points if cp >> 16 == plane))
-            raw, covered = page_fonts.subset(planes, chars)
-            self.assertEqual(covered, chars)
-            self.assertEqual(raw, page_fonts.subset(planes, chars)[0])
-            with TTFont(BytesIO(raw)) as merged:
-                cmap = merged.getBestCmap()
-                self.assertEqual(set(cmap), chars)
-                remaining = chars.copy()
-                for plane in '02f':
-                    with TTFont(fonts / f'{stem}-plane{plane}.ttf') as original:
-                        source = original.getBestCmap()
-                        for cp in remaining & source.keys():
-                            self.assertEqual(shape(merged, cmap[cp]), shape(original, source[cp]))
-                        remaining -= source.keys()
-                self.assertFalse(remaining)
+        planes = page_fonts.families['GujiWuyingdianPlane0']
+        # Include overlapping ASCII and a non-BMP character from each extension.
+        chars = {32, ord('康'), ord('字')}
+        for (_, points), plane in zip(planes, [0, 2, 15], strict=True):
+            chars.add(min(cp for cp in points if cp >> 16 == plane))
+        raw, covered = page_fonts.subset(planes, chars)
+        self.assertEqual(covered, chars)
+        self.assertEqual(raw, page_fonts.subset(planes, chars)[0])
+        with TTFont(BytesIO(raw)) as merged:
+            cmap = merged.getBestCmap()
+            self.assertEqual(set(cmap), chars)
+            remaining = chars.copy()
+            for plane in '02f':
+                with TTFont(fonts / f'guji-wuyingdian-plane{plane}.ttf') as original:
+                    source = original.getBestCmap()
+                    for cp in remaining & source.keys():
+                        self.assertEqual(shape(merged, cmap[cp]), shape(original, source[cp]))
+                    remaining -= source.keys()
+            self.assertFalse(remaining)
 
 
 def shape(font, name):
