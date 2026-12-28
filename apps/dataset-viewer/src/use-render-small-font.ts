@@ -23,7 +23,7 @@ function loadTraceFonts() {
   return traceLoad;
 }
 
-/** 排版模式固定武英殿体、纯文本固定宋体；无逐页字体 CSS 时按需加载武英殿体 TTF。 */
+/** 排版模式固定武英殿体；纯文本面板用刻本栈（GujiLarge 优先），不涉及武英殿。无逐页字体 CSS 时按需加载武英殿体 TTF。 */
 export function useRenderSmallFont(cssFonts: boolean | undefined, wuyingdian: boolean) {
   const [traceStatus, setTraceStatus] = useState<"pending" | "ready" | "error">("pending");
 

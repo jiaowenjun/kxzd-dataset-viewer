@@ -87,7 +87,7 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error)
 }
 
-/** 疑误文本用宋体栈显示生僻字。Guji 字体不在打包的 CSS 里，只有 fonts.css 声明，阅读器由 usePageFonts 挂载，这里要自己挂。 */
+/** 疑误文本用刻本栈（GujiLarge 优先、宋体平面兜底）显示生僻字。Guji 字体不在打包的 CSS 里，只有 fonts.css 声明，阅读器由 usePageFonts 挂载，这里要自己挂。 */
 function useCorrectionFonts() {
   useEffect(() => {
     const sheet = document.createElement('link')

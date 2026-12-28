@@ -19,9 +19,8 @@ export function fontUrls(css: string, mode: FontMode) {
   for (const [, rule] of css.matchAll(/@font-face\s*\{([^}]*)\}/g)) {
     const family = rule.match(/font-family:\s*['"]?(\w+)/)?.[1]
     if (!family) continue
-    const wanted = mode === 'layout'
-      ? family === 'GujiLarge' || family.startsWith('GujiWuyingdian')
-      : family.startsWith('GujiPlane')
+    const wanted = family === 'GujiLarge'
+      || (mode === 'layout' ? family.startsWith('GujiWuyingdian') : family.startsWith('GujiPlane'))
     const path = rule.match(/url\((['"]?)(.*?)\1\)/)?.[2]
     if (wanted && path) urls.add(path)
   }
