@@ -24,7 +24,7 @@ test('the browse link opens page 312 and the embedded preview shows all outline 
   match(bar, /^<span class="home-preview__lights" aria-hidden="true">/)
   deepEqual([...bar.matchAll(/<span class="home-preview__light home-preview__light--([\w-]+)"><\/span>/g)].map(([, name]) => name), ['close', 'minimize', 'zoom'])
   const buttons = [...bar.matchAll(/<button\b([^>]*)>(.*?)<\/button>/gs)]
-  deepEqual(buttons.map(([, , label]) => label), ['大字', '小字', '書名', '排版', '純文本'])
+  deepEqual(buttons.map(([, , label]) => label), ['大字', '小字', '書名', '排版', '純文字'])
   match(bar, /role="group"[^>]*aria-label="線框顯示類別"/)
   match(bar, /role="group"[^>]*aria-label="OCR 顯示模式"/)
   for (const [caption, name] of [['線框標註', '線框顯示類別'], ['文本標註', 'OCR 顯示模式']]) {
@@ -57,14 +57,14 @@ test('the desktop home page starts preview and opens the downloader beside it', 
   const actions = html.match(/<div class="home-actions">(.*?)<\/div>/s)?.[1]
   ok(actions)
   match(actions, /<a [^>]*home-button--primary[^>]*href="\?page=312"[^>]*>開始預覽/)
-  doesNotMatch(html, /在線預覽/)
+  doesNotMatch(html, /線上預覽/)
   const buttons = [...actions.matchAll(/<button\b([^>]*)>(.*?)<\/button>/gs)]
   equal(buttons.length, 1)
   match(buttons[0][1], /class="home-button home-button--secondary"/)
   match(buttons[0][1], /type="button"/)
   match(buttons[0][2], /class="lucide lucide-download"/)
   match(buttons[0][2], /下載數據集/)
-  match(html, /康熙字典閱讀器實時預覽/)
+  match(html, /康熙字典閱讀器即時預覽/)
   doesNotMatch(html, /下載客戶端/)
 })
 
@@ -98,7 +98,7 @@ test('the top bar lists both site links and marks the home page as current', () 
   ok(header)
   match(header, /^<div class="site-brand">/)
   doesNotMatch(html, /shuge\.org/)
-  const nav = header.match(/<nav\b[^>]*aria-label="站點導航"[^>]*>(.*?)<\/nav>/s)?.[1]
+  const nav = header.match(/<nav\b[^>]*aria-label="網站導覽"[^>]*>(.*?)<\/nav>/s)?.[1]
   ok(nav)
   deepEqual([...nav.matchAll(/<a [^>]*>.*?<\/a>/g)].map(([link]) => link), [
     '<a class="site-nav__link" href="?" aria-current="page">首頁</a>',

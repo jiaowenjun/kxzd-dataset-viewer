@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useUiText } from './ui-locale'
 import { scanPath, type PageEntry, type PageDirectory } from './catalog'
 import { savingData, scheduleBackground } from './page-fonts'
 import { checkedJpeg, originalQueue } from './originals'
@@ -28,6 +29,7 @@ export function ProgressiveScan({ entry, directory, next, previewReady, previewF
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const t = useUiText()
   const original = entry.original
 
   useEffect(() => {
@@ -108,7 +110,7 @@ export function ProgressiveScan({ entry, directory, next, previewReady, previewF
       }} onError={() => setFailed(true)} />}
     {failed && <button className="retry-original" type="button"
       onClick={() => { originals.retain(); setSrc(''); setFailed(false); setAttempt(n => n + 1) }}>
-      重試高清原圖
+      {t('重試高清原圖')}
     </button>}
   </>
 }

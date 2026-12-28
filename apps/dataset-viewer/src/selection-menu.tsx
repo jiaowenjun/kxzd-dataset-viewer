@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject }
 import { createPortal } from 'react-dom'
 import { selectionText, type OcrRange, type OcrText } from './ocr-selection'
 import { handlePosition, menuPosition, visibleSelection } from './selection-menu-position'
+import { useUiText } from './ui-locale'
 
 async function copyText(text: string) {
   if (navigator.clipboard?.writeText) {
@@ -115,6 +116,7 @@ function SelectionMenu({ menu, position, orientation, ocr, range, onClose, onSea
     orientation: 'horizontal' | 'vertical'
   }) {
   const [copyFailed, setCopyFailed] = useState(false)
+  const t = useUiText()
 
   const text = selectionText(ocr, range)
   const copy = async () => {
@@ -127,13 +129,13 @@ function SelectionMenu({ menu, position, orientation, ocr, range, onClose, onSea
   }
   const actions = [
     { label: copyFailed ? '複製失敗' : '複製', icon: Copy, run: text.copy ? copy : undefined },
-    { label: '搜索', icon: Search, run: text.search.trim() ? search : undefined },
+    { label: '搜尋', icon: Search, run: text.search.trim() ? search : undefined },
     { label: '勘誤', icon: PencilLine, run: onProofread && (() => { onClose(); onProofread() }) },
   ]
 
   // 移出滚动区和面板的过渡层，避免浮层被裁掉。按下按钮时保持正文焦点和选区。
   return createPortal(
-    <div ref={menu} className="menu-surface selection-menu" role="toolbar" aria-label="選中文本操作"
+    <div ref={menu} className="menu-surface selection-menu" role="toolbar" aria-label={t('選取文字操作')}
       aria-orientation={orientation} data-side={position?.side}
       style={position ? { left: position.left, top: position.top, '--arrow': position.arrow + 'px' } as CSSProperties
         : { visibility: 'hidden' }}
@@ -142,7 +144,7 @@ function SelectionMenu({ menu, position, orientation, ocr, range, onClose, onSea
         <button key={label} className="menu-item" type="button" aria-disabled={!run} disabled={!run}
           tabIndex={-1} onClick={run}>
           <Icon aria-hidden="true" />
-          {label}
+          {t(label)}
         </button>
       ))}
     </div>, document.body,

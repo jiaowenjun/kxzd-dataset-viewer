@@ -28,8 +28,8 @@ const record = (id: string, patch: Partial<CorrectionRecord> = {}): CorrectionRe
 test('the corrections page starts empty while loading records', () => {
   const html = renderToStaticMarkup(createElement(CorrectionsPage))
   ok(!html.includes('corrections-kicker'))
-  match(html, /<h1>勘誤記錄<\/h1>/)
-  match(html, /正在讀取勘誤記錄/)
+  match(html, /<h1>勘誤紀錄<\/h1>/)
+  match(html, /正在讀取勘誤紀錄/)
   match(html, /全部<span class="corrections-tab__count">0<\/span>/)
   ok(!html.includes('correction-card'))
   ok(!html.includes('赞同'))
@@ -79,7 +79,7 @@ test('the list leads with the suspect text, pages ascending, and the status tabs
       chevronOnly: /aria-haspopup="menu"/.test(buttons[1]?.[1] ?? '') && text(buttons[1]?.[2] ?? '') === '',
     }
   }
-  deepEqual(sortControl(html), { field: '頁碼', direction: 'aria-label="按頁碼升序排列，點擊改為降序"', chevronOnly: true })
+  deepEqual(sortControl(html), { field: '頁碼', direction: 'aria-label="按頁碼遞增排列，點選改為遞減"', chevronOnly: true })
   const byTime = renderToStaticMarkup(createElement(CorrectionsPage, { records: [older, newer, rejected, confirmed],
     initialFilters: { status: 'all', q: '', sort: 'time', order: 'desc' } }))
   const atTime = (text: string) => byTime.indexOf(text)
@@ -87,7 +87,7 @@ test('the list leads with the suspect text, pages ascending, and the status tabs
   ok(atTime('不如識一丁') < atTime('三古文'))
   ok(atTime('三古文') < atTime('古文<u'))
   ok(atTime('古文<u') < atTime('也物之'))
-  deepEqual(sortControl(byTime), { field: '日期', direction: 'aria-label="按日期降序排列，點擊改為升序"', chevronOnly: true })
+  deepEqual(sortControl(byTime), { field: '日期', direction: 'aria-label="按日期遞減排列，點選改為遞增"', chevronOnly: true })
   // 页码降序是默认方向的整体翻转；同一页的仍按读序。
   const byPageDesc = renderToStaticMarkup(createElement(CorrectionsPage, { records: [older, newer, rejected, confirmed],
     initialFilters: { status: 'all', q: '', sort: 'page', order: 'desc' } }))
@@ -95,7 +95,7 @@ test('the list leads with the suspect text, pages ascending, and the status tabs
   ok(atDesc('三古文') < atDesc('不如識一丁'))
   ok(atDesc('不如識一丁') < atDesc('也物之'))
   ok(atDesc('也物之') < atDesc('古文<u'))
-  deepEqual(sortControl(byPageDesc), { field: '頁碼', direction: 'aria-label="按頁碼降序排列，點擊改為升序"', chevronOnly: true })
+  deepEqual(sortControl(byPageDesc), { field: '頁碼', direction: 'aria-label="按頁碼遞減排列，點選改為遞增"', chevronOnly: true })
 })
 
 test('records are filtered by status and searched by text, page or location', () => {
@@ -124,7 +124,7 @@ test('records are filtered by status and searched by text, page or location', ()
 
 test('the top bar lists both site links and marks the corrections page as current', () => {
   const html = renderToStaticMarkup(createElement(CorrectionsPage))
-  const nav = html.match(/<nav\b[^>]*aria-label="站點導航"[^>]*>(.*?)<\/nav>/s)?.[1]
+  const nav = html.match(/<nav\b[^>]*aria-label="網站導覽"[^>]*>(.*?)<\/nav>/s)?.[1]
   ok(nav)
   deepEqual([...nav.matchAll(/<a [^>]*>.*?<\/a>/g)].map(([link]) => link), [
     '<a class="site-nav__link" href="?">首頁</a>',

@@ -1,5 +1,7 @@
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import kangIcon from './assets/kang.png'
 import { correctionsHref } from './reader-selection'
+import { setUiLocale, useUiLocale, useUiText, type UiLocale } from './ui-locale'
 import './site-header.css'
 
 export const VIEWER_REPOSITORY = 'https://github.com/jiaowenjun/kxzd-dataset-viewer'
@@ -17,23 +19,41 @@ function GitHubMark() {
   )
 }
 
-// 首页与勘误页共用的顶栏：品牌靠左、站点导航居中、GitHub 靠右，当前页由页面自己指明。
+// 简繁切换：拼合的 ToggleGroup（shadcn），两枚文字项各自保持所在字形，压下的是当前界面语言。
+function LocaleSwitch() {
+  const locale = useUiLocale()
+  const t = useUiText()
+  return (
+    <ToggleGroup type="single" value={locale} spacing={0} variant="outline" size="sm"
+      className="site-locale" aria-label={t('界面語言')}
+      onValueChange={value => { if (value) setUiLocale(value as UiLocale) }}>
+      <ToggleGroupItem value="hans">简</ToggleGroupItem>
+      <ToggleGroupItem value="hant">繁</ToggleGroupItem>
+    </ToggleGroup>
+  )
+}
+
+// 首页与勘误页共用的顶栏：品牌靠左、站点导航居中，简繁切换与 GitHub 靠右，当前页由页面自己指明。
 export function SiteHeader({ active }: { active: 'home' | 'corrections' }) {
+  const t = useUiText()
   return (
     <header className="site-header">
       <div className="site-brand">
         <img className="site-brand__mark" src={kangIcon} width="28" height="28" alt="" />
-        <span>康熙字典版面數據集</span>
+        <span>{t('康熙字典版面數據集')}</span>
       </div>
-      <nav className="site-nav" aria-label="站點導航">
+      <nav className="site-nav" aria-label={t('網站導覽')}>
         {SITE_LINKS.map(({ id, label, href }) => (
-          <a key={id} className="site-nav__link" href={href} aria-current={id === active ? 'page' : undefined}>{label}</a>
+          <a key={id} className="site-nav__link" href={href} aria-current={id === active ? 'page' : undefined}>{t(label)}</a>
         ))}
       </nav>
-      <a className="site-github" href={VIEWER_REPOSITORY} target="_blank" rel="noreferrer"
-        aria-label="打開查看器 GitHub 倉庫" title="查看器 GitHub 倉庫">
-        <GitHubMark />
-      </a>
+      <div className="site-actions">
+        <LocaleSwitch />
+        <a className="site-github" href={VIEWER_REPOSITORY} target="_blank" rel="noreferrer"
+          aria-label={t('打開查看器 GitHub 倉庫')} title={t('查看器 GitHub 倉庫')}>
+          <GitHubMark />
+        </a>
+      </div>
     </header>
   )
 }

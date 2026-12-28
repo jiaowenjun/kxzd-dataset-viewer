@@ -6,6 +6,7 @@ import { highlight, searchSnippet, type SearchHit } from './search'
 import { tocPath, type TocNode } from './toc'
 import type { BookSearch } from './use-book-search'
 import { useToolbarMenu } from './use-toolbar-menu'
+import { useUiText } from './ui-locale'
 
 // 片段取命中前后各这么多字，放不下的在两行里截去。
 const BEFORE = 22
@@ -127,6 +128,7 @@ export function SearchMenu({ search, toc, open, onOpenChange, query, onQueryChan
     chosen.current = false
     if (document.activeElement !== document.body) event.preventDefault()
   }
+  const t = useUiText()
   const menu = useToolbarMenu(open, onOpenChange, closeFocus)
   // 收起时清掉高亮的结果行。盯着 open 而不挂在 onOpenChange 上：被别的菜单顶掉的那一次（见 useToolbarMenu）Radix 不回调。
   // 打开时高亮落在当前选中的那一条上（序号由 dataset-app.tsx 交来）：方向键从它接着走，回车仍是它。
@@ -138,35 +140,35 @@ export function SearchMenu({ search, toc, open, onOpenChange, query, onQueryChan
   return (
     <DropdownMenu open={menu.open} onOpenChange={menu.onOpenChange}>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" size="icon-sm" className="search-button" aria-label="搜索" aria-haspopup="dialog"
-          title="搜索本書內容">
+        <Button type="button" variant="ghost" size="icon-sm" className="search-button" aria-label={t('搜尋')} aria-haspopup="dialog"
+          title={t('搜尋本書內容')}>
           <Search />
         </Button>
       </DropdownMenuTrigger>
       {/* 与目录菜单一样贴按钮左缘向下展开，高度至多到视口的七成：搜索框留在上面，结果在下面滚动。 */}
-      <DropdownMenuContent key={menu.key} className="toolbar-menu search-menu" role="dialog" aria-label="搜索本書內容"
+      <DropdownMenuContent key={menu.key} className="toolbar-menu search-menu" role="dialog" aria-label={t('搜尋本書內容')}
         align="start" sideOffset={12} collisionPadding={12} onCloseAutoFocus={menu.onCloseAutoFocus}>
         <div className="search-field">
           <Search aria-hidden="true" />
-          <input ref={mountInput} type="text" role="combobox" aria-label="搜索本書內容" placeholder="搜索本書內容"
+          <input ref={mountInput} type="text" role="combobox" aria-label={t('搜尋本書內容')} placeholder={t('搜尋本書內容')}
             aria-autocomplete="list" aria-expanded={!!found?.hits.length} aria-controls={found?.hits.length ? `${id}-hits` : undefined}
             aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined}
             value={query} onChange={event => edit(event.target.value)} onKeyDown={keyDown} />
-          {query && <button ref={clear} type="button" className="search-clear" aria-label="清除"
+          {query && <button ref={clear} type="button" className="search-clear" aria-label={t('清除')}
             onKeyDown={event => { if (event.key === 'Tab') tabBetween(event, input) }}
             onClick={() => { edit(''); input.current?.focus() }}>
             <X />
           </button>}
         </div>
         {failed ? (
-          <p className="search-note" role="status">全書正文載入失敗。<button type="button" className="search-retry" onClick={retry}>重試</button></p>
+          <p className="search-note" role="status">{t('全書正文載入失敗。')}<button type="button" className="search-retry" onClick={retry}>{t('重試')}</button></p>
         ) : !needle ? null : !book ? (
-          <p className="search-note" role="status">正在載入全書正文…</p>
+          <p className="search-note" role="status">{t('正在載入全書正文…')}</p>
         ) : !found?.total ? (
-          <p className="search-note" role="status">沒有找到「{needle}」</p>
+          <p className="search-note" role="status">{t(`沒有找到「${needle}」`)}</p>
         ) : (
           <div className="search-results">
-            <div ref={setList} role="listbox" id={`${id}-hits`} aria-label="搜索結果">
+            <div ref={setList} role="listbox" id={`${id}-hits`} aria-label={t('搜尋結果')}>
               {found.hits.map((hit, at) => {
                 const parts = partsOf(hit)
                 // 跨叶的命中页码写作「312–313」：从起始叶到收尾叶。
@@ -194,7 +196,7 @@ export function SearchMenu({ search, toc, open, onOpenChange, query, onQueryChan
               })}
             </div>
             {found.total > found.hits.length &&
-              <p className="search-note">共 {found.total} 頁命中，列出前 {found.hits.length} 頁</p>}
+              <p className="search-note">{t(`共 ${found.total} 頁命中，列出前 ${found.hits.length} 頁`)}</p>}
           </div>
         )}
       </DropdownMenuContent>

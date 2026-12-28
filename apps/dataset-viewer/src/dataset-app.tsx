@@ -24,6 +24,7 @@ import {
   readOutlineRequest, selectOcrMode, usesDesktopPageLoading, type PreviewOutlineMode,
 } from './preview-bridge'
 import { ZoomControls } from './zoom-controls'
+import { uiText, useUiLocale, useUiText } from './ui-locale'
 import { ReaderNavigation } from './reader-navigation'
 
 const PAGE_KEY = 'kangxi-dataset-page'
@@ -81,8 +82,9 @@ function IconButton({
   children: ReactNode
   disabled: boolean
 }) {
+  const t = useUiText()
   return (
-    <Button type="button" variant="ghost" size="icon" disabled={disabled} onClick={onClick} aria-label={label} title={label}>
+    <Button type="button" variant="ghost" size="icon" disabled={disabled} onClick={onClick} aria-label={t(label)} title={t(label)}>
       {children}
     </Button>
   )
@@ -97,6 +99,8 @@ export type DatasetAppOptions = {
 export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
   // 同源 iframe 与完整阅读器共享 localStorage，试读时把进度和偏好留在当前组件内。
   const preview = mode === 'preview'
+  const t = useUiText()
+  const locale = useUiLocale()
   const [index, setIndex] = useState<PageDirectory | null>(null)
   const [loadError, setLoadError] = useState('')
   const [linkedSelection] = useState(() => mode === 'web' ? readReaderSelection(new URLSearchParams(location.search)) : null)
@@ -143,7 +147,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
         setIndex(data)
       })
       .catch((error: unknown) => {
-        if (!signal.aborted) setLoadError(error instanceof Error ? error.message : '無法讀取頁面清單')
+        if (!signal.aborted) setLoadError(error instanceof Error ? error.message : uiText('無法讀取頁面清單'))
       })
     return () => controller.abort()
   }, [skipBlankPages])
@@ -231,9 +235,9 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
       history.replaceState(null, '', url)
     }
     if (index.version) {
-      document.title = `康熙字典 · 第 ${pageNo} 頁 · 數據集 v${index.version}`
+      document.title = t(`康熙字典 · 第 ${pageNo} 頁 · 數據集 v${index.version}`)
     }
-  }, [pageNo, index, preview, mode])
+  }, [pageNo, index, preview, mode, locale, t])
 
   // 离开目标页后这项就作废：那一页没有可用正文时它一直没被用掉，不该等到日后再翻回来才生效。
   useEffect(() => { if (locate && locate.page !== targetPage) setLocate(null) }, [locate, targetPage])
@@ -286,7 +290,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
   const range = index && index.pages[0] > 1
     ? `${index.pages[0]}–${index.pages.at(-1)}` : ''
   // 页码移到底部坞后，数据集版本与总页数挂到坞的提示上。
-  const summary = index && `數據集 ${index.version ? `v${index.version} · ` : ''}${range ? `${range} 頁 · ` : ''}共 ${index.pages.length} 頁`
+  const summary = index && t(`數據集 ${index.version ? `v${index.version} · ` : ''}${range ? `${range} 頁 · ` : ''}共 ${index.pages.length} 頁`)
   useEffect(() => { if (jumpOpen) jumpInput.current?.select() }, [jumpOpen])
   const menuChanged = (menu: ToolbarMenu) => (open: boolean) => {
     setOpenMenu(current => nextOpenMenu(current, menu, open))
@@ -309,11 +313,11 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
     setPageNo(hit.page)
     setLocate(hitLocation(search.book!, hit, search.needle.length))
   }
-  const stepLabel = (way: '上一條' | '下一條', hit?: SearchHit) => hit ? `${way}搜索結果（第 ${hit.page} 頁）` : `${way}搜索結果`
+  const stepLabel = (way: '上一條' | '下一條', hit?: SearchHit) => t(hit ? `${way}搜尋結果（第 ${hit.page} 頁）` : `${way}搜尋結果`)
   // 来自勘误详情时的返回入口，在顶栏中间：有搜索结果时跟在前后按钮后面，没有时单独一颗圆钮。
   const correctionReturn = returnToCorrection && (
     <Button asChild variant="ghost" size="icon">
-      <a href={returnToCorrection} aria-label="返回勘誤詳情" title="返回勘誤詳情">
+      <a href={returnToCorrection} aria-label={t('返回勘誤詳情')} title={t('返回勘誤詳情')}>
         <Undo2 size={22} />
       </a>
     </Button>
@@ -329,18 +333,18 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
     } else if (range) {
       const input = event.currentTarget.querySelector('input')!
       input.setCustomValidity(Number.isInteger(value) && value > 0 && value < FIRST_READING_PAGE
-        ? `第 ${value} 頁尚未完成系統校對，目前從第 ${FIRST_READING_PAGE} 頁開始閱讀`
-        : index?.blank?.includes(value) ? `第 ${value} 頁是空白頁，已跳過` : `請輸入 ${range} 之間的原書頁碼`)
+        ? t(`第 ${value} 頁尚未完成系統校對，目前從第 ${FIRST_READING_PAGE} 頁開始閱讀`)
+        : index?.blank?.includes(value) ? t(`第 ${value} 頁是空白頁，已跳過`) : t(`請輸入 ${range} 之間的原書頁碼`))
       input.reportValidity()
       input.setCustomValidity('')
     }
   }
 
-  if (!index && !loadError) return <main className="dataset-loading"><BookOpen size={24} />正在打開康熙字典數據集…</main>
-  if (loadError && !index) return <main className="dataset-loading dataset-error">無法打開數據集<span>{loadError}</span></main>
+  if (!index && !loadError) return <main className="dataset-loading"><BookOpen size={24} />{t('正在打開康熙字典數據集…')}</main>
+  if (loadError && !index) return <main className="dataset-loading dataset-error">{t('無法打開數據集')}<span>{t(loadError)}</span></main>
 
   return (
-    <main ref={shell} className="dataset-shell" data-preview={preview || undefined} tabIndex={-1} aria-label={`康熙字典第 ${pageLabel} 頁`}
+    <main ref={shell} className="dataset-shell" data-preview={preview || undefined} tabIndex={-1} aria-label={t(`康熙字典第 ${pageLabel} 頁`)}
       data-sidebar={immersive ? 'immersive' : 'open'} data-mode={control ? 'control' : 'reading'} data-zoomed={percent > 100} data-fit-frame={zoom === 'frame'}
       style={limits && Number.isFinite(limits.paneMax) ? {
         '--pane-max': `${limits.paneMax + 2 * PANE_PADDING}px`,
@@ -357,7 +361,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
           sizing={sizing} showOcr={showOcr} ocrMode={ocrMode} reserveOcr={reserveOcr} locate={locate} onLocated={located}
           onSearch={searchSelection} />
         : <>
-          <section className="scan-pane"><span className="scan-missing">{pageError || '正在讀取頁面信息…'}</span></section>
+          <section className="scan-pane"><span className="scan-missing">{t(pageError || '正在讀取頁面資訊…')}</span></section>
           {reserveOcr && <div className="ocr-pane ocr-pending" aria-hidden="true" />}
         </>}
 
@@ -365,7 +369,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
       {!immersive && (
         <div className="dataset-toprow">
           {/* 顶栏：「目录」「搜索」是集 → 卷 → 部 的跳转入口与全书检索。 */}
-          <TopBar side="start" label="頂部工具欄">
+          <TopBar side="start" label="頂端工具列">
             <ReaderNavigation mode={mode} pageNo={pageNo} />
             <TocMenu toc={toc} available={available} page={pageNo} open={openMenu === 'toc'} onOpenChange={menuChanged('toc')} onSelect={setPageNo} />
             <SearchMenu search={search} toc={toc} open={openMenu === 'search'} onOpenChange={menuChanged('search')}
@@ -392,14 +396,14 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
               onToggle={outline.toggle} onPreview={setPreviewLayers} onMenuOpenChange={menuChanged('outline')} />
             {/* 「文本」（OCR 文本）：左段开关控制面板显隐，右段箭头的单选项切换面板显示纯文本还是排版渲染图。 */}
             <SplitButton label="文本" icon={<Type />} pressed={showOcr} disabled={!hasOcr} open={openMenu === 'ocr'} onOpenChange={menuChanged('ocr')}
-              title={ocr ? (showOcr ? '隱藏 OCR 文本' : '顯示 OCR 文本') : annotations.status || '暫無 OCR 文本'}
+              title={t(ocr ? (showOcr ? '隱藏 OCR 文本' : '顯示 OCR 文本') : annotations.status || '暫無 OCR 文本')}
               onToggle={() => setOcrPanel(current => ({ ...current, visible: !current.visible }))}>
               <DropdownMenuRadioGroup value={ocrMode}
                 onValueChange={value => {
                   if (value === 'text' || value === 'layout') setOcrPanel(current => ({ ...current, mode: value }))
                 }}>
                 <DropdownMenuRadioItem value="layout">排版</DropdownMenuRadioItem>
-                <DropdownMenuRadioItem value="text">純文本</DropdownMenuRadioItem>
+                <DropdownMenuRadioItem value="text">{t('純文字')}</DropdownMenuRadioItem>
               </DropdownMenuRadioGroup>
             </SplitButton>
           </TopBar>
@@ -409,7 +413,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
       {/* 翻页键悬浮在视口左右两侧正中，绝对定位不占行列；沉浸模式收起工具栏后仍保留，是唯一的鼠标翻页入口。
           古籍自右向左读：左侧的去下一页、右侧的去上一页，与方向键同向（page-turn.ts）。
           阅读态由 data-mode 统一收起（见 dataset.css），这里不卸载以保留顶栏里的展开状态。 */}
-      <nav className="page-float" aria-label="翻頁">
+      <nav className="page-float" aria-label={t('翻頁')}>
         <IconButton label={turnButton('left').label} disabled={!next} onClick={() => step(turnButton('left').direction)}><ChevronLeft size={22} /></IconButton>
         <IconButton label={turnButton('right').label} disabled={!previous} onClick={() => step(turnButton('right').direction)}><ChevronRight size={22} /></IconButton>
       </nav>
@@ -420,15 +424,15 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
         <div className="page-dock" title={summary || undefined}>
           {jumpOpen ? (
             <form className="page-dock-form" onSubmit={submitPage}>
-              <input ref={jumpInput} aria-label="跳轉到頁碼" value={pageInput} onChange={event => setPageInput(event.target.value)}
+              <input ref={jumpInput} aria-label={t('跳至頁碼')} value={pageInput} onChange={event => setPageInput(event.target.value)}
                 placeholder={range ? String(pageNo) : pageLabel} inputMode="numeric" enterKeyHint="go"
                 onKeyDown={event => { if (event.key === 'Escape') { setPageInput(''); setJumpOpen(false) } }} />
               {pageInput
-                ? <button type="submit" aria-label="跳轉">前往</button>
+                ? <button type="submit" aria-label={t('跳至')}>{t('前往')}</button>
                 : <span>/ {String(index?.pages.length ?? 0).padStart(4, '0')}</span>}
             </form>
           ) : (
-            <button type="button" className="page-dock-label" aria-label={`當前第 ${pageNo} 頁，點擊輸入頁碼跳頁`}
+            <button type="button" className="page-dock-label" aria-label={t(`當前第 ${pageNo} 頁，點選輸入頁碼跳頁`)}
               onClick={() => setJumpOpen(true)}>
               {pageLabel}<span className="page-dock-total"><span>/ {String(index?.pages.length ?? 0).padStart(4, '0')}</span></span>
             </button>

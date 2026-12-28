@@ -1,6 +1,7 @@
 import { History, X } from 'lucide-react'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import changelogMarkdown from '../../../CHANGELOG.md?raw'
+import { useUiText } from './ui-locale'
 
 export type ChangelogVersion = {
   version: string
@@ -49,6 +50,7 @@ export function ChangelogDialog({ versions, onClose, label = '版本更新日誌
   label?: string
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const t = useUiText()
   useLayoutEffect(() => {
     if (!dialog.current?.open) dialog.current?.showModal()
   }, [])
@@ -61,7 +63,7 @@ export function ChangelogDialog({ versions, onClose, label = '版本更新日誌
   }
 
   return (
-    <dialog ref={dialog} className="proof-dialog changelog-dialog" aria-label={label}
+    <dialog ref={dialog} className="proof-dialog changelog-dialog" aria-label={t(label)}
       onClose={onClose} onCancel={close} onClick={event => {
         event.stopPropagation()
         if (event.target === event.currentTarget) close()
@@ -69,8 +71,8 @@ export function ChangelogDialog({ versions, onClose, label = '版本更新日誌
       <div className="proof-panel changelog-panel">
         <header>
           <History aria-hidden="true" size={17} />
-          <h2>{label}</h2>
-          <button type="button" aria-label={`關閉${label}`} onClick={close}><X size={18} /></button>
+          <h2>{t(label)}</h2>
+          <button type="button" aria-label={t(`關閉${label}`)} onClick={close}><X size={18} /></button>
         </header>
         <div className="proof-body">
           <ol className="changelog-versions">

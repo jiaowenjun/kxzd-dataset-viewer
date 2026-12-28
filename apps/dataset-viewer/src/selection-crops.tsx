@@ -13,6 +13,7 @@ import type { PageLayout } from './renderer/page-layout'
 import { ScanCrop } from './scan-crop'
 import type { Polygon, ScanAnnotations } from './scan-annotations'
 import { tocForDirectory, tocPlace, type TocPlace } from './toc'
+import { useUiText } from './ui-locale'
 import { loadDirectory, usePageFonts } from './use-page-directory'
 import { useSelectionHeadword } from './use-selection-headword'
 import './selection-crops.css'
@@ -53,7 +54,8 @@ async function loadCropPage(page: number, signal: AbortSignal): Promise<LoadedPa
 }
 
 function CropError({ message }: { message: string }) {
-  return <p className="proof-crop-message" role="alert">無法還原選區：{message}</p>
+  const t = useUiText()
+  return <p className="proof-crop-message" role="alert">{t(`無法還原選區：${message}`)}</p>
 }
 
 export function SelectionCrops(props: SelectionCropsProps) {
@@ -68,6 +70,7 @@ export function SelectionCrops(props: SelectionCropsProps) {
 
 function PageSelection(props: SelectionCropsProps) {
   const { pageId, range, showTitle = true, mode } = props
+  const t = useUiText()
   const [result, setResult] = useState<LoadedPage | string>()
   useEffect(() => {
     const controller = new AbortController()
@@ -87,7 +90,7 @@ function PageSelection(props: SelectionCropsProps) {
     ? tocPlace(tocForDirectory(bookToc, directory).toc, loaded.data.page) : {}, [directory, loaded, showTitle])
   const headword = useSelectionHeadword(showTitle ? loaded?.data : undefined, range.start, directory)
   if (typeof result === 'string') return <CropError message={result} />
-  if (!loaded) return <p className="proof-crop-message" role="status">正在載入對比圖…</p>
+  if (!loaded) return <p className="proof-crop-message" role="status">{t('正在載入對照圖…')}</p>
   const { data, entry } = loaded
   const path = entry.original ?? entry.image
   if (mode !== 'rendered' && !path) return <CropError message="頁面沒有可用的原圖" />
@@ -215,6 +218,7 @@ function CropFigure({ bounds, height, label, caption, cells, marked, diff, onTog
 function CropView({ page, range, mode = 'both', showTitle = true, markedCellIds, onToggleMark,
   expectedText, originalText, showCaptions }: SelectionCropsProps & { page: CropPage }) {
   const { data, scan: source, location } = page
+  const t = useUiText()
   const { start, end } = range
   const crops = useMemo(() => prepareCrops(data, { start, end }, mode, expectedText, originalText),
     [data, start, end, mode, expectedText, originalText])
@@ -226,14 +230,14 @@ function CropView({ page, range, mode = 'both', showTitle = true, markedCellIds,
   const common = { height, onToggle: onToggleMark }
   return (
     <div className="selection-crops">
-      {showTitle && parts.length > 0 && <aside className="proof-location" aria-label={`選中文字所在位置：${parts.join('·')}`}>
+      {showTitle && parts.length > 0 && <aside className="proof-location" aria-label={t(`選取文字所在位置：${parts.join('·')}`)}>
         {parts.map((part, index) => <Fragment key={index}>
           {index > 0 && <span className="proof-location-sep" aria-hidden="true">·</span>}
           <span>{part}</span>
         </Fragment>)}
       </aside>}
-      {scan && <CropFigure {...common} marked={marked} bounds={scan} cells={proof.scanCells} label="原圖裁片"
-        caption={showCaptions ? '原圖' : undefined}>
+      {scan && <CropFigure {...common} marked={marked} bounds={scan} cells={proof.scanCells} label={t('原圖裁片')}
+        caption={showCaptions ? t('原圖') : undefined}>
         <ScanCrop source={source} page={data} bounds={scan} polygons={proof.scanPolygons} focus={focus} />
       </CropFigure>}
       {/* 渲染图对比：给 originalText（修复前文本）时替换进当前排版当修复前、该页当前标注当修复后；
@@ -245,8 +249,8 @@ function CropView({ page, range, mode = 'both', showTitle = true, markedCellIds,
             ? index ? noCells : new Set([...marked].filter(id => !diffCells.has(id)))
             : marked}
           diff={before ? diffCells : undefined}
-          label={index ? '修復後渲染圖裁片' : before ? '修復前渲染圖裁片' : '渲染圖裁片'}
-          caption={showCaptions ? (index ? '修訂後' : '修訂前') : undefined}>
+          label={t(index ? '修復後渲染圖裁片' : before ? '修復前渲染圖裁片' : '渲染圖裁片')}
+          caption={showCaptions ? t(index ? '修訂後' : '修訂前') : undefined}>
           <div className="proof-sheet" style={{
             transform: `scale(var(--crop-scale)) translate(${-render.bounds.x}px, ${-render.bounds.y}px)`,
           }}>

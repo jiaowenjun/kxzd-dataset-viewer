@@ -3,6 +3,7 @@ import { SelectionOverlay } from './selection-menu'
 import { beginLayoutSelection, cellRange, rangeFromCells, spanAtCell, type OcrRange, type OcrText } from './ocr-selection'
 import { attachReadonlyCaret } from './readonly-caret'
 import { useTouchSelection } from './use-touch-selection'
+import { useUiText } from './ui-locale'
 
 type SelectionProps = {
   paneProps: { ref: RefObject<HTMLElement | null>; inert: boolean; 'data-entering'?: boolean }
@@ -18,6 +19,7 @@ type SelectionProps = {
 }
 
 export function PlainText({ paneProps, ocr, range, marks, menuOpen, setMenuOpen, onChange, onSearch, onProofread }: SelectionProps) {
+  const t = useUiText()
   const field = useRef<HTMLTextAreaElement>(null)
   const caret = useRef<ReturnType<typeof attachReadonlyCaret> | null>(null)
   const lastSynced = useRef<OcrRange | null>(null)
@@ -141,9 +143,9 @@ export function PlainText({ paneProps, ocr, range, marks, menuOpen, setMenuOpen,
   // 搜索在同一页的其余几处命中：衬在测量层里（readonly-caret.ts），点上去就切换成选中那一处；随选区一起收起。
   useLayoutEffect(() => { caret.current?.setMarks(marks ?? []) }, [marks])
 
-  return <section className="ocr-pane" aria-label="OCR 純文本" data-touch-selection={touch || undefined} {...paneProps}
+  return <section className="ocr-pane" aria-label={t('OCR 純文字')} data-touch-selection={touch || undefined} {...paneProps}
     onClick={event => { if (event.target === event.currentTarget) onChange(null) }}>
-    <textarea ref={field} className="ocr-text" aria-label="OCR 文本" readOnly spellCheck={false} value={ocr.text}
+    <textarea ref={field} className="ocr-text" aria-label={t('OCR 文本')} readOnly spellCheck={false} value={ocr.text}
       onKeyDown={event => { if (event.key === 'Escape') setMenuOpen(false) }} />
     {(menuOpen || touch) && !paneProps.inert && range && range.start !== range.end &&
       <SelectionOverlay menuOpen={menuOpen} touch={touch} pane={paneProps.ref} ocr={ocr} range={range} caret={caret}
@@ -162,6 +164,7 @@ function textCell(target: EventTarget | null) {
 }
 
 export function LayoutSelection({ paneProps, ocr, range, marks, menuOpen, setMenuOpen, onChange, onSearch, onProofread, children }: SelectionProps & { children: ReactNode }) {
+  const t = useUiText()
   const drag = useRef<{ pointer: number; anchor: string; head: string; openOnRelease: boolean } | null>(null)
   const touch = useTouchSelection({
     pane: paneProps.ref, inert: paneProps.inert, ocr, range, onChange, setMenuOpen, textCell,
@@ -213,7 +216,7 @@ export function LayoutSelection({ paneProps, ocr, range, marks, menuOpen, setMen
   }
 
   return (
-    <section className="ocr-pane" tabIndex={0} aria-label="排版正文" data-touch-selection={touch || undefined} {...paneProps}
+    <section className="ocr-pane" tabIndex={0} aria-label={t('排版正文')} data-touch-selection={touch || undefined} {...paneProps}
       onBlur={() => setMenuOpen(false)}
       onPointerDownCapture={start} onPointerMove={extend} onLostPointerCapture={finish}
       onPointerUp={finish} onPointerCancel={finish}

@@ -17,6 +17,7 @@ import { findText, findTextAll } from './search'
 import { useScanView, type useScanZoom } from './use-scan-view'
 import { type OutlineLayer, type OutlineVisibility } from './use-outline-layers'
 import { useToolbarMenu } from './use-toolbar-menu'
+import { useUiText } from './ui-locale'
 import type { TocPlace } from './toc'
 
 const labels: Record<OutlineLayer, string> = {
@@ -80,18 +81,19 @@ export function SplitButton({ label, icon, pressed, disabled, menuDisabled, titl
   children: ReactNode
 }) {
   // 箭头段没有可用菜单时禁用，提示直接说明原因（与左段一致）。
+  const t = useUiText()
   const menuLabel = menuDisabled ? title : `${label}選項`
   const menu = useToolbarMenu(open, onOpenChange)
   return (
     <ButtonGroup className="layer-split">
-      <Button variant="ghost" size="icon-sm" type="button" aria-pressed={pressed} aria-label={label} disabled={disabled}
-        title={title} onClick={onToggle}>
+      <Button variant="ghost" size="icon-sm" type="button" aria-pressed={pressed} aria-label={t(label)} disabled={disabled}
+        title={t(title)} onClick={onToggle}>
         {icon}
       </Button>
       <ButtonGroupSeparator />
       <DropdownMenu open={menu.open} onOpenChange={menu.onOpenChange}>
         <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon-sm" type="button" aria-label={menuLabel} title={menuLabel} disabled={menuDisabled}>
+          <Button variant="ghost" size="icon-sm" type="button" aria-label={t(menuLabel)} title={t(menuLabel)} disabled={menuDisabled}>
             <ChevronDown className="size-4" />
           </Button>
         </DropdownMenuTrigger>
@@ -120,6 +122,7 @@ export function OutlineControls({ annotations, enabled, onChange, shown, onToggl
   onMenuOpenChange: (open: boolean) => void
 }) {
   const { data, status, image } = annotations
+  const t = useUiText()
   const available = layers.filter(key => image && data?.shapes[key].length)
   // 整组开关：on 为真时把这些层全部勾选，否则全部取消，其余层保持原状。
   const setLayers = (keys: OutlineLayer[], on: boolean) => {
@@ -142,31 +145,31 @@ export function OutlineControls({ annotations, enabled, onChange, shown, onToggl
         return (
           <Fragment key={group.key}>
             {index > 0 && <DropdownMenuSeparator />}
-            <DropdownMenuGroup aria-label={`${group.name}組線框`}>
+            <DropdownMenuGroup aria-label={t(`${group.name}組線框`)}>
               {/* 组名是整组勾选：全勾选时打勾，部分勾选时画横线；点击补齐整组，已全勾选时整组取消。
                   悬停预览整组：只画这一组的线框，其余暂时隐藏（菜单里每一行勾没勾都预览，见下）。 */}
               <DropdownMenuCheckboxItem data-group={group.key} checked={all ? true : checked ? 'indeterminate' : false}
                 disabled={!groupAvailable.length}
-                title={groupAvailable.length ? (all ? `取消勾選${group.name}組線框` : `勾選${group.name}組線框`) : status || `暫無${group.name}標註`}
+                title={groupAvailable.length ? t(all ? `取消勾選${group.name}組線框` : `勾選${group.name}組線框`) : t(status || `暫無${group.name}標註`)}
                 onCheckedChange={() => setLayers(groupAvailable, !all)}
                 onPointerEnter={event => { if (groupAvailable.length && event.pointerType === 'mouse') onPreview(groupAvailable) }}
                 onPointerLeave={() => onPreview(null)}>
-                {group.name}
+                {t(group.name)}
               </DropdownMenuCheckboxItem>
               {group.layers.map(key => {
                 const disabled = !available.includes(key)
                 const active = !disabled && !!enabled[key]
                 // 内框线是人工标注时才注明来源；算法画的与其余各行一样只显示数量。
                 const source = key === 'frame' ? data?.frameSource : null
-                const detail = source === 'human' ? '人工標註' : data?.shapes[key].length
+                const detail = source === 'human' ? t('人工標註') : data?.shapes[key].length
                 return (
                   <DropdownMenuCheckboxItem key={key} data-layer={key} checked={active} disabled={disabled}
-                    title={disabled ? status || `暫無${labels[key]}標註` : `${active ? '取消勾選' : '勾選'}${labels[key]}標註`}
+                    title={disabled ? t(status || `暫無${labels[key]}標註`) : t(`${active ? '取消勾選' : '勾選'}${labels[key]}標註`)}
                     onCheckedChange={() => { onChange({ ...enabled, [key]: !enabled[key] }) }}
                     // 悬停预览不论勾没勾：只画这一层的线框，其余暂时隐藏。
                     onPointerEnter={event => { if (!disabled && event.pointerType === 'mouse') onPreview([key]) }}
                     onPointerLeave={() => onPreview(null)}>
-                    {labels[key]}
+                    {t(labels[key])}
                     <span className="layer-detail">{disabled ? '—' : detail}</span>
                   </DropdownMenuCheckboxItem>
                 )

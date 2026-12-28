@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { stageTocRows, tocRows, tocSideStep, tocTrail, TOC_ANIMATION_MS, type StagedRow, type TocNode, type TocRow } from './toc'
 import { useToolbarMenu } from './use-toolbar-menu'
+import { useUiText } from './ui-locale'
 
 // 顶栏的「目录」：下拉菜单里按 集 → 卷 → 部 列出全书，放不下时在菜单内滚动。
 // 每次打开都定位到当前页：当前页所在的集、卷展开，它所在的条目高亮、取得焦点并滚进可视范围。
@@ -65,6 +66,7 @@ export function TocMenu({ toc, available, page, open, onOpenChange, onSelect }: 
   // 与顶栏的「搜索」同组（dataset-app.tsx），这里只出自己的菜单。
   // 打开时把当前页所在的集、卷并入展开状态，赶在菜单内容挂上之前：目录一出来就停在当前页这一层。
   // 行直接按展开后的样子列出，不做展开过渡（过渡要从上一帧的行起步，而上一帧还没有菜单）。
+  const t = useUiText()
   const menu = useToolbarMenu(open, next => {
     if (next) {
       const merged = new Set(expanded)
@@ -111,13 +113,13 @@ export function TocMenu({ toc, available, page, open, onOpenChange, onSelect }: 
   return (
     <DropdownMenu open={menu.open} onOpenChange={menu.onOpenChange}>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" size="icon-sm" className="toc-button" aria-label="目錄"
-          title="目錄：按集、卷、部跳轉">
+        <Button type="button" variant="ghost" size="icon-sm" className="toc-button" aria-label={t('目錄')}
+          title={t('目錄：按集、卷、部跳至')}>
           <ListTree />
         </Button>
       </DropdownMenuTrigger>
       {/* 菜单贴按钮左缘向下展开，窄窗口里自动避让；高度至多到视口的七成，其余在菜单内滚动。 */}
-      <DropdownMenuContent key={menu.key} ref={setList} className="toolbar-menu toc-menu" aria-label="目錄" align="start" sideOffset={12} collisionPadding={12}
+      <DropdownMenuContent key={menu.key} ref={setList} className="toolbar-menu toc-menu" aria-label={t('目錄')} align="start" sideOffset={12} collisionPadding={12}
         onCloseAutoFocus={menu.onCloseAutoFocus}>
         {staged.map((row, index) => {
           const branch = !!row.node.children
@@ -128,7 +130,7 @@ export function TocMenu({ toc, available, page, open, onOpenChange, onSelect }: 
               data-entering={row.state === 'entering' ? 'true' : undefined}
               data-removing={row.state === 'removing' ? 'true' : undefined}
               aria-expanded={branch ? row.open : undefined} aria-current={row.id === current ? 'page' : undefined}
-              title={missing ? '這一頁不在當前的頁目裡' : undefined}
+              title={missing ? t('這一頁不在當前的頁目裡') : undefined}
               onClick={event => twistie(event, row)} onKeyDown={event => sideKey(event, index)} onSelect={select(row)}>
               <span className="toc-twistie" aria-hidden="true">{branch && <ChevronRight className="size-4" />}</span>
               <span className="toc-label">{row.node.title}</span>

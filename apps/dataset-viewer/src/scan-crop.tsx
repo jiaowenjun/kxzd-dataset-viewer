@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'reac
 import { selectionDistances, type CropBounds } from './proofread'
 import type { Polygon } from './scan-annotations'
 import type { Size } from './scan-zoom'
+import { useUiText } from './ui-locale'
 
 // 遮罩只栅格化字格，不缩小底图。按小字格的比例生成，随裁片一起缩放。
 function scanMask(polygons: Polygon[], bounds: CropBounds, unit: number) {
@@ -40,6 +41,7 @@ export function ScanCrop({ source, page, bounds, polygons, focus }: {
   const canvas = useRef<HTMLCanvasElement>(null)
   const blur = useRef<HTMLCanvasElement>(null)
   const [failed, setFailed] = useState(false)
+  const t = useUiText()
   const unit = page.width / 20
   const maskImage = useMemo(() => focus && typeof document !== 'undefined'
     ? scanMask(polygons, bounds, unit) : undefined, [polygons, bounds, unit, focus])
@@ -91,6 +93,6 @@ export function ScanCrop({ source, page, bounds, polygons, focus }: {
       </div>
       <div className="proof-dim" style={{ maskImage }} />
     </>}
-    {failed && <span role="alert">原圖載入失敗</span>}
+    {failed && <span role="alert">{t('原圖載入失敗')}</span>}
   </>
 }

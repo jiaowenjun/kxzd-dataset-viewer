@@ -67,7 +67,7 @@ test('blank pages are hidden by default but can be retained through the director
   deepEqual(visiblePageDirectory(info), { pages: [312, 330], blank: [329], unannotated: [1] })
   deepEqual(visiblePageDirectory(info, { skipBlankPages: false }), info)
   const directory = pageDirectory(visiblePageDirectory(info), async () => [scan])
-  await rejects(directory.lookup(329), /不在当前页目/)
+  await rejects(directory.lookup(329), /不在當前頁目/)
 })
 
 test('only the reviewed legacy coverage entries after page 312 are treated as blank', () => {
@@ -91,7 +91,7 @@ test('reading starts at 310 even with blank skipping off or a legacy directory',
   deepEqual(visiblePageDirectory({ pages: [8, 309] }).pages, [])
   deepEqual(visiblePageDirectory({ pages: [312] }).pages, [312])
   const directory = pageDirectory(visible, async () => info.pages.map(page => ({ ...scan, page })))
-  await rejects(directory.lookup(309), /不在当前页目/)
+  await rejects(directory.lookup(309), /不在當前頁目/)
   equal((await directory.lookup(310)).page, 310)
 })
 
