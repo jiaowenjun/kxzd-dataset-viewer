@@ -163,20 +163,38 @@ impl Downloader {
                 );
             }
         }
-        for file in &current.files {
-            if file.path.starts_with("fonts/") || file.path.ends_with(".jpg") {
-                ensure!(
-                    target
-                        .files
-                        .binary_search_by(|f| f.path.cmp(&file.path))
-                        .is_ok(),
-                    "发布清单缺少原图或字体 {}",
-                    file.path
-                );
-            }
-        }
+        check_assets(current, &target)?;
         Ok(Some(target))
     }
+}
+
+fn check_assets(current: &Manifest, target: &Manifest) -> Result<()> {
+    // v0.0.5 起不再分发小字宋体。只在跨过该版本时允许缺少这三份旧文件。
+    const REMOVED_AT: [u32; 3] = [0, 0, 5];
+    let retires_song_fonts = !current.version.is_empty()
+        && number(&current.version)? < REMOVED_AT
+        && number(&target.version)? >= REMOVED_AT;
+    for file in &current.files {
+        if retires_song_fonts
+            && matches!(
+                file.path.as_str(),
+                "fonts/guji-plane0.ttf" | "fonts/guji-plane2.ttf" | "fonts/guji-planef.ttf"
+            )
+        {
+            continue;
+        }
+        if file.path.starts_with("fonts/") || file.path.ends_with(".jpg") {
+            ensure!(
+                target
+                    .files
+                    .binary_search_by(|f| f.path.cmp(&file.path))
+                    .is_ok(),
+                "发布清单缺少原图或字体 {}",
+                file.path
+            );
+        }
+    }
+    Ok(())
 }
 
 pub fn valid_revision(rev: &str) -> bool {
@@ -186,6 +204,50 @@ pub fn valid_revision(rev: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn upgrade_to_v005_only_allows_removing_the_three_song_fonts() -> Result<()> {
+        let target = Manifest::parse(include_str!("../modelscope.json"))?;
+        let mut current = target.clone();
+        current.version = "v0.0.4".into();
+        for plane in ["0", "2", "f"] {
+            current.files.push(RemoteFile {
+                path: format!("fonts/guji-plane{plane}.ttf"),
+                size: 1,
+                sha256: "a".repeat(64),
+            });
+        }
+        check_assets(&current, &target)?;
+
+        let mut other = target.clone();
+        other.version = "v0.0.4".into();
+        assert!(check_assets(&current, &other).is_err());
+        other.version = "v0.0.10".into();
+        check_assets(&current, &other)?;
+
+        let image = target
+            .files
+            .iter()
+            .find(|f| f.path.ends_with(".jpg"))
+            .unwrap();
+        for path in [
+            image.path.as_str(),
+            "fonts/guji-large.ttf",
+            "fonts/guji-wuyingdian-plane0.ttf",
+            "fonts/guji-wuyingdian-plane2.ttf",
+            "fonts/guji-wuyingdian-planef.ttf",
+            "fonts/SHA256SUMS",
+        ] {
+            let mut incomplete = target.clone();
+            incomplete.files.retain(|f| f.path != path);
+            let error = check_assets(&current, &incomplete).unwrap_err();
+            assert!(error.to_string().contains(path));
+        }
+        current.version = "v0.0.5".into();
+        assert!(check_assets(&current, &other).is_err());
+        Ok(())
+    }
+
     #[test]
     fn only_accepts_matching_release_tags_and_orders_numbers() {
         let card =
