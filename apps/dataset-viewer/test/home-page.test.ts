@@ -65,7 +65,7 @@ test('the desktop home page starts preview and opens the downloader beside it', 
   match(buttons[0][2], /class="lucide lucide-download"/)
   match(buttons[0][2], /下載數據集/)
   match(html, /康熙字典閱讀器即時預覽/)
-  doesNotMatch(html, /下載客戶端/)
+  doesNotMatch(html, /客戶端/)
 })
 
 test('the desktop download action opens the injected downloader', t => {
@@ -116,8 +116,8 @@ const githubPage = 'https://github.com/jiaowenjun/kxzd-dataset-viewer/releases/l
 const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15'
 
 for (const [device, userAgent, maxTouchPoints, label] of [
-  ['Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 10, /下載客戶端/],
-  ['macOS', mac, 0, /下載客戶端/],
+  ['Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 10, /客戶端/],
+  ['macOS', mac, 0, /客戶端/],
   ['Linux', 'Mozilla/5.0 (X11; Linux x86_64)', 0, /下載數據集/],
   ['iPad in desktop mode', mac, 5, /下載數據集/],
   ['iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 5, /下載數據集/],
