@@ -396,7 +396,7 @@ async fn download_ui() -> Result<()> {
     let dir = std::env::var_os("KXZD_DOWNLOAD_DIR")
         .map(PathBuf::from)
         .unwrap_or_else(|| {
-            PathBuf::from("/Volumes/GujiOCR-Work/kxzd-dataset-viewer/var/modelscope")
+            PathBuf::from("/Volumes/WD-2T/kxzd-workdir/kxzd-dataset-viewer/var/modelscope")
                 .join(&manifest.revision[..8])
         });
     let port = std::env::var("KXZD_PORT")

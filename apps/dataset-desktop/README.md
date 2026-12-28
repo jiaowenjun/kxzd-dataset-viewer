@@ -99,11 +99,11 @@
 
 #### 独立浏览器入口
 
-完成桌面可执行文件构建后，可直接用它运行下载服务。开发机先核对外置盘，确认两个卷均挂载且空间充足。
+完成桌面可执行文件构建后，可直接用它运行下载服务。开发机先核对外置盘，确认卷已挂载且空间充足。
 
 ```sh
-df -h /Volumes/GujiOCR-Work /Volumes/WD-2T
-export WORK=/Volumes/GujiOCR-Work/kxzd-dataset-viewer
+df -h /Volumes/WD-2T
+export WORK=/Volumes/WD-2T/kxzd-workdir/kxzd-dataset-viewer
 export TMPDIR="$WORK/tmp" TMP="$WORK/tmp" TEMP="$WORK/tmp"
 export KXZD_DOWNLOAD_DIR="$WORK/var/modelscope/65d464d8"
 "$WORK/var/dataset-desktop-target/release/kxzd-dataset-desktop" --download-ui

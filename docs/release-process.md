@@ -5,7 +5,7 @@
 ## 发布前提
 
 - 发布仓库是 `kxzd-dataset-viewer`，数据输入必须是 `dataset.lock.json` 指定的外置数据 checkout。
-- `var/`、`tmp/`、站点构建目录、Rust target 和安装包必须位于 `/Volumes/GujiOCR-Work`。
+- `var/`、`tmp/`、站点构建目录、Rust target 和安装包必须位于 `/Volumes/WD-2T/kxzd-workdir`。
 - 当前提交、版本变更和发布文档先提交到 `main`，再创建同一提交的 `v<版本>` tag。
 - 一个版本只创建一次。已发布的 Release 附件不覆盖，修复问题递增补丁版本。
 
@@ -13,14 +13,14 @@
 
 ```sh
 cd /Users/jwj/workspace/kxzd/kxzd-dataset-viewer
-export KXZD_WORK=/Volumes/GujiOCR-Work/kxzd-dataset-viewer
-export DATASET_DIR=/Volumes/GujiOCR-Work/checkouts/kxzd-ocr-dataset-<锁定提交前8位>
+export KXZD_WORK=/Volumes/WD-2T/kxzd-workdir/kxzd-dataset-viewer
+export DATASET_DIR=/Volumes/WD-2T/kxzd-workdir/checkouts/kxzd-ocr-dataset-<锁定提交前8位>
 export DATASET_GENERATED_DIR="$KXZD_WORK/var/generated"
 export CARGO_TARGET_DIR="$KXZD_WORK/var/dataset-desktop-target"
 export TMPDIR="$KXZD_WORK/tmp/release"
 export TMP="$TMPDIR" TEMP="$TMPDIR"
 mkdir -p "$DATASET_GENERATED_DIR" "$TMPDIR" "$KXZD_WORK/var/releases"
-df -h /Volumes/GujiOCR-Work /Volumes/WD-2T
+df -h /Volumes/WD-2T
 git status --short --branch
 ```
 

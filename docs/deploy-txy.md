@@ -14,8 +14,8 @@
 先按 [Web 开发说明](../apps/dataset-viewer/README.md#启动)准备 Node.js、pnpm 和项目依赖。部署还需要 `curl`、`rg`、`rsync` 和可用的 SSH 别名 `txy`。按[磁盘使用规范](repository-boundary.md#磁盘和生成文件)核对实际挂载卷及剩余空间。
 
 ```sh
-export KXZD_WORK=/Volumes/GujiOCR-Work/kxzd-dataset-viewer
-df -h /Volumes/GujiOCR-Work "$KXZD_WORK/var" "$KXZD_WORK/tmp"
+export KXZD_WORK=/Volumes/WD-2T/kxzd-workdir/kxzd-dataset-viewer
+df -h /Volumes/WD-2T "$KXZD_WORK/var" "$KXZD_WORK/tmp"
 ```
 
 确认路径均落在外置工作卷后再继续。卷未挂载、链接失效或空间不足时暂停写入。
@@ -66,9 +66,9 @@ env -u DATASET_GENERATED_DIR -u VIEWER_VERSION scripts/deploy-txy.sh --fast --re
 ```
 
 - **复用缓存。** 上述命令只对本次进程清除开发环境的生成目录和版本号。脚本默认复用 `$KXZD_WORK/var/generated/<数据提交前 8 位>/from-<阅读起始页>/` 下的 `search-data.json` 和 `toc-data.json`。任一文件缺失或为空时会重新生成。若改了索引生成逻辑，将 `DATASET_GENERATED_DIR` 显式设为该提交的缓存目录并去掉对应的 `-u`，让脚本刷新缓存。
-- **保留版本检查。** 脚本核对外置数据工作副本的提交与 [dataset.lock.json](../dataset.lock.json)，并比对线上清单的 `datasetVersion` 与锁定的发行版。锁文件未指定发行版时，使用提交号前 12 位。默认优先使用 `/Volumes/GujiOCR-Work/checkouts/kxzd-ocr-dataset-<前 8 位>`，也可用 `--data-dir` 指定匹配的工作副本。
+- **保留版本检查。** 脚本核对外置数据工作副本的提交与 [dataset.lock.json](../dataset.lock.json)，并比对线上清单的 `datasetVersion` 与锁定的发行版。锁文件未指定发行版时，使用提交号前 12 位。默认优先使用 `/Volumes/WD-2T/kxzd-workdir/checkouts/kxzd-ocr-dataset-<前 8 位>`，也可用 `--data-dir` 指定匹配的工作副本。
 - **切换入口。** 脚本从线上清单中选取阅读起始页及以后的页面生成页目分桶，在服务器上从上一版建立独立目录，仅同步 `index.html`、`assets/`、`catalog/`。清单、标注、预览、高清原图和逐页字体沿用线上资源。确认入口仍指向上一版后，原子切换 `/var/www/guji-ocr/kxzd-dataset`。两版可能共享硬链接，禁止直接覆盖发布目录中的文件。
-- **页脚日期。** 查看器在构建时把北京时间的日期写入首页页脚，无需手工维护。快速部署当场构建，页脚即部署日期；完整发布若先构建、择机上线，页脚显示的是构建日期。
+- **页脚版本。** 查看器首页页脚在构建时写入应用版本号（`tauri.conf.json`）和数据集版本号（`dataset.lock.json`），各自点击可打开对应的更新日志，无需手工维护。
 
 ## 4. 验收并记录
 

@@ -3,9 +3,9 @@
 set -Eeuo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-work_mount=${KXZD_WORK_MOUNT:-/Volumes/GujiOCR-Work}
-work_root=${KXZD_WORK:-$work_mount/kxzd-dataset-viewer}
-checkouts_dir=${DATASET_CHECKOUTS_DIR:-$work_mount/checkouts}
+work_mount=${KXZD_WORK_MOUNT:-/Volumes/WD-2T}
+work_root=${KXZD_WORK:-$work_mount/kxzd-workdir/kxzd-dataset-viewer}
+checkouts_dir=${DATASET_CHECKOUTS_DIR:-$work_mount/kxzd-workdir/checkouts}
 remote=${DEPLOY_REMOTE:-txy}
 remote_root=${DEPLOY_REMOTE_ROOT:-/var/www/guji-ocr}
 site_name=${DEPLOY_SITE_NAME:-kxzd-dataset}
