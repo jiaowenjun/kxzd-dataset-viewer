@@ -9,6 +9,7 @@ import { HomePage } from './home-page'
 import { CORRECTION_ID_PARAM, readCorrectionFilters } from './reader-selection'
 import { resolveViewerMode } from './preview-bridge'
 import { FIRST_READING_PAGE } from './catalog'
+import { initializeUiLocale } from './ui-locale'
 
 const PAGE_KEY = 'kangxi-dataset-page'
 
@@ -38,6 +39,8 @@ function App() {
   const preview = window.self !== window.top && params.get('view') === 'preview'
   return <DatasetApp mode={resolveViewerMode(desktop, preview)} />
 }
+
+void initializeUiLocale()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

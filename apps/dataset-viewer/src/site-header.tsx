@@ -1,7 +1,7 @@
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import kangIcon from './assets/kang.png'
 import { correctionsHref } from './reader-selection'
-import { setUiLocale, useUiLocale, useUiText, type UiLocale } from './ui-locale'
+import { setUiLocale, useUiLocale, useUiText } from './ui-locale'
 import './site-header.css'
 
 export const VIEWER_REPOSITORY = 'https://github.com/jiaowenjun/kxzd-dataset-viewer'
@@ -26,7 +26,7 @@ function LocaleSwitch() {
   return (
     <ToggleGroup type="single" value={locale} spacing={0} variant="outline" size="sm"
       className="site-locale" aria-label={t('界面語言')}
-      onValueChange={value => { if (value) setUiLocale(value as UiLocale) }}>
+      onValueChange={value => setUiLocale(value === 'hans' || value === 'hant' ? value : locale)}>
       <ToggleGroupItem value="hans">简</ToggleGroupItem>
       <ToggleGroupItem value="hant">繁</ToggleGroupItem>
     </ToggleGroup>

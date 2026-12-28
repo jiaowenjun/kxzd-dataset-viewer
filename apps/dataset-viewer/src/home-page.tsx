@@ -6,6 +6,7 @@ import huggingFaceIcon from './assets/huggingface.png'
 import modelScopeIcon from './assets/modelscope.png'
 import { CHANGELOG_VERSIONS, ChangelogDialog } from './changelog'
 import { DATASET_CHANGELOG_VERSIONS } from './dataset-changelog'
+import { fetchJson, getIpCountry } from './ip-country'
 import {
   readOcrStateMessage, readOutlineStateMessage, SELECT_PREVIEW_OCR, SELECT_PREVIEW_OUTLINE,
   type PreviewOcrState, type PreviewOutlineState,
@@ -26,7 +27,6 @@ const OUTLINE_MODES = [['largeGlyph', '大字'], ['smallGlyph', '小字'], ['boo
 type DownloadPlatform = 'mac' | 'windows' | 'other'
 type DownloadTarget = { href: string; site?: string; icon?: string }
 type ReleaseSource = 'github' | 'gitee'
-type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 
 const RELEASE_PAGES: Record<ReleaseSource, string> = {
   github: `${VIEWER_REPOSITORY}/releases/latest`,
@@ -36,7 +36,6 @@ const RELEASE_APIS: Record<ReleaseSource, string> = {
   github: 'https://api.github.com/repos/jiaowenjun/kxzd-dataset-viewer/releases/latest',
   gitee: 'https://gitee.com/api/v5/repos/jiaowenjun/kxzd-dataset-viewer/releases/latest',
 }
-const COUNTRY_API = 'https://api.country.is/'
 
 export function detectDownloadPlatform(userAgent = '', maxTouchPoints = 0): DownloadPlatform {
   if (/\bWindows NT\b/i.test(userAgent)) return 'windows'
@@ -55,22 +54,11 @@ export function releaseAssetUrl(platform: Exclude<DownloadPlatform, 'other'>, re
   }
 }
 
-async function fetchJson(url: string, fetcher: FetchLike): Promise<unknown> {
-  const response = await fetcher(url, {
-    headers: { Accept: 'application/json' },
-    signal: AbortSignal.timeout?.(4000),
-    referrerPolicy: 'no-referrer',
-  })
-  if (!response.ok) throw new Error(`請求失敗：${response.status}`)
-  return response.json()
-}
-
 export async function resolveDownload(
   platform: DownloadPlatform,
-  fetcher: FetchLike = globalThis.fetch,
+  fetcher: typeof fetch = globalThis.fetch,
 ): Promise<DownloadTarget> {
-  const location = await fetchJson(COUNTRY_API, fetcher).catch(() => null) as { country?: unknown } | null
-  const country = typeof location?.country === 'string' ? location.country.toUpperCase() : undefined
+  const country = await getIpCountry(fetcher)
   // 地区查询失败时，客户端和数据集都优先使用国内站点。
   const mainland = !country || country === 'CN'
   if (platform === 'other') {

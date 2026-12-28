@@ -1,6 +1,6 @@
 import { equal } from 'node:assert/strict'
 import { test } from 'node:test'
-import { toHans } from '../src/ui-locale.ts'
+import { getUiLocale, initializeUiLocale, setUiLocale, toHans } from '../src/ui-locale.ts'
 
 // 界面文字的简繁两份写法。左边是源码里的繁体原文（地道用语），右边是简体界面的用词
 // （其中大部分就是 2026-12 繁化前的原文）。新增或修改界面字符串时在这里补一对，
@@ -205,4 +205,29 @@ test('toHans leaves Latin, digits, punctuation and shared characters untouched',
   equal(toHans('OCR 100% NSIS'), 'OCR 100% NSIS')
   equal(toHans('v0.0.4'), 'v0.0.4')
   equal(toHans(''), '')
+})
+
+test('the IP default is simplified in mainland China and traditional elsewhere', async () => {
+  for (const [country, expected] of [['cn', 'hans'], ['US', 'hant'], ['CN', 'hans'], ['HK', 'hant'], ['TW', 'hant']]) {
+    await initializeUiLocale(async () => Response.json({ country }))
+    equal(getUiLocale(), expected, country)
+  }
+  await initializeUiLocale(async () => Response.json({ country: 'CN' }))
+  await initializeUiLocale(async () => { throw new Error('offline') })
+  equal(getUiLocale(), 'hant')
+})
+
+test('explicitly choosing the current language takes precedence over a pending IP lookup', async () => {
+  const response = Promise.withResolvers<Response>()
+  const lookup = initializeUiLocale(() => response.promise)
+  setUiLocale('hant')
+  response.resolve(Response.json({ country: 'CN' }))
+  await lookup
+  equal(getUiLocale(), 'hant')
+  let queried = false
+  await initializeUiLocale(async () => {
+    queried = true
+    return Response.json({ country: 'CN' })
+  })
+  equal(queried, false)
 })
