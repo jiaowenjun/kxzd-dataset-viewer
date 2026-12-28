@@ -14,14 +14,12 @@ import { ScanCrop } from './scan-crop'
 import type { Polygon, ScanAnnotations } from './scan-annotations'
 import { tocForDirectory, tocPlace, type TocPlace } from './toc'
 import { loadDirectory, usePageFonts } from './use-page-directory'
-import { useRenderSmallFont } from './use-render-small-font'
 import { useSelectionHeadword } from './use-selection-headword'
 import './selection-crops.css'
 
 type CropPage = {
   data: ScanAnnotations
   scan: RefObject<HTMLElement | null> | string
-  cssFonts?: boolean
   location: TocPlace & { headword?: string }
 }
 
@@ -83,7 +81,7 @@ function PageSelection(props: SelectionCropsProps) {
   }, [pageId])
 
   const loaded = typeof result === 'string' ? undefined : result
-  const cssFonts = usePageFonts(mode !== 'original' || showTitle ? loaded?.entry : undefined)
+  usePageFonts(mode !== 'original' || showTitle ? loaded?.entry : undefined)
   const directory = loaded?.directory
   const place = useMemo(() => directory && showTitle
     ? tocPlace(tocForDirectory(bookToc, directory).toc, loaded.data.page) : {}, [directory, loaded, showTitle])
@@ -94,7 +92,7 @@ function PageSelection(props: SelectionCropsProps) {
   const path = entry.original ?? entry.image
   if (mode !== 'rendered' && !path) return <CropError message="页面没有可用的原图" />
   return <CropView {...props} page={{
-    data, scan: import.meta.env.BASE_URL + path, cssFonts, location: { ...place, headword },
+    data, scan: import.meta.env.BASE_URL + path, location: { ...place, headword },
   }} />
 }
 
@@ -216,11 +214,10 @@ function CropFigure({ bounds, height, label, caption, cells, marked, diff, onTog
 
 function CropView({ page, range, mode = 'both', showTitle = true, markedCellIds, onToggleMark,
   expectedText, originalText, showCaptions }: SelectionCropsProps & { page: CropPage }) {
-  const { data, scan: source, cssFonts, location } = page
+  const { data, scan: source, location } = page
   const { start, end } = range
   const crops = useMemo(() => prepareCrops(data, { start, end }, mode, expectedText, originalText),
     [data, start, end, mode, expectedText, originalText])
-  const font = useRenderSmallFont(cssFonts, mode !== 'original')
   const marked = useMemo(() => new Set(markedCellIds), [markedCellIds])
   if (typeof crops === 'string') return <CropError message={crops} />
   const { scan, render, before, focus, proof, diffCells } = crops
@@ -228,7 +225,7 @@ function CropView({ page, range, mode = 'both', showTitle = true, markedCellIds,
   const height = (render?.bounds.height ?? scan!.height) * 1.35
   const common = { height, onToggle: onToggleMark }
   return (
-    <div className="selection-crops" data-render-small-font={font.applied}>
+    <div className="selection-crops">
       {showTitle && parts.length > 0 && <aside className="proof-location" aria-label={`选中文字所在位置：${parts.join('·')}`}>
         {parts.map((part, index) => <Fragment key={index}>
           {index > 0 && <span className="proof-location-sep" aria-hidden="true">·</span>}

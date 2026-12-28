@@ -218,12 +218,11 @@ function useOcrPane(open: boolean) {
 
 // 两个面板平级，按页共用缩放和选区。切换 OCR 模式或关闭 OCR 面板都保留选区——选区也可以来自原图双击，
 // 关闭面板后只画在原图上；翻页随 key 重新挂载，标注换了一份时清除。
-export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, cssFonts, ...props }: ScanProps & {
+export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, ...props }: ScanProps & {
   showOcr: boolean
   ocrMode: 'layout' | 'text'
   reserveOcr: boolean
   onSearch: (text: string) => void
-  cssFonts: boolean | undefined
 }) {
   const ocr = props.annotations.data?.ocr
   const { mounted, paneProps } = useOcrPane(showOcr)
@@ -334,7 +333,7 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, cssFonts, ...
         <ProofreadDialog scan={view.scan.ref} data={props.annotations.data}
           missingCoordinates={selection.cellIds.size > selection.polygons.length}
           range={proof} directory={props.directory} place={props.place}
-          cssFonts={cssFonts} onClose={() => { setRange({ ...proof }); setProof(null) }} />}
+          onClose={() => { setRange({ ...proof }); setProof(null) }} />}
     </>
   )
 }

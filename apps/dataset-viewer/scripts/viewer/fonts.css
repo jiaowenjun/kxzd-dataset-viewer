@@ -1,7 +1,22 @@
-/* 本地站点从 /fonts.css 加载。武英殿小字由 useRenderSmallFont 按需加载。 */
+/* 本地站点从 /fonts.css 加载。小字统一武英殿体（宋体平面声明保留作回退，无栈引用即不下载）。 */
 @font-face {
   font-family: "GujiLarge";
   src: url("./fonts/guji-large.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "GujiWuyingdianPlane0";
+  src: url("./fonts/guji-wuyingdian-plane0.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "GujiWuyingdianPlane2";
+  src: url("./fonts/guji-wuyingdian-plane2.ttf") format("truetype");
+  font-display: swap;
+}
+@font-face {
+  font-family: "GujiWuyingdianPlaneF";
+  src: url("./fonts/guji-wuyingdian-planef.ttf") format("truetype");
   font-display: swap;
 }
 @font-face {

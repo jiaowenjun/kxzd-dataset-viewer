@@ -28,7 +28,6 @@ type ProofreadProps = {
   missingCoordinates: boolean
   directory: PageDirectory
   place: TocPlace
-  cssFonts: boolean | undefined
   onClose: () => void
 }
 
@@ -45,7 +44,7 @@ function markedTextSpans(data: ScanAnnotations, range: OcrRange, markedCellIds: 
   return spans.sort((a, b) => a[0] - b[0])
 }
 
-export function ProofreadDialog({ scan, data, range, missingCoordinates, directory, place, cssFonts, onClose }: ProofreadProps) {
+export function ProofreadDialog({ scan, data, range, missingCoordinates, directory, place, onClose }: ProofreadProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const headword = useSelectionHeadword(data, range.start, directory)
   const location = { ...place, headword }
@@ -97,7 +96,7 @@ export function ProofreadDialog({ scan, data, range, missingCoordinates, directo
           <button type="button" aria-label="关闭勘误" onClick={() => dialog.current?.close()}><X size={18} /></button>
         </header>
         <div className="proof-body">
-          <SelectionCrops pageId={pageId(data.page)} range={range} reader={{ data, scan, cssFonts, location }}
+          <SelectionCrops pageId={pageId(data.page)} range={range} reader={{ data, scan, location }}
             markedCellIds={marked} onToggleMark={toggleMarked} />
           <form className="proof-controls" onSubmit={submit}>
             {submitError && <p className="proof-submit-error" role="alert">{submitError}</p>}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { desktopPages, type DesktopPage } from './desktop-pages'
-import { nextFontGroup, savingData, scheduleBackground, warmFonts, type FontMode } from './page-fonts'
+import { nextFontGroup, savingData, scheduleBackground, warmFonts } from './page-fonts'
 import {
   pageDirectory, viewerCoverageStatus, visiblePageDirectory,
   type CoveragePage, type DatasetIndex, type PageDirectory, type PageDirectoryOptions, type PageEntry,
@@ -168,23 +168,23 @@ export function usePageFonts(entry?: PageEntry) {
 // ScanView is keyed by page. Keep this task at app level so a turn within a
 // group neither aborts a pending fetch nor repeats a completed one.
 export function useWarmFonts(directory: PageDirectory | null, entry: PageEntry | undefined,
-  previewReady: boolean, mode?: FontMode) {
+  previewReady: boolean, enabled?: boolean) {
   const href = entry?.fontCss
   const task = useRef<AbortController | null>(null)
   useEffect(() => () => {
     task.current?.abort()
     task.current = null
-  }, [href, mode])
+  }, [href])
   useEffect(() => {
-    if (!directory || !entry || !href || !previewReady || !mode || savingData() || task.current) return
+    if (!directory || !entry || !href || !previewReady || !enabled || savingData() || task.current) return
     let active = true
     const cancel = scheduleBackground(100, async () => {
       if (document.hidden) return
       const next = await nextFontGroup(directory, entry).catch(() => undefined)
       if (!active || !next || document.hidden || savingData()) return
       task.current = new AbortController()
-      void warmFonts(next, mode, task.current.signal).catch(() => {})
+      void warmFonts(next, task.current.signal).catch(() => {})
     })
     return () => { active = false; cancel() }
-  }, [directory, entry, href, previewReady, mode])
+  }, [directory, entry, href, previewReady, enabled])
 }

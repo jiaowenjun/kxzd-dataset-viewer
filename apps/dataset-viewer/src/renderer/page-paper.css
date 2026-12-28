@@ -90,8 +90,8 @@
   width: var(--guji-register-width);
   display: grid;
   grid-auto-rows: var(--guji-register-width);
-  font-family: "GujiPlane0", "GujiPlane2", "GujiPlaneF", "中华书局宋体00平面",
-    "中华书局宋体02平面", "中华书局宋体15平面", "HanaMinA", serif;
+  font-family: "GujiWuyingdianPlane0", "GujiWuyingdianPlane2", "GujiWuyingdianPlaneF",
+    "中华书局宋体00平面", "中华书局宋体02平面", "中华书局宋体15平面", "HanaMinA", serif;
   font-size: calc(var(--guji-register-width) * 0.8);
   line-height: var(--guji-register-width);
   text-align: center;
@@ -127,8 +127,8 @@
   justify-items: center;
   width: var(--guji-register-width);
   flex: 0 0 auto;
-  font-family: "GujiPlane0", "GujiPlane2", "GujiPlaneF", "中华书局宋体00平面",
-    "中华书局宋体02平面", "中华书局宋体15平面", "HanaMinA", serif;
+  font-family: "GujiWuyingdianPlane0", "GujiWuyingdianPlane2", "GujiWuyingdianPlaneF",
+    "中华书局宋体00平面", "中华书局宋体02平面", "中华书局宋体15平面", "HanaMinA", serif;
   font-size: calc(var(--guji-unit) * 0.8);
   text-align: center;
   color: inherit;

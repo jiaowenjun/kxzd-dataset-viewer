@@ -50,12 +50,11 @@ test('font lookahead skips gaps and returns one target on both sides of the penu
   equal(await nextFontGroup(directory, scan(400)), undefined)
 })
 
-test('warm only the active mode, including legacy split fonts, without duplicate URLs', () => {
+test('warm GujiLarge and the Wuyingdian planes, including legacy split fonts, without duplicate URLs', () => {
   const css = ['GujiLarge', 'GujiPlane0', 'GujiPlane2', 'GujiWuyingdianPlane0', 'GujiWuyingdianPlaneF', 'GujiLarge']
     .map(f => `@font-face{font-family:${f};src:url("${f}.woff2") format("woff2");font-display:swap}`).join('\n')
-  deepEqual(fontUrls(css, 'layout'), ['GujiLarge.woff2', 'GujiWuyingdianPlane0.woff2', 'GujiWuyingdianPlaneF.woff2'])
-  deepEqual(fontUrls(css, 'text'), ['GujiPlane0.woff2', 'GujiPlane2.woff2'])
-  deepEqual(fontUrls('<html>missing</html>', 'layout'), [])
+  deepEqual(fontUrls(css), ['GujiLarge.woff2', 'GujiWuyingdianPlane0.woff2', 'GujiWuyingdianPlaneF.woff2'])
+  deepEqual(fontUrls('<html>missing</html>'), [])
 })
 
 test('no-store responses on the App loopback skip speculative WOFF2 reads', async t => {
@@ -63,7 +62,7 @@ test('no-store responses on the App loopback skip speculative WOFF2 reads', asyn
     '@font-face{font-family:GujiLarge;src:url("large.woff2")}',
     { headers: { 'Cache-Control': 'private, no-store' } },
   ))
-  await warmFonts(shared, 'layout', new AbortController().signal)
+  await warmFonts(shared, new AbortController().signal)
   equal(fetch.mock.callCount(), 1)
 })
 

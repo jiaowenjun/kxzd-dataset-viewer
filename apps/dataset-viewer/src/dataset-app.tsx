@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button'
 import { DropdownMenuRadioGroup, DropdownMenuRadioItem } from '@/components/ui/dropdown-menu'
 import { FIRST_READING_PAGE, openingPage, type PageDirectory } from './catalog'
 import { loadDirectory, usePageEntry, usePageFonts, useWarmFonts } from './use-page-directory'
-import { useRenderSmallFont } from './use-render-small-font'
 import { widePaneLimits } from './ocr-paper'
 import { OutlineControls, ScanView, SplitButton, useScanAnnotations, type ScanLocation } from './scan-layers'
 import { SearchMenu } from './search-menu'
@@ -166,11 +165,9 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
     const timer = setTimeout(() => setSlowTarget(targetPage), 500)
     return () => { clearTimeout(timer); setSlowTarget(undefined) }
   }, [pageNo, targetPage])
-  const pageFonts = usePageFonts(fontEntry)
-  const cssFonts = entry ? pageFonts || index?.fontFormat === 'woff2' : undefined
-  const font = useRenderSmallFont(cssFonts, ocrMode === 'layout')
+  usePageFonts(fontEntry)
   const annotations = useScanAnnotations(entry, prepared)
-  useWarmFonts(index, fontEntry, !!entry && !!annotations.image, showOcr && !preview ? ocrMode : undefined)
+  useWarmFonts(index, fontEntry, !!entry && !!annotations.image, showOcr && !preview)
   const ocr = annotations.data?.ocr
   const hasOcr = !!ocr
   const availableOutlineModes = useMemo(() => {
@@ -344,7 +341,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
 
   return (
     <main ref={shell} className="dataset-shell" data-preview={preview || undefined} tabIndex={-1} aria-label={`康熙字典第 ${pageLabel} 页`}
-      data-sidebar={immersive ? 'immersive' : 'open'} data-mode={control ? 'control' : 'reading'} data-zoomed={percent > 100} data-fit-frame={zoom === 'frame'} data-render-small-font={font.applied}
+      data-sidebar={immersive ? 'immersive' : 'open'} data-mode={control ? 'control' : 'reading'} data-zoomed={percent > 100} data-fit-frame={zoom === 'frame'}
       style={limits && Number.isFinite(limits.paneMax) ? {
         '--pane-max': `${limits.paneMax + 2 * PANE_PADDING}px`,
         '--ocr-text-max': limits.textMax === undefined ? undefined : `${limits.textMax}px`,
@@ -358,7 +355,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
       {entry && index
         ? <ScanView key={entry.page} entry={entry} directory={index} place={place} preview={preview} next={next} annotations={annotations} visible={outline.visible}
           sizing={sizing} showOcr={showOcr} ocrMode={ocrMode} reserveOcr={reserveOcr} locate={locate} onLocated={located}
-          onSearch={searchSelection} cssFonts={cssFonts} />
+          onSearch={searchSelection} />
         : <>
           <section className="scan-pane"><span className="scan-missing">{pageError || '正在读取页面信息…'}</span></section>
           {reserveOcr && <div className="ocr-pane ocr-pending" aria-hidden="true" />}

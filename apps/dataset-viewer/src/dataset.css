@@ -438,7 +438,7 @@ textarea.ocr-text { max-width: var(--ocr-text-max, none); }
 .ocr-text {
   display: block; width: 100%; height: 100%; margin-inline: auto; resize: none; outline: none; cursor: text;
   padding: 20px 24px; border: 1px solid var(--dataset-glass-border); border-radius: 18px; background: var(--dataset-glass); color: var(--dataset-ink); caret-color: transparent;
-  font-family: 'GujiLarge', 'GujiPlane0', 'GujiPlane2', 'GujiPlaneF', 'Songti SC', serif;
+  font-family: 'GujiLarge', 'GujiWuyingdianPlane0', 'GujiWuyingdianPlane2', 'GujiWuyingdianPlaneF', 'Songti SC', serif;
   font-size: clamp(18px, 1.45vw, 23px); line-height: 1.7; letter-spacing: .04em;
   white-space: pre-wrap; overflow-wrap: anywhere; overscroll-behavior: contain;
 }
@@ -534,11 +534,6 @@ textarea.ocr-text { max-width: var(--ocr-text-max, none); }
 .proof-submit-error { margin: 0; color: #a34c4c !important; font-size: 12px !important; line-height: 1.4; text-align: left !important; }
 .dark .proof-submit-error { color: #df9b9b !important; }
 
-/* OCR 文本切武英殿体：三个平面之后仍回退到基础刻本栈，未覆盖的码位不缺字 */
-[data-render-small-font="wuyingdian"] .ocr-text {
-  font-family: 'GujiWuyingdianPlane0', 'GujiWuyingdianPlane2', 'GujiWuyingdianPlaneF',
-    'GujiLarge', 'GujiPlane0', 'GujiPlane2', 'GujiPlaneF', 'Songti SC', serif;
-}
 .ocr-render { width: 100%; height: 100%; }
 /* 在嵌入预览的纸面上滚到边缘后，允许继续滚动外层推广页。 */
 .dataset-shell[data-preview] :is(.scan-pane, .ocr-render, .ocr-text) { overscroll-behavior-y: auto; }

@@ -1,6 +1,5 @@
 import type { PageDirectory, PageEntry } from './catalog.ts'
 
-export type FontMode = 'layout' | 'text'
 export const savingData = () => (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData
 
 // Start on the penultimate page. A jump to the last page also warms the next group.
@@ -14,20 +13,20 @@ export async function nextFontGroup(directory: PageDirectory, entry: PageEntry) 
   }
 }
 
-export function fontUrls(css: string, mode: FontMode) {
+export function fontUrls(css: string) {
   const urls = new Set<string>()
   for (const [, rule] of css.matchAll(/@font-face\s*\{([^}]*)\}/g)) {
     const family = rule.match(/font-family:\s*['"]?(\w+)/)?.[1]
     if (!family) continue
-    const wanted = family === 'GujiLarge'
-      || (mode === 'layout' ? family.startsWith('GujiWuyingdian') : family.startsWith('GujiPlane'))
+    // 小字统一武英殿体：排版与纯文本预热同一组（GujiLarge + 武英殿平面）。
+    const wanted = family === 'GujiLarge' || family.startsWith('GujiWuyingdian')
     const path = rule.match(/url\((['"]?)(.*?)\1\)/)?.[2]
     if (wanted && path) urls.add(path)
   }
   return [...urls]
 }
 
-export async function warmFonts(path: string, mode: FontMode, signal: AbortSignal) {
+export async function warmFonts(path: string, signal: AbortSignal) {
   const options = { signal, priority: 'low' } as const
   const response = await fetch(path, options)
   // A no-store loopback server would have to read these files again on the turn.
@@ -35,7 +34,7 @@ export async function warmFonts(path: string, mode: FontMode, signal: AbortSigna
   const css = await response.text()
   if (signal.aborted || document.hidden || savingData()) return
   const base = new URL(path, document.baseURI)
-  await Promise.all(fontUrls(css, mode).map(async url => {
+  await Promise.all(fontUrls(css).map(async url => {
     const font = await fetch(new URL(url, base), options)
     if (font.ok) await font.arrayBuffer()
   }))
