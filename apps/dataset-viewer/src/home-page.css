@@ -36,7 +36,7 @@
   display: grid;
   justify-items: center;
   max-width: 720px;
-  margin: clamp(72px, 13vh, 124px) auto 32px;
+  margin: clamp(72px, 13vh, 124px) auto 36px;
   text-align: center;
 }
 
@@ -63,7 +63,7 @@
   flex-wrap: wrap;
   justify-content: center;
   gap: 10px;
-  margin-top: 28px;
+  margin-top: 36px;
 }
 
 .home-button {
