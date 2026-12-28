@@ -22,19 +22,19 @@ test('the desktop reader shares the Web return control without a full-screen but
   ok(ReaderNavigation, 'reader navigation is missing')
   const html = renderToStaticMarkup(createElement(ReaderNavigation, { mode: 'desktop', pageNo: 312 }))
   doesNotMatch(html, /aria-label="全屏"|aria-label="退出全屏"/)
-  match(html, /aria-label="返回首页"/)
+  match(html, /aria-label="返回首頁"/)
 })
 
 test('the Web reader has the same return control without a full-screen button', () => {
   ok(ReaderNavigation, 'reader navigation is missing')
   const html = renderToStaticMarkup(createElement(ReaderNavigation, { mode: 'web', pageNo: 312 }))
   doesNotMatch(html, /aria-label="全屏"|aria-label="退出全屏"/)
-  match(html, /aria-label="返回首页"/)
+  match(html, /aria-label="返回首頁"/)
 })
 
 test('the embedded preview keeps its link to open the full reader', () => {
   ok(ReaderNavigation, 'reader navigation is missing')
   const html = renderToStaticMarkup(createElement(ReaderNavigation, { mode: 'preview', pageNo: 312 }))
-  match(html, /aria-label="打开当前页阅读"/)
-  doesNotMatch(html, /aria-label="全屏"|aria-label="返回首页"/)
+  match(html, /aria-label="打開當前頁閱讀"/)
+  doesNotMatch(html, /aria-label="全屏"|aria-label="返回首頁"/)
 })

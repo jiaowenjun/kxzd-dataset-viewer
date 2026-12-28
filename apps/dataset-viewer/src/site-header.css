@@ -107,7 +107,6 @@
   transform: translateY(-1px);
 }
 
-.site-brand:focus-visible,
 .site-nav__link:focus-visible,
 .site-github:focus-visible {
   outline: 2px solid var(--site-accent);

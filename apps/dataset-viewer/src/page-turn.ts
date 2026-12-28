@@ -5,6 +5,6 @@ export type TurnSide = 'left' | 'right'
 
 export function turnButton(side: TurnSide): { direction: 1 | -1; label: string } {
   return side === 'left'
-    ? { direction: 1, label: '下一页（← 或 PageDown）' }
-    : { direction: -1, label: '上一页（→ 或 PageUp）' }
+    ? { direction: 1, label: '下一頁（← 或 PageDown）' }
+    : { direction: -1, label: '上一頁（→ 或 PageUp）' }
 }

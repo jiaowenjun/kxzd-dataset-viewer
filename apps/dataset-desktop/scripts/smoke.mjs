@@ -141,8 +141,8 @@ const hasMarketingHomepage = async (instance, index) => {
   if (!scriptPath) return false
   const bundlePath = new URL(scriptPath, instance.origin + '/').pathname
   const bundle = await get(instance, bundlePath)
-  return bundle.status === 200 && bundle.text.includes('古籍识别，不止于文本') &&
-    bundle.text.includes('开始预览') && bundle.text.includes('下载数据集') &&
+  return bundle.status === 200 && bundle.text.includes('古籍數字化，不止於文本') &&
+    bundle.text.includes('開始預覽') && bundle.text.includes('下載數據集') &&
     bundle.text.includes('kxzd-download-datasets')
 }
 const getJson = async (instance, path) => (await fetch(instance.origin + path)).json()

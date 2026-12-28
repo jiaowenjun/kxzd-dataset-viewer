@@ -5,7 +5,7 @@ import { checkedJpeg, originalQueue } from './originals'
 
 const originals = originalQueue(async (url, signal) => {
   const response = await fetch(url, { signal, priority: 'low' })
-  if (!response.ok) throw new Error('高清原图读取失败')
+  if (!response.ok) throw new Error('高清原圖讀取失敗')
   return response.blob()
 })
 
@@ -108,7 +108,7 @@ export function ProgressiveScan({ entry, directory, next, previewReady, previewF
       }} onError={() => setFailed(true)} />}
     {failed && <button className="retry-original" type="button"
       onClick={() => { originals.retain(); setSrc(''); setFailed(false); setAttempt(n => n + 1) }}>
-      重试高清原图
+      重試高清原圖
     </button>}
   </>
 }

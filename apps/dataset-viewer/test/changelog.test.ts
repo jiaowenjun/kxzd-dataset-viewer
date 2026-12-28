@@ -70,8 +70,8 @@ test('the changelog dialog renders every version with its update items', () => {
     ],
     onClose: () => {},
   }))
-  match(html, /<dialog\b[^>]*class="proof-dialog changelog-dialog"[^>]*aria-label="版本更新日志"/)
-  match(html, /aria-label="关闭版本更新日志"/)
+  match(html, /<dialog\b[^>]*class="proof-dialog changelog-dialog"[^>]*aria-label="版本更新日誌"/)
+  match(html, /aria-label="關閉版本更新日誌"/)
   const headings = [...html.matchAll(/<h3>(.*?)<\/h3>/gs)]
   deepEqual(headings.map(([, heading]) => heading.replace(/<[^>]+>/g, '')), ['v0.2.02026-12-31', 'v0.1.92026-12-30'])
   match(headings[0][1], /<time dateTime="2026-12-31">/)

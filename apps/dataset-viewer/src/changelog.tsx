@@ -42,7 +42,7 @@ function ChangelogText({ text }: { text: string }) {
   return <>{parts.map((part, index) => index % 2 ? <code key={index}>{part}</code> : part)}</>
 }
 
-export function ChangelogDialog({ versions, onClose, label = '版本更新日志' }: {
+export function ChangelogDialog({ versions, onClose, label = '版本更新日誌' }: {
   versions: readonly ChangelogVersion[]
   onClose: () => void
   /** 弹窗标题，应用与数据集两处日志共用此组件。 */
@@ -70,7 +70,7 @@ export function ChangelogDialog({ versions, onClose, label = '版本更新日志
         <header>
           <History aria-hidden="true" size={17} />
           <h2>{label}</h2>
-          <button type="button" aria-label={`关闭${label}`} onClick={close}><X size={18} /></button>
+          <button type="button" aria-label={`關閉${label}`} onClick={close}><X size={18} /></button>
         </header>
         <div className="proof-body">
           <ol className="changelog-versions">

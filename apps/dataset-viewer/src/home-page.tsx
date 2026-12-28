@@ -19,8 +19,8 @@ const READER_URL = '?page=312'
 const DOWNLOAD_DATASET_EVENT = 'kxzd-download-datasets'
 // 第 312 页同时具备大字、小字和书名框，供首页演示各图层。
 const PREVIEW_URL = '?page=312&view=preview'
-const OCR_MODES = [['layout', '排版'], ['text', '纯文本']] as const
-const OUTLINE_MODES = [['largeGlyph', '大字'], ['smallGlyph', '小字'], ['bookTitle', '书名']] as const
+const OCR_MODES = [['layout', '排版'], ['text', '純文本']] as const
+const OUTLINE_MODES = [['largeGlyph', '大字'], ['smallGlyph', '小字'], ['bookTitle', '書名']] as const
 
 type DownloadPlatform = 'mac' | 'windows' | 'other'
 type DownloadTarget = { href: string; site?: string; icon?: string }
@@ -60,7 +60,7 @@ async function fetchJson(url: string, fetcher: FetchLike): Promise<unknown> {
     signal: AbortSignal.timeout?.(4000),
     referrerPolicy: 'no-referrer',
   })
-  if (!response.ok) throw new Error(`请求失败：${response.status}`)
+  if (!response.ok) throw new Error(`請求失敗：${response.status}`)
   return response.json()
 }
 
@@ -109,9 +109,9 @@ function DownloadLink() {
 
   const dataset = platform === 'other'
   const title = {
-    other: download?.site && `在 ${download.site} 下载数据集`,
-    windows: 'Windows x64 安装包（NSIS）',
-    mac: '仅适用于 Apple Silicon，需 macOS 13.3 或更高版本（DMG）',
+    other: download?.site && `在 ${download.site} 下載數據集`,
+    windows: 'Windows x64 安裝包（NSIS）',
+    mac: '僅適用於 Apple Silicon，需 macOS 13.3 或更高版本（DMG）',
   }[platform]
   return (
     <a
@@ -140,7 +140,7 @@ function DownloadLink() {
           <path d="M788.1 340.9c-5.8 4.5-108.2 62.2-108.2 190.5 0 148.4 130.3 200.9 134.2 202.2-.6 3.2-20.7 71.9-68.7 141.9-42.8 61.6-87.5 123.1-155.5 123.1s-85.5-39.5-164-39.5c-76.5 0-103.7 40.8-165.9 40.8s-105.6-57-155.5-127C46.7 790.7 0 663 0 541.8c0-194.4 126.4-297.5 250.8-297.5 66.1 0 121.2 43.4 162.7 43.4 39.5 0 101.1-46 176.3-46 28.5 0 130.9 2.6 198.3 99.2zm-234-181.5c31.1-36.9 53.1-88.1 53.1-139.3 0-7.1-.6-14.3-1.9-20.1-50.6 1.9-110.8 33.7-147.1 75.8-28.5 32.4-55.1 83.6-55.1 135.5 0 7.8 1.3 15.6 1.9 18.1 3.2.6 8.4 1.3 13.6 1.3 45.4 0 102.5-30.4 135.5-71.3z" />
         </svg>
       )}
-      {waiting && !href ? '正在获取下载链接…' : dataset ? '下载数据集' : '下载客户端'}
+      {waiting && !href ? '正在獲取下載連結…' : dataset ? '下載數據集' : '下載客戶端'}
     </a>
   )
 }
@@ -186,15 +186,15 @@ function ReaderPreview() {
         </span>
         <div className="home-preview__controls">
           <div className="home-preview__field">
-            <span className="home-preview__label">线框标注</span>
-            <ButtonGroup className="home-preview__control-group home-preview__outline" aria-label="线框显示类别">
+            <span className="home-preview__label">線框標註</span>
+            <ButtonGroup className="home-preview__control-group home-preview__outline" aria-label="線框顯示類別">
               {OUTLINE_MODES.map(([mode, label]) => {
                 const selected = outline.selected === mode
                 const available = outline.available.includes(mode)
                 return (
                   <Button key={mode} type="button" size="sm" variant={selected ? 'default' : 'ghost'}
                     disabled={!available} aria-pressed={selected} aria-controls="reader-preview"
-                    title={!available ? `${label}框线暂不可用` : selected ? `隐藏${label}框线` : `显示${label}框线`}
+                    title={!available ? `${label}框線暫不可用` : selected ? `隱藏${label}框線` : `顯示${label}框线`}
                     onClick={() => frame.current?.contentWindow?.postMessage({ type: SELECT_PREVIEW_OUTLINE, mode }, window.location.origin)}>
                     {label}
                   </Button>
@@ -203,14 +203,14 @@ function ReaderPreview() {
             </ButtonGroup>
           </div>
           <div className="home-preview__field">
-            <span className="home-preview__label">文本标注</span>
-            <ButtonGroup className="home-preview__control-group home-preview__ocr" aria-label="OCR 显示模式">
+            <span className="home-preview__label">文本標註</span>
+            <ButtonGroup className="home-preview__control-group home-preview__ocr" aria-label="OCR 顯示模式">
               {OCR_MODES.map(([mode, label]) => {
                 const selected = ocr.selected === mode
                 return (
                   <Button key={mode} type="button" size="sm" variant={selected ? 'default' : 'ghost'}
                     disabled={!ocr.available} aria-pressed={selected} aria-controls="reader-preview"
-                    title={!ocr.available ? 'OCR 文本暂不可用' : selected ? '隐藏 OCR 面板' : `显示${label}`}
+                    title={!ocr.available ? 'OCR 文本暫不可用' : selected ? '隱藏 OCR 面板' : `顯示${label}`}
                     onClick={() => frame.current?.contentWindow?.postMessage({ type: SELECT_PREVIEW_OCR, mode }, window.location.origin)}>
                     {label}
                   </Button>
@@ -221,7 +221,7 @@ function ReaderPreview() {
         </div>
       </figcaption>
       <div className="home-preview__stage">
-        <iframe ref={frame} id="reader-preview" src={PREVIEW_URL} title="康熙字典阅读器实时预览" loading="lazy" />
+        <iframe ref={frame} id="reader-preview" src={PREVIEW_URL} title="康熙字典閱讀器實時預覽" loading="lazy" />
       </div>
     </figure>
   )
@@ -241,11 +241,11 @@ export function HomePage({ desktop = false }: { desktop?: boolean }) {
       <SiteHeader active="home" />
 
       <section className="home-hero" aria-labelledby="home-title">
-        <h1 id="home-title">古籍识别，不止于文本</h1>
-        <p className="home-subtitle">行款、字格、书名框全方位标注，字体复刻还原古籍之美。</p>
+        <h1 id="home-title">古籍數字化，不止於文本</h1>
+        <p className="home-subtitle">界行、字格、書名框全面標註，以復刻字體還原古籍之美。</p>
         <div className="home-actions">
           <a className="home-button home-button--primary" href={READER_URL}>
-            {desktop ? '开始预览' : '在线预览'}
+            {desktop ? '開始預覽' : '在線預覽'}
             <ArrowRight aria-hidden size={17} />
           </a>
           {desktop && (
@@ -255,7 +255,7 @@ export function HomePage({ desktop = false }: { desktop?: boolean }) {
               onClick={openDatasetDownloader}
             >
               <Download aria-hidden size={17} />
-              下载数据集
+              下載數據集
             </button>
           )}
           {!desktop && <DownloadLink />}
@@ -265,19 +265,19 @@ export function HomePage({ desktop = false }: { desktop?: boolean }) {
       <ReaderPreview />
 
       <footer className="home-footer">
-        <button type="button" className="home-footer__version" aria-label="查看版本更新日志"
+        <button type="button" className="home-footer__version" aria-label="查看版本更新日誌"
           onClick={() => setChangelogOpen(true)}>
           v{import.meta.env.VITE_APP_VERSION}
         </button>
         <span aria-hidden>·</span>
-        <button type="button" className="home-footer__version" aria-label="查看数据集版本更新日志"
+        <button type="button" className="home-footer__version" aria-label="查看數據集版本更新日誌"
           onClick={() => setDatasetChangelogOpen(true)}>
-          {`数据集 v${import.meta.env.VITE_DATASET_VERSION}`}
+          {`數據集 v${import.meta.env.VITE_DATASET_VERSION}`}
         </button>
       </footer>
       {changelogOpen && <ChangelogDialog versions={CHANGELOG_VERSIONS} onClose={() => setChangelogOpen(false)} />}
       {datasetChangelogOpen && (
-        <ChangelogDialog label="数据集版本更新日志" versions={DATASET_CHANGELOG_VERSIONS}
+        <ChangelogDialog label="數據集版本更新日誌" versions={DATASET_CHANGELOG_VERSIONS}
           onClose={() => setDatasetChangelogOpen(false)} />
       )}
     </main>

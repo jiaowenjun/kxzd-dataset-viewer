@@ -8,9 +8,9 @@ import { useToolbarMenu } from './use-toolbar-menu'
 
 // 适配方式互斥，单选项标明当前是哪一种；「按纸张缩放」即数值倍数 1。手动缩放后没有选中项。
 const fitModes = [
-  { value: 'frame', label: '按版框缩放' },
-  { value: 'page', label: '按纸张缩放' },
-  { value: 'actual', label: '实际尺寸' },
+  { value: 'frame', label: '按版框縮放' },
+  { value: 'page', label: '按紙張縮放' },
+  { value: 'actual', label: '實際尺寸' },
 ]
 const toZoom = (value: string): ScanZoom => value === 'page' ? 1 : value as Exclude<ScanZoom, number>
 
@@ -29,15 +29,15 @@ export function ZoomControls({ sizing, open, onMenuOpenChange }: {
   const fitMode = typeof zoom === 'number' ? (zoom === 1 ? 'page' : '') : zoom
   const menu = useToolbarMenu(open, onMenuOpenChange)
   return (
-    <ButtonGroup className="zoom-group" aria-label="缩放">
-      <Button type="button" variant="outline" size="icon-sm" aria-label="缩小" title="缩小" disabled={smaller === ratio}
+    <ButtonGroup className="zoom-group" aria-label="縮放">
+      <Button type="button" variant="outline" size="icon-sm" aria-label="縮小" title="縮小" disabled={smaller === ratio}
         onClick={() => changeZoom(smaller)}>
         <ZoomOut className="size-4" />
       </Button>
       <DropdownMenu open={menu.open} onOpenChange={menu.onOpenChange}>
         <DropdownMenuTrigger asChild>
           <Button type="button" variant="outline" size="sm" className="zoom-percent"
-            aria-label={`当前缩放 ${percent}%，点击选择缩放方式`} title="缩放方式">
+            aria-label={`當前縮放 ${percent}%，點擊選擇縮放方式`} title="縮放方式">
             {percent}%
           </Button>
         </DropdownMenuTrigger>

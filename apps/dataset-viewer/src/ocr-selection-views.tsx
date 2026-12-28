@@ -141,7 +141,7 @@ export function PlainText({ paneProps, ocr, range, marks, menuOpen, setMenuOpen,
   // 搜索在同一页的其余几处命中：衬在测量层里（readonly-caret.ts），点上去就切换成选中那一处；随选区一起收起。
   useLayoutEffect(() => { caret.current?.setMarks(marks ?? []) }, [marks])
 
-  return <section className="ocr-pane" aria-label="OCR 纯文本" data-touch-selection={touch || undefined} {...paneProps}
+  return <section className="ocr-pane" aria-label="OCR 純文本" data-touch-selection={touch || undefined} {...paneProps}
     onClick={event => { if (event.target === event.currentTarget) onChange(null) }}>
     <textarea ref={field} className="ocr-text" aria-label="OCR 文本" readOnly spellCheck={false} value={ocr.text}
       onKeyDown={event => { if (event.key === 'Escape') setMenuOpen(false) }} />

@@ -18,7 +18,7 @@ async function saveCorrectionRecord(page: number, range: OcrRange, place: TocPla
       location: { volume: place.volume ?? '', radical: place.radical ?? '', headword: place.headword ?? '' },
     }),
   })
-  if (!response.ok) throw new Error(`勘误记录提交失败（${response.status}）`)
+  if (!response.ok) throw new Error(`勘誤記錄提交失敗（${response.status}）`)
 }
 
 type ProofreadProps = {
@@ -72,7 +72,7 @@ export function ProofreadDialog({ scan, data, range, missingCoordinates, directo
       setSubmitted(true)
     }).catch(error => {
       const message = error instanceof Error ? error.message : String(error)
-      setSubmitError(message || '勘误记录提交失败')
+      setSubmitError(message || '勘誤記錄提交失敗')
     }).finally(() => {
       setSubmitting(false)
     })
@@ -83,7 +83,7 @@ export function ProofreadDialog({ scan, data, range, missingCoordinates, directo
   }, [])
 
   return (
-    <dialog ref={dialog} className="proof-dialog" role="dialog" aria-label="勘误"
+    <dialog ref={dialog} className="proof-dialog" role="dialog" aria-label="勘誤"
       onClose={onClose} onClick={event => {
         event.stopPropagation()
         if (event.target === event.currentTarget) event.currentTarget.close()
@@ -91,9 +91,9 @@ export function ProofreadDialog({ scan, data, range, missingCoordinates, directo
       <div className="proof-panel">
         <header>
           <PencilLine aria-hidden="true" size={17} />
-          <h2>勘误</h2>
-          <span>第 {data.page} 页</span>
-          <button type="button" aria-label="关闭勘误" onClick={() => dialog.current?.close()}><X size={18} /></button>
+          <h2>勘誤</h2>
+          <span>第 {data.page} 頁</span>
+          <button type="button" aria-label="關閉勘誤" onClick={() => dialog.current?.close()}><X size={18} /></button>
         </header>
         <div className="proof-body">
           <SelectionCrops pageId={pageId(data.page)} range={range} reader={{ data, scan, location }}
@@ -106,7 +106,7 @@ export function ProofreadDialog({ scan, data, range, missingCoordinates, directo
             </div>
           </form>
         </div>
-        {missingCoordinates && <p>部分字格缺少原图坐标</p>}
+        {missingCoordinates && <p>部分字格缺少原圖坐標</p>}
       </div>
     </dialog>
   )

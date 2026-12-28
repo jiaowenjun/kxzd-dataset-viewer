@@ -52,7 +52,7 @@ for (const first of ['scan', 'annotation']) {
     const page = await foreground
     equal(page.entry.page, 330)
     equal(page.scan?.naturalWidth, 30)
-    equal(page.annotations.status, '此页暂无标注')
+    equal(page.annotations.status, '此頁暫無標註')
     deepEqual(calls.sort(), ['/330.jpg', '/330.json'])
     equal(await queue.get(330), page)
   })
@@ -69,7 +69,7 @@ test('a skipped page cannot publish even if its decode finishes after the jump',
   decoded.resolve()
   await rejects(skipped, { name: 'AbortError' })
   equal((await jumped).entry.page, 331)
-  await rejects(queue.get(329), /不在当前页目/)
+  await rejects(queue.get(329), /不在當前頁目/)
 })
 
 test('failed speculative reads can be retried and missing scans do not mask annotation errors', async t => {
@@ -78,7 +78,7 @@ test('failed speculative reads can be retried and missing scans do not mask anno
   const queue = desktopPages(directory(), '/')
   const failed = await queue.get(330, true)
   equal(failed.scan, null)
-  equal(failed.annotations.status, '标注读取失败')
+  equal(failed.annotations.status, '標註讀取失敗')
   offline = false
   equal((await queue.get(330)).scan?.naturalHeight, 40)
   equal(calls.filter(path => path.endsWith('.jpg')).length, 2)
@@ -107,7 +107,7 @@ test('a mismatched annotation is not overlaid on a valid scan', async t => {
   const page = await desktopPages(directory(), '/').get(330)
   equal(page.scan?.naturalWidth, 30)
   equal(page.annotations.data, null)
-  equal(page.annotations.status, '标注与原图不符')
+  equal(page.annotations.status, '標註與原圖不符')
 })
 
 test('a stalled local scan times out without holding back usable text', { timeout: 2000 }, async t => {
@@ -179,7 +179,7 @@ test('a turn that times out with neither pane ready cannot replace the visible p
   const turn = desktopPages(directory(), '/').get(330)
   await started.promise
   t.mock.timers.tick(15_000)
-  await rejects(turn, /330.*超时/)
+  await rejects(turn, /330.*超時/)
 })
 
 test('only immutable compressed scans are reused, for three recent entries in one directory', async t => {

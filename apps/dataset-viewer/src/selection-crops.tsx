@@ -46,20 +46,20 @@ const noCells: ReadonlySet<string> = new Set()
 async function loadCropPage(page: number, signal: AbortSignal): Promise<LoadedPage> {
   const directory = await loadDirectory(signal)
   const entry = await directory.lookup(page)
-  if (entry.page !== page) throw new Error('找不到对应的页面 ID')
+  if (entry.page !== page) throw new Error('找不到對應的頁面 ID')
   const { data, status } = await loadAnnotations(entry, path => import.meta.env.BASE_URL + path, signal)
-  if (!data) throw new Error(status || '页面标注尚未载入')
+  if (!data) throw new Error(status || '頁面標註尚未載入')
   return { data, entry, directory }
 }
 
 function CropError({ message }: { message: string }) {
-  return <p className="proof-crop-message" role="alert">无法还原选区：{message}</p>
+  return <p className="proof-crop-message" role="alert">無法還原選區：{message}</p>
 }
 
 export function SelectionCrops(props: SelectionCropsProps) {
   const { reader, pageId: id } = props
   if (!/^kwyd-\d{5}$/.test(id) || (reader && pageId(reader.data.page) !== id)) {
-    return <CropError message="页面 ID 无效或与页码不一致" />
+    return <CropError message="頁面 ID 無效或與頁碼不一致" />
   }
   return reader
     ? <CropView {...props} page={reader} />
@@ -87,10 +87,10 @@ function PageSelection(props: SelectionCropsProps) {
     ? tocPlace(tocForDirectory(bookToc, directory).toc, loaded.data.page) : {}, [directory, loaded, showTitle])
   const headword = useSelectionHeadword(showTitle ? loaded?.data : undefined, range.start, directory)
   if (typeof result === 'string') return <CropError message={result} />
-  if (!loaded) return <p className="proof-crop-message" role="status">正在加载对比图…</p>
+  if (!loaded) return <p className="proof-crop-message" role="status">正在載入對比圖…</p>
   const { data, entry } = loaded
   const path = entry.original ?? entry.image
-  if (mode !== 'rendered' && !path) return <CropError message="页面没有可用的原图" />
+  if (mode !== 'rendered' && !path) return <CropError message="頁面沒有可用的原圖" />
   return <CropView {...props} page={{
     data, scan: import.meta.env.BASE_URL + path, location: { ...place, headword },
   }} />
@@ -111,23 +111,23 @@ function prepareCrops(data: ScanAnnotations, range: OcrRange, mode: SelectionCro
   expectedText?: string, originalText?: string) {
   const { ocr, layout, page } = data
   const { start, end } = range
-  if (!ocr) return '页面没有可用的 OCR 标注'
-  if (!layout && mode !== 'original') return '页面没有可用的排版标注'
+  if (!ocr) return '頁面沒有可用的 OCR 標註'
+  if (!layout && mode !== 'original') return '頁面沒有可用的排版標註'
   if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start >= end || end > ocr.text.length) {
-    return '选区范围无效'
+    return '選區範圍無效'
   }
-  if (expectedText !== undefined && ocr.text.slice(start, end) !== expectedText) return '保存的选区文本与当前页面 OCR 不一致'
+  if (expectedText !== undefined && ocr.text.slice(start, end) !== expectedText) return '保存的選區文本與當前頁面 OCR 不一致'
   const selection = projectSelection(ocr, range)
-  if (!selection.cellIds.size) return '选区没有可还原的字格'
+  if (!selection.cellIds.size) return '選區沒有可還原的字格'
   const proof = proofreadSelection(ocr, layout, selection)
   const selected = proof.layout && cropLayout(proof.layout, proof.cellIds)
   // 单列紧贴字格裁切。跨列时两侧均保留十分之一格，并压暗选区外的内容。
   const focus = !!selected && !singleColumn(selected)
   const padding = focus ? 0.1 : 0
   const scan = mode === 'rendered' ? null : cropBounds(proof.scanPolygons, data, data.width / 20 * padding)
-  if (mode !== 'rendered' && !scan) return '选区没有可生成的原图裁片'
+  if (mode !== 'rendered' && !scan) return '選區沒有可生成的原圖裁片'
   const bounds = mode === 'original' || !selected ? null : renderBounds(page, selected, padding)
-  if (mode !== 'original' && !bounds) return '选区没有可生成的排版裁片'
+  if (mode !== 'original' && !bounds) return '選區沒有可生成的排版裁片'
   const render = bounds && selected && proof.layout && {
     bounds,
     cells: renderCellPolygons(page, selected, proof.cellIds),
@@ -226,14 +226,14 @@ function CropView({ page, range, mode = 'both', showTitle = true, markedCellIds,
   const common = { height, onToggle: onToggleMark }
   return (
     <div className="selection-crops">
-      {showTitle && parts.length > 0 && <aside className="proof-location" aria-label={`选中文字所在位置：${parts.join('·')}`}>
+      {showTitle && parts.length > 0 && <aside className="proof-location" aria-label={`選中文字所在位置：${parts.join('·')}`}>
         {parts.map((part, index) => <Fragment key={index}>
           {index > 0 && <span className="proof-location-sep" aria-hidden="true">·</span>}
           <span>{part}</span>
         </Fragment>)}
       </aside>}
-      {scan && <CropFigure {...common} marked={marked} bounds={scan} cells={proof.scanCells} label="原图裁片"
-        caption={showCaptions ? '原图' : undefined}>
+      {scan && <CropFigure {...common} marked={marked} bounds={scan} cells={proof.scanCells} label="原圖裁片"
+        caption={showCaptions ? '原圖' : undefined}>
         <ScanCrop source={source} page={data} bounds={scan} polygons={proof.scanPolygons} focus={focus} />
       </CropFigure>}
       {/* 渲染图对比：给 originalText（修复前文本）时替换进当前排版当修复前、该页当前标注当修复后；
@@ -245,8 +245,8 @@ function CropView({ page, range, mode = 'both', showTitle = true, markedCellIds,
             ? index ? noCells : new Set([...marked].filter(id => !diffCells.has(id)))
             : marked}
           diff={before ? diffCells : undefined}
-          label={index ? '修复后渲染图裁片' : before ? '修复前渲染图裁片' : '渲染图裁片'}
-          caption={showCaptions ? (index ? '修订后' : '修订前') : undefined}>
+          label={index ? '修復後渲染圖裁片' : before ? '修復前渲染圖裁片' : '渲染圖裁片'}
+          caption={showCaptions ? (index ? '修訂後' : '修訂前') : undefined}>
           <div className="proof-sheet" style={{
             transform: `scale(var(--crop-scale)) translate(${-render.bounds.x}px, ${-render.bounds.y}px)`,
           }}>

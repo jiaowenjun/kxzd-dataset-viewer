@@ -46,10 +46,10 @@ type CorrectionCollectionResponse = {
 
 async function readCorrectionRecords(signal: AbortSignal) {
   const response = await fetch(import.meta.env.BASE_URL + '__app/corrections', { signal, cache: 'no-store' })
-  if (!response.ok) throw new Error(`勘误记录读取失败（${response.status}）`)
+  if (!response.ok) throw new Error(`勘誤記錄讀取失敗（${response.status}）`)
   const payload = await response.json() as CorrectionCollectionResponse
   if (payload.schemaVersion !== 'kxzd-correction-record/v7' || payload.rangeEncoding !== 'utf-16-half-open'
-    || !Array.isArray(payload.records)) throw new Error('勘误记录格式或版本无效')
+    || !Array.isArray(payload.records)) throw new Error('勘誤記錄格式或版本無效')
   return payload.records
 }
 
@@ -57,7 +57,7 @@ export async function submitCorrectionRecord(input: Omit<CorrectionRecord, 'id' 
   const response = await fetch(import.meta.env.BASE_URL + '__app/corrections', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
   })
-  if (!response.ok) throw new Error(`勘误记录提交失败（${response.status}）`)
+  if (!response.ok) throw new Error(`勘誤記錄提交失敗（${response.status}）`)
   return response.json() as Promise<CorrectionRecord>
 }
 
@@ -165,10 +165,10 @@ export function diffCorrectionMarks(original: string, revised: string, markedSpa
 const STATUSES = {
   unresolved: { label: '待修', tone: 'open', icon: Clock3 },
   resolved: { label: '已修', tone: 'resolved', icon: Check },
-  rejected: { label: '驳回', tone: 'rejected', icon: CircleX },
+  rejected: { label: '駁回', tone: 'rejected', icon: CircleX },
 } as const
-const STATUS_FILTERS = [['all', '全部'], ['unresolved', '待修'], ['resolved', '已修'], ['rejected', '驳回']] as const
-const SORTS = [['page', '页码'], ['time', '日期']] as const
+const STATUS_FILTERS = [['all', '全部'], ['unresolved', '待修'], ['resolved', '已修'], ['rejected', '駁回']] as const
+const SORTS = [['page', '頁碼'], ['time', '日期']] as const
 
 /** 列表行里的状态标记只留图标（title/aria-label 兜底说明），详情弹窗头部仍带文字。 */
 function StatusBadge({ status, iconOnly }: { status: CorrectionStatus; iconOnly?: boolean }) {
@@ -216,19 +216,19 @@ function CorrectionRow({ record, onOpen }: {
       <button type="button" className="correction-row" onClick={onOpen}>
         <span className="correction-row__title">
           <span className="correction-row__text">
-            {revised && <span className="correction-row__side">修订前</span>}
+            {revised && <span className="correction-row__side">修訂前</span>}
             <MarkedText text={record.original} marks={marks.original} />
             {/* 已修订的记录第二行是修订后的当前页文本（selectedText），换行与修复前的 original 上下对比，
                 两行行首各带「修订前/修订后」小字提示。
                 逐字标记：真正改过的字主题色（上行波浪线、下行横线）；提交者标了但没改的字只在上行保留浅红波浪线。 */}
             {revised && <>
-              <br /><span className="correction-row__revised"><span className="correction-row__side">修订后</span><MarkedText text={record.selectedText} marks={marks.revised} /></span>
+              <br /><span className="correction-row__revised"><span className="correction-row__side">修訂後</span><MarkedText text={record.selectedText} marks={marks.revised} /></span>
             </>}
           </span>
           <StatusBadge status={record.status} iconOnly />
         </span>
         <span className="correction-row__meta">
-          <span>{record.page} 页</span>
+          <span>{record.page} 頁</span>
           <span className="correction-row__date">
             {formatCorrectionDate(record.submittedAt)}
             {record.resolvedAt && ` · ${formatCorrectionDate(record.resolvedAt)}`}
@@ -249,7 +249,7 @@ function CorrectionDialog({ record, onClose }: {
   }, [])
 
   return (
-    <dialog ref={dialog} className="proof-dialog correction-record-dialog" aria-label="勘误详情"
+    <dialog ref={dialog} className="proof-dialog correction-record-dialog" aria-label="勘誤詳情"
       onClose={onClose} onClick={event => {
         event.stopPropagation()
         if (event.target === event.currentTarget) event.currentTarget.close()
@@ -257,20 +257,20 @@ function CorrectionDialog({ record, onClose }: {
       <div className="proof-panel correction-record-panel">
         <header>
           <PencilLine aria-hidden="true" size={17} />
-          <h2>勘误详情</h2>
-          <span>第 {record.page} 页</span>
+          <h2>勘誤詳情</h2>
+          <span>第 {record.page} 頁</span>
           <StatusBadge status={record.status} />
-          <button type="button" aria-label="关闭勘误详情" onClick={() => dialog.current?.close()}><X size={18} /></button>
+          <button type="button" aria-label="關閉勘誤詳情" onClick={() => dialog.current?.close()}><X size={18} /></button>
         </header>
         <div className="proof-body">
           {pageId(record.page) !== record.pageId
-            ? <p role="alert">无法还原选区：勘误记录的页面 ID 与页码不一致</p>
+            ? <p role="alert">無法還原選區：勘誤記錄的頁面 ID 與頁碼不一致</p>
             : <SelectionCrops pageId={record.pageId} range={record.range} expectedText={record.selectedText}
                 markedCellIds={record.markedCellIds} showCaptions
                 originalText={record.status === 'resolved' ? record.original : undefined} />}
           <div className="proof-controls">
             <Button asChild variant="outline" size="sm">
-              <a href={readerSelectionHref(record, record.id)}>查看页面</a>
+              <a href={readerSelectionHref(record, record.id)}>查看頁面</a>
             </Button>
           </div>
         </div>
@@ -336,24 +336,24 @@ export function CorrectionsPage({ initialRecordId, initialFilters, records: give
     <main className="corrections-page">
       <SiteHeader active="corrections" />
       <section className="corrections-content">
-        <h1>勘误记录</h1>
+        <h1>勘誤記錄</h1>
         <div className="corrections-toolbar">
           <form className="corrections-search" role="search" onSubmit={event => event.preventDefault()}>
             <Search aria-hidden size={15} />
-            <input type="text" value={filters.q} placeholder="搜索文本或页码…" aria-label="搜索勘误记录"
+            <input type="text" value={filters.q} placeholder="搜索文本或頁碼…" aria-label="搜索勘誤記錄"
               onChange={event => changeFilters({ q: event.target.value }, true)} />
           </form>
           {/* 排序按钮组，同阅读页的「线框」分裂按钮：左段执行主要操作（带方向箭头，点一下翻转升序/降序），
               竖线分隔，右段箭头展开菜单选排序字段。 */}
           <ButtonGroup className="corrections-sort" aria-label="排序">
             <Button type="button" variant="outline" onClick={flipOrder}
-              aria-label={`按${sortLabel}${filters.order === 'asc' ? '升序' : '降序'}排列，点击改为${filters.order === 'asc' ? '降序' : '升序'}`}>
+              aria-label={`按${sortLabel}${filters.order === 'asc' ? '升序' : '降序'}排列，點擊改為${filters.order === 'asc' ? '降序' : '升序'}`}>
               {filters.order === 'asc' ? <ArrowUp aria-hidden /> : <ArrowDown aria-hidden />}{sortLabel}
             </Button>
             <ButtonGroupSeparator />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button type="button" variant="outline" size="icon" aria-label="排序字段选项" title="排序字段">
+                <Button type="button" variant="outline" size="icon" aria-label="排序字段選項" title="排序字段">
                   <ChevronDown aria-hidden />
                 </Button>
               </DropdownMenuTrigger>
@@ -364,7 +364,7 @@ export function CorrectionsPage({ initialRecordId, initialFilters, records: give
               </DropdownMenuContent>
             </DropdownMenu>
           </ButtonGroup>
-          <nav className="corrections-tabs" aria-label="按状态筛选">
+          <nav className="corrections-tabs" aria-label="按狀態篩選">
             {STATUS_FILTERS.map(([status, label]) => {
               const Icon = status === 'all' ? null : STATUSES[status].icon
               return (
@@ -382,19 +382,19 @@ export function CorrectionsPage({ initialRecordId, initialFilters, records: give
         {source !== 'backend' && <div className={`corrections-notice${source === 'error' ? ' corrections-notice--warning' : ''}`} role="status">
           <PencilLine aria-hidden size={17} />
           <span>{source === 'loading'
-            ? '正在读取勘误记录…'
-            : `暂时无法读取勘误记录。${loadError ? `（${loadError}）` : ''}`}</span>
+            ? '正在讀取勘誤記錄…'
+            : `暫時無法讀取勘誤記錄。${loadError ? `（${loadError}）` : ''}`}</span>
         </div>}
-        {source === 'backend' && records.length === 0 && <p className="corrections-notice" role="status">暂无勘误记录</p>}
+        {source === 'backend' && records.length === 0 && <p className="corrections-notice" role="status">暫無勘誤記錄</p>}
         {source === 'backend' && records.length > 0 && visible.length === 0 && (
-          <p className="corrections-notice" role="status">没有符合条件的记录。
+          <p className="corrections-notice" role="status">沒有符合條件的記錄。
             <a href={correctionsHref()} onClick={event => {
               event.preventDefault()
               changeFilters({ status: 'all', q: '' })
-            }}>清除筛选</a>
+            }}>清除篩選</a>
           </p>)}
         {visible.length > 0 && (
-          <ul className="corrections-list" aria-label="勘误记录列表">
+          <ul className="corrections-list" aria-label="勘誤記錄列表">
             {visible.map(record => <CorrectionRow key={record.id} record={record} onOpen={() => selectRecord(record.id)} />)}
           </ul>)}
       </section>

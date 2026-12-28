@@ -111,13 +111,13 @@ export function TocMenu({ toc, available, page, open, onOpenChange, onSelect }: 
   return (
     <DropdownMenu open={menu.open} onOpenChange={menu.onOpenChange}>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" size="icon-sm" className="toc-button" aria-label="目录"
-          title="目录：按集、卷、部跳转">
+        <Button type="button" variant="ghost" size="icon-sm" className="toc-button" aria-label="目錄"
+          title="目錄：按集、卷、部跳轉">
           <ListTree />
         </Button>
       </DropdownMenuTrigger>
       {/* 菜单贴按钮左缘向下展开，窄窗口里自动避让；高度至多到视口的七成，其余在菜单内滚动。 */}
-      <DropdownMenuContent key={menu.key} ref={setList} className="toolbar-menu toc-menu" aria-label="目录" align="start" sideOffset={12} collisionPadding={12}
+      <DropdownMenuContent key={menu.key} ref={setList} className="toolbar-menu toc-menu" aria-label="目錄" align="start" sideOffset={12} collisionPadding={12}
         onCloseAutoFocus={menu.onCloseAutoFocus}>
         {staged.map((row, index) => {
           const branch = !!row.node.children
@@ -128,7 +128,7 @@ export function TocMenu({ toc, available, page, open, onOpenChange, onSelect }: 
               data-entering={row.state === 'entering' ? 'true' : undefined}
               data-removing={row.state === 'removing' ? 'true' : undefined}
               aria-expanded={branch ? row.open : undefined} aria-current={row.id === current ? 'page' : undefined}
-              title={missing ? '这一页不在当前的页目里' : undefined}
+              title={missing ? '這一頁不在當前的頁目裡' : undefined}
               onClick={event => twistie(event, row)} onKeyDown={event => sideKey(event, index)} onSelect={select(row)}>
               <span className="toc-twistie" aria-hidden="true">{branch && <ChevronRight className="size-4" />}</span>
               <span className="toc-label">{row.node.title}</span>

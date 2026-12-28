@@ -3,11 +3,10 @@ import { correctionsHref } from './reader-selection'
 import './site-header.css'
 
 export const VIEWER_REPOSITORY = 'https://github.com/jiaowenjun/kxzd-dataset-viewer'
-const SOURCE_EDITION_URL = 'https://www.shuge.org/view/kang_xi_zi_dian/'
 
 const SITE_LINKS = [
-  { id: 'home', label: '首页', href: '?' },
-  { id: 'corrections', label: '勘误', href: correctionsHref() },
+  { id: 'home', label: '首頁', href: '?' },
+  { id: 'corrections', label: '勘誤', href: correctionsHref() },
 ] as const
 
 function GitHubMark() {
@@ -22,18 +21,17 @@ function GitHubMark() {
 export function SiteHeader({ active }: { active: 'home' | 'corrections' }) {
   return (
     <header className="site-header">
-      <a className="site-brand" href={SOURCE_EDITION_URL} target="_blank" rel="noreferrer"
-        aria-label="打开书格上的康熙字典·武英殿刻本" title="书格上的康熙字典·武英殿刻本">
+      <div className="site-brand">
         <img className="site-brand__mark" src={kangIcon} width="28" height="28" alt="" />
-        <span>康熙字典·武英殿刻本</span>
-      </a>
-      <nav className="site-nav" aria-label="站点导航">
+        <span>康熙字典版面數據集</span>
+      </div>
+      <nav className="site-nav" aria-label="站點導航">
         {SITE_LINKS.map(({ id, label, href }) => (
           <a key={id} className="site-nav__link" href={href} aria-current={id === active ? 'page' : undefined}>{label}</a>
         ))}
       </nav>
       <a className="site-github" href={VIEWER_REPOSITORY} target="_blank" rel="noreferrer"
-        aria-label="打开查看器 GitHub 仓库" title="查看器 GitHub 仓库">
+        aria-label="打開查看器 GitHub 倉庫" title="查看器 GitHub 倉庫">
         <GitHubMark />
       </a>
     </header>

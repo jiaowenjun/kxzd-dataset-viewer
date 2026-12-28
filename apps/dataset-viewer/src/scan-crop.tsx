@@ -91,6 +91,6 @@ export function ScanCrop({ source, page, bounds, polygons, focus }: {
       </div>
       <div className="proof-dim" style={{ maskImage }} />
     </>}
-    {failed && <span role="alert">原图加载失败</span>}
+    {failed && <span role="alert">原圖載入失敗</span>}
   </>
 }

@@ -66,7 +66,7 @@ export function desktopPages(directory: PageDirectory, base: string, dataset?: s
     })
     signal.throwIfAborted()
     const scan = decoded?.img ?? null
-    if (io.signal.aborted && !scan && !annotations.data) throw new Error(`第 ${page} 页读取超时，请重试`)
+    if (io.signal.aborted && !scan && !annotations.data) throw new Error(`第 ${page} 頁讀取超時，請重試`)
     recent.delete(entry)
     recent.set(entry, {
       blob: decoded?.blob,
@@ -74,7 +74,7 @@ export function desktopPages(directory: PageDirectory, base: string, dataset?: s
     })
     if (recent.size > 3) recent.delete(recent.keys().next().value!)
     // A transient disk error during prefetch must not become a cached failure.
-    if (speculative && ((!scan && entry.image) || annotations.status === '标注读取失败')) queue.retain()
+    if (speculative && ((!scan && entry.image) || annotations.status === '標註讀取失敗')) queue.retain()
     return { entry, scan, annotations }
   })
   return queue

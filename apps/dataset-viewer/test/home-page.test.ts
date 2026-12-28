@@ -24,10 +24,10 @@ test('the browse link opens page 312 and the embedded preview shows all outline 
   match(bar, /^<span class="home-preview__lights" aria-hidden="true">/)
   deepEqual([...bar.matchAll(/<span class="home-preview__light home-preview__light--([\w-]+)"><\/span>/g)].map(([, name]) => name), ['close', 'minimize', 'zoom'])
   const buttons = [...bar.matchAll(/<button\b([^>]*)>(.*?)<\/button>/gs)]
-  deepEqual(buttons.map(([, , label]) => label), ['大字', '小字', '书名', '排版', '纯文本'])
-  match(bar, /role="group"[^>]*aria-label="线框显示类别"/)
-  match(bar, /role="group"[^>]*aria-label="OCR 显示模式"/)
-  for (const [caption, name] of [['线框标注', '线框显示类别'], ['文本标注', 'OCR 显示模式']]) {
+  deepEqual(buttons.map(([, , label]) => label), ['大字', '小字', '書名', '排版', '純文本'])
+  match(bar, /role="group"[^>]*aria-label="線框顯示類別"/)
+  match(bar, /role="group"[^>]*aria-label="OCR 顯示模式"/)
+  for (const [caption, name] of [['線框標註', '線框顯示類別'], ['文本標註', 'OCR 顯示模式']]) {
     const at = bar.indexOf(caption)
     ok(at >= 0, `预览栏缺少「${caption}」说明`)
     ok(at < bar.indexOf(`aria-label="${name}"`), `「${caption}」应排在对应按钮组左边`)
@@ -56,16 +56,16 @@ test('the desktop home page starts preview and opens the downloader beside it', 
   const html = renderToStaticMarkup(createElement(HomePage, { desktop: true }))
   const actions = html.match(/<div class="home-actions">(.*?)<\/div>/s)?.[1]
   ok(actions)
-  match(actions, /<a [^>]*home-button--primary[^>]*href="\?page=312"[^>]*>开始预览/)
-  doesNotMatch(html, /在线预览/)
+  match(actions, /<a [^>]*home-button--primary[^>]*href="\?page=312"[^>]*>開始預覽/)
+  doesNotMatch(html, /在線預覽/)
   const buttons = [...actions.matchAll(/<button\b([^>]*)>(.*?)<\/button>/gs)]
   equal(buttons.length, 1)
   match(buttons[0][1], /class="home-button home-button--secondary"/)
   match(buttons[0][1], /type="button"/)
   match(buttons[0][2], /class="lucide lucide-download"/)
-  match(buttons[0][2], /下载数据集/)
-  match(html, /康熙字典阅读器实时预览/)
-  doesNotMatch(html, /下载客户端/)
+  match(buttons[0][2], /下載數據集/)
+  match(html, /康熙字典閱讀器實時預覽/)
+  doesNotMatch(html, /下載客戶端/)
 })
 
 test('the desktop download action opens the injected downloader', t => {
@@ -86,9 +86,9 @@ test('the home footer shows both injected versions, each opening its own changel
   const html = renderToStaticMarkup(createElement(HomePage))
   // 应用版本与数据集版本各是一个打开对应更新日志的按钮。
   equal(html.match(/<footer\b[^>]*>(.*?)<\/footer>/s)?.[1],
-    '<button type="button" class="home-footer__version" aria-label="查看版本更新日志">v9.9.9</button>' +
+    '<button type="button" class="home-footer__version" aria-label="查看版本更新日誌">v9.9.9</button>' +
     '<span aria-hidden="true">·</span>' +
-    '<button type="button" class="home-footer__version" aria-label="查看数据集版本更新日志">数据集 v0.0.4</button>')
+    '<button type="button" class="home-footer__version" aria-label="查看數據集版本更新日誌">數據集 v0.0.4</button>')
   doesNotMatch(html, /<dialog\b/)
 })
 
@@ -96,17 +96,18 @@ test('the top bar lists both site links and marks the home page as current', () 
   const html = renderToStaticMarkup(createElement(HomePage))
   const header = html.match(/<header\b[^>]*>(.*?)<\/header>/s)?.[1]
   ok(header)
-  match(header, /^<a class="site-brand" [^>]*href="https:\/\/www\.shuge\.org\/view\/kang_xi_zi_dian\/"/)
-  const nav = header.match(/<nav\b[^>]*aria-label="站点导航"[^>]*>(.*?)<\/nav>/s)?.[1]
+  match(header, /^<div class="site-brand">/)
+  doesNotMatch(html, /shuge\.org/)
+  const nav = header.match(/<nav\b[^>]*aria-label="站點導航"[^>]*>(.*?)<\/nav>/s)?.[1]
   ok(nav)
   deepEqual([...nav.matchAll(/<a [^>]*>.*?<\/a>/g)].map(([link]) => link), [
-    '<a class="site-nav__link" href="?" aria-current="page">首页</a>',
-    '<a class="site-nav__link" href="?view=corrections">勘误</a>',
+    '<a class="site-nav__link" href="?" aria-current="page">首頁</a>',
+    '<a class="site-nav__link" href="?view=corrections">勘誤</a>',
   ])
   const link = html.match(/<a [^>]*site-github[^>]*>/)?.[0]
   ok(link)
   equal(link.match(/href="([^"]+)"/)?.[1], 'https://github.com/jiaowenjun/kxzd-dataset-viewer')
-  match(link, /aria-label="打开查看器 GitHub 仓库"/)
+  match(link, /aria-label="打開查看器 GitHub 倉庫"/)
   doesNotMatch(html, /github\.com\/jiaowenjun\/kxzd-ocr-dataset/)
 })
 
@@ -115,13 +116,13 @@ const githubPage = 'https://github.com/jiaowenjun/kxzd-dataset-viewer/releases/l
 const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15'
 
 for (const [device, userAgent, maxTouchPoints, label] of [
-  ['Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 10, /下载客户端/],
-  ['macOS', mac, 0, /下载客户端/],
-  ['Linux', 'Mozilla/5.0 (X11; Linux x86_64)', 0, /下载数据集/],
-  ['iPad in desktop mode', mac, 5, /下载数据集/],
-  ['iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 5, /下载数据集/],
-  ['Android', 'Mozilla/5.0 (Linux; Android 15)', 5, /下载数据集/],
-  ['unknown platform', '', 0, /下载数据集/],
+  ['Windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 10, /下載客戶端/],
+  ['macOS', mac, 0, /下載客戶端/],
+  ['Linux', 'Mozilla/5.0 (X11; Linux x86_64)', 0, /下載數據集/],
+  ['iPad in desktop mode', mac, 5, /下載數據集/],
+  ['iPhone', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', 5, /下載數據集/],
+  ['Android', 'Mozilla/5.0 (Linux; Android 15)', 5, /下載數據集/],
+  ['unknown platform', '', 0, /下載數據集/],
 ] as const) {
   test(`the home action offers the appropriate link on ${device}`, t => {
     t.mock.getter(globalThis, 'navigator', () => ({ userAgent, maxTouchPoints }))

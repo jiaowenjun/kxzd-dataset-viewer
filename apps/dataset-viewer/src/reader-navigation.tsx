@@ -6,7 +6,7 @@ export function ReaderNavigation({ mode, pageNo }: { mode: ViewerMode; pageNo: n
   if (mode === 'preview') {
     return (
       <Button asChild variant="ghost" size="icon">
-        <a href={`?page=${pageNo}`} target="_top" aria-label="打开当前页阅读" title="打开当前页阅读">
+        <a href={`?page=${pageNo}`} target="_top" aria-label="打開當前頁閱讀" title="打開當前頁閱讀">
           <Maximize2 size={22} />
         </a>
       </Button>
@@ -15,7 +15,7 @@ export function ReaderNavigation({ mode, pageNo }: { mode: ViewerMode; pageNo: n
 
   return (
     <Button type="button" variant="ghost" size="icon" onClick={() => window.location.assign('./')}
-      aria-label="返回首页" title="返回首页">
+      aria-label="返回首頁" title="返回首頁">
       <ArrowLeft size={22} />
     </Button>
   )

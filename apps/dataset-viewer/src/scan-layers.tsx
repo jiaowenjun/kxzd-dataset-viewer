@@ -20,15 +20,15 @@ import { useToolbarMenu } from './use-toolbar-menu'
 import type { TocPlace } from './toc'
 
 const labels: Record<OutlineLayer, string> = {
-  frame: '内框线', body: '大字行', small: '小字行',
-  largeGlyph: '大字', circledGlyph: '带圈大字', smallGlyph: '小字', bookTitle: '书名',
+  frame: '內框線', body: '大字行', small: '小字行',
+  largeGlyph: '大字', circledGlyph: '帶圈大字', smallGlyph: '小字', bookTitle: '書名',
 }
 // 工具栏用一个「线框」分裂按钮收拢「版框 / 字格 / 行内格式」三组：左段只管线框的显隐，箭头展开的菜单按组陈列勾选
 // （显示线框时画哪几层），组名一行是整组勾选，下面缩进的是该组的分项勾选；绘制顺序另见 drawOrder。
 const groups: { key: string; name: string; layers: OutlineLayer[] }[] = [
   { key: 'frame', name: '版框', layers: ['frame', 'body', 'small'] },
   { key: 'glyph', name: '字格', layers: ['largeGlyph', 'smallGlyph'] },
-  { key: 'inline', name: '行内格式', layers: ['bookTitle', 'circledGlyph'] },
+  { key: 'inline', name: '行內格式', layers: ['bookTitle', 'circledGlyph'] },
 ]
 const layers = groups.flatMap(group => group.layers)
 const drawOrder: OutlineLayer[] = ['smallGlyph', 'body', 'small', 'largeGlyph', 'circledGlyph', 'bookTitle', 'frame']
@@ -55,8 +55,8 @@ export function useScanAnnotations(entry?: PageEntry, prepared?: DesktopPage) {
   const image: ImageSize | null | undefined = loaded !== undefined ? loaded : scan
     ? { width: scan.naturalWidth, height: scan.naturalHeight } : scan
   const mismatch = image && (!entry || !scanMatchesSize(image.original ? { ...entry, preview: undefined } : entry, image))
-  const status = mismatch ? '标注与原图不符'
-    : !entry?.image ? '暂无原图' : current?.status ?? '正在载入标注…'
+  const status = mismatch ? '標註與原圖不符'
+    : !entry?.image ? '暫無原圖' : current?.status ?? '正在載入標註…'
   const loading = !!entry?.image && !current && !mismatch
   // 外置卷暂不可用时，已通过清单校验的正文和排版仍能浏览。
   return { data: status ? null : current?.data, status, loading, image, onImage, scan }
@@ -80,7 +80,7 @@ export function SplitButton({ label, icon, pressed, disabled, menuDisabled, titl
   children: ReactNode
 }) {
   // 箭头段没有可用菜单时禁用，提示直接说明原因（与左段一致）。
-  const menuLabel = menuDisabled ? title : `${label}选项`
+  const menuLabel = menuDisabled ? title : `${label}選項`
   const menu = useToolbarMenu(open, onOpenChange)
   return (
     <ButtonGroup className="layer-split">
@@ -129,8 +129,8 @@ export function OutlineControls({ annotations, enabled, onChange, shown, onToggl
   }
   // 「线框」只管显隐：点亮即显示勾选的线框，再点全部隐藏，勾选原样保留。
   return (
-    <SplitButton label="线框" icon={<Frame />} pressed={shown} disabled={!available.length} menuDisabled={!available.length}
-      title={available.length ? (shown ? '隐藏全部线框' : '显示勾选的线框') : status || '暂无线框标注'}
+    <SplitButton label="線框" icon={<Frame />} pressed={shown} disabled={!available.length} menuDisabled={!available.length}
+      title={available.length ? (shown ? '隱藏全部線框' : '顯示勾選的線框') : status || '暫無線框標註'}
       onToggle={onToggle}
       open={open}
       // 菜单收起时清掉悬停预览，线框回到 visible 的状态。
@@ -142,12 +142,12 @@ export function OutlineControls({ annotations, enabled, onChange, shown, onToggl
         return (
           <Fragment key={group.key}>
             {index > 0 && <DropdownMenuSeparator />}
-            <DropdownMenuGroup aria-label={`${group.name}组线框`}>
+            <DropdownMenuGroup aria-label={`${group.name}組線框`}>
               {/* 组名是整组勾选：全勾选时打勾，部分勾选时画横线；点击补齐整组，已全勾选时整组取消。
                   悬停预览整组：只画这一组的线框，其余暂时隐藏（菜单里每一行勾没勾都预览，见下）。 */}
               <DropdownMenuCheckboxItem data-group={group.key} checked={all ? true : checked ? 'indeterminate' : false}
                 disabled={!groupAvailable.length}
-                title={groupAvailable.length ? (all ? `取消勾选${group.name}组线框` : `勾选${group.name}组线框`) : status || `暂无${group.name}标注`}
+                title={groupAvailable.length ? (all ? `取消勾選${group.name}組線框` : `勾選${group.name}組線框`) : status || `暫無${group.name}標註`}
                 onCheckedChange={() => setLayers(groupAvailable, !all)}
                 onPointerEnter={event => { if (groupAvailable.length && event.pointerType === 'mouse') onPreview(groupAvailable) }}
                 onPointerLeave={() => onPreview(null)}>
@@ -158,10 +158,10 @@ export function OutlineControls({ annotations, enabled, onChange, shown, onToggl
                 const active = !disabled && !!enabled[key]
                 // 内框线是人工标注时才注明来源；算法画的与其余各行一样只显示数量。
                 const source = key === 'frame' ? data?.frameSource : null
-                const detail = source === 'human' ? '人工标注' : data?.shapes[key].length
+                const detail = source === 'human' ? '人工標註' : data?.shapes[key].length
                 return (
                   <DropdownMenuCheckboxItem key={key} data-layer={key} checked={active} disabled={disabled}
-                    title={disabled ? status || `暂无${labels[key]}标注` : `${active ? '取消勾选' : '勾选'}${labels[key]}标注`}
+                    title={disabled ? status || `暫無${labels[key]}標註` : `${active ? '取消勾選' : '勾選'}${labels[key]}標註`}
                     onCheckedChange={() => { onChange({ ...enabled, [key]: !enabled[key] }) }}
                     // 悬停预览不论勾没勾：只画这一层的线框，其余暂时隐藏。
                     onPointerEnter={event => { if (!disabled && event.pointerType === 'mouse') onPreview([key]) }}
@@ -310,7 +310,7 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, ...props }: S
   const selectionProps = { paneProps, range, marks: others, onChange: setRange, menuOpen, setMenuOpen, onSearch, onProofread }
   return (
     <>
-      <section className="scan-pane" aria-label="原始扫描图" {...view.scan} onClick={pick} onDoubleClick={pick}
+      <section className="scan-pane" aria-label="原始掃描圖" {...view.scan} onClick={pick} onDoubleClick={pick}
         onMouseDown={event => { if (event.button === 0 && range && range.start !== range.end) event.preventDefault() }}>
         <ScanPage {...props} proofreading={!!proof} highlight={selection?.polygons} marks={marks?.polygons} />
       </section>
@@ -324,7 +324,7 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, ...props }: S
                 // 画哪几层与原图侧是同一份：勾选的层，或悬停预览的那一行。
                 layers={layers.filter(key => props.visible[key])}
                 viewport={viewport} zoom={zoom} fit={fit} />
-              : <div className="empty-page">此页暂无可用的排版数据</div>}
+              : <div className="empty-page">此頁暫無可用的排版數據</div>}
           </div>
         </LayoutSelection>
       )}
@@ -377,15 +377,15 @@ function ScanPage({ entry, directory, preview, next, annotations, visible, highl
 }) {
   const { data, image, onImage, scan } = annotations
   const [previewFailed, setPreviewFailed] = useState(scan === null)
-  const alt = `康熙字典第 ${entry.page} 页${entry.preview ? '扫描预览图' : '原始扫描图'}`
+  const alt = `康熙字典第 ${entry.page} 頁${entry.preview ? '掃描預覽圖' : '原始掃描圖'}`
   const progressive = scan === undefined || !!entry.preview || previewFailed
   if (!entry.image || (image === null && !entry.original)) {
-    return <div className="scan-missing">{entry.image ? '原始扫描图暂时无法载入' : '这一页没有原始扫描图'}</div>
+    return <div className="scan-missing">{entry.image ? '原始掃描圖暫時無法載入' : '這一頁沒有原始掃描圖'}</div>
   }
   return (
     <div className="scan-paper" style={sizing.paper}>
       {scan ? <DecodedScan scan={scan} alt={alt} />
-        : scan === null ? !image && <div className="scan-missing">原始扫描图暂时无法载入</div>
+        : scan === null ? !image && <div className="scan-missing">原始掃描圖暫時無法載入</div>
         : <img className="scan-image" src={previewUrl(entry)} fetchPriority="high" alt={alt}
           onLoad={({ currentTarget }) => onImage({ width: currentTarget.naturalWidth, height: currentTarget.naturalHeight })}
           onError={() => { setPreviewFailed(true); onImage(null) }}

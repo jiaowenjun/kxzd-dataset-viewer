@@ -81,7 +81,7 @@ export function pageDirectory(info: Omit<PageDirectory, 'lookup'>,
   const cache = new Map<number, Promise<PageEntry[]>>()
   const allowed = new Set(info.pages)
   return { ...info, async lookup(page) {
-    if (!allowed.has(page)) throw new Error(`第 ${page} 页不在当前页目`)
+    if (!allowed.has(page)) throw new Error(`第 ${page} 頁不在當前頁目`)
     const bucket = Math.floor(page / 100)
     let pending = cache.get(bucket)
     if (!pending) {
@@ -89,7 +89,7 @@ export function pageDirectory(info: Omit<PageDirectory, 'lookup'>,
       cache.set(bucket, pending)
     }
     const entry = (await pending).find(item => item.page === page)
-    if (!entry) throw new Error(`找不到第 ${page} 页`)
+    if (!entry) throw new Error(`找不到第 ${page} 頁`)
     return entry
   } }
 }
