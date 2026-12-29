@@ -101,7 +101,7 @@
   padding: 2px 8px;
   border: 0;
   border-radius: 999px;
-  color: var(--home-muted, var(--site-muted));
+  color: var(--site-muted);
   font-size: 12px;
   font-weight: 600;
   line-height: 1.4;
@@ -111,7 +111,7 @@
 }
 
 .site-locale button:not([data-state="on"]):hover {
-  color: var(--home-muted, var(--site-accent));
+  color: var(--site-accent);
 }
 
 .site-locale button:is([data-state="on"], [aria-pressed="true"]) {
