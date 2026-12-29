@@ -16,8 +16,8 @@ function annotation(page: number) {
   return value
 }
 
-const second = puaIndex.records.find(item => item.glyph_id === 'p0342-b5-l0-run-0-g7')!
-const one = annotation(342)
+const second = puaIndex.records.find(item => item.glyph_id === 'p0348-b5-l1-run-0-g15')!
+const repeatedPage = annotation(348)
 
 function sliceFor(id: string) {
   const item = puaIndex.records.find(record => record.glyph_id === id)
@@ -26,11 +26,11 @@ function sliceFor(id: string) {
 }
 
 test('repeated character uses its own cell', () => {
-  deepEqual(sliceFor('p0342-b4-l4-run-0-g7').range, { start: 198, end: 205 })
-  const s = sliceFor('p0342-b5-l0-run-0-g7')
-  deepEqual(s.range, { start: 212, end: 219 })
-  deepEqual(s.markedCellIds, ['cell-p0342-b5-l0-run-0-g7'])
-  equal(s.expectedText, '通丿乀\uE815乁見說')
+  deepEqual(sliceFor('p0348-b5-l1-run-0-g10').range, { start: 277, end: 284 })
+  const s = sliceFor('p0348-b5-l1-run-0-g15')
+  deepEqual(s.range, { start: 282, end: 289 })
+  deepEqual(s.markedCellIds, ['cell-p0348-b5-l1-run-0-g15'])
+  equal(s.expectedText, '重文乑\uE706\uE7B3音義')
 })
 
 test('page-local UTF-16 ranges keep whitespace and supplementary characters', () => {
@@ -63,26 +63,25 @@ test('page edges borrow only from the longer side on the same page', () => {
 test('page 310 needs no previous page even beside a supplementary character and a line break', () => {
   const item = { ...second, page: 310, page_id: 'kwyd-00310', glyph_id: 'first',
     context: { ...second.context, before: '𠊬', after: '甲乙丙丁戊', source_pages: [310] } }
-  const data = annotation(342)
   const cells = new Map([['target', { glyphId: 'first', sizeClass: 'small', start: 4, end: 5, points: null }]])
-  const page = { ...data, page: 310, ocr: { ...data.ocr!, text: ' 𠊬\n\uE815甲乙 丙丁戊己', cells } }
+  const page = { ...repeatedPage, page: 310, ocr: { ...repeatedPage.ocr!, text: ' 𠊬\n\uE706甲乙 丙丁戊己', cells } }
   const slice = resolvePuaContext(item, page)
-  equal(slice.expectedText, '𠊬\n\uE815甲乙 丙丁戊')
+  equal(slice.expectedText, '𠊬\n\uE706甲乙 丙丁戊')
   deepEqual(slice.range, { start: 1, end: 11 })
-  const short = { ...page, ocr: { ...page.ocr, text: ' 𠊬\n\uE815甲 ' } }
+  const short = { ...page, ocr: { ...page.ocr, text: ' 𠊬\n\uE706甲 ' } }
   const shortItem = { ...item, context: { ...item.context, after: '甲', complete: false } }
-  equal(resolvePuaContext(shortItem, short).expectedText, '𠊬\n\uE815甲')
+  equal(resolvePuaContext(shortItem, short).expectedText, '𠊬\n\uE706甲')
   throws(() => resolvePuaContext(shortItem, page))
 })
 
 test('reject an obsolete occurrence', () => {
-  const patches: Partial<PuaOccurrence>[] = [{ page_id: 'kwyd-00343' }, { glyph_id: 'missing' }, { character: '甲' },
+  const patches: Partial<PuaOccurrence>[] = [{ page_id: 'kwyd-00349' }, { glyph_id: 'missing' }, { character: '甲' },
     { font: 'large' }, { context: { ...second.context, after: '甲乙丙' } }]
-  for (const patch of patches) throws(() => resolvePuaContext({ ...second, ...patch }, one))
+  for (const patch of patches) throws(() => resolvePuaContext({ ...second, ...patch }, repeatedPage))
 })
 
 test('every readable occurrence produces a single verified context on its own page', () => {
-  equal(puaIndex.records.length, 244)
+  equal(puaIndex.records.length, 238)
   for (const item of puaIndex.records) {
     const result = resolvePuaContext(item, annotation(item.page))
     equal(result.markedCellIds.length, 1)
@@ -91,14 +90,13 @@ test('every readable occurrence produces a single verified context on its own pa
 })
 
 test('reject missing or mismatched OCR, unreadable pages and ambiguous glyph cells', () => {
-  const page = annotation(342)
-  throws(() => resolvePuaContext(second, { ...page, ocr: null }))
-  throws(() => resolvePuaContext(second, { ...page, page: 343 }))
+  throws(() => resolvePuaContext(second, { ...repeatedPage, ocr: null }))
+  throws(() => resolvePuaContext(second, { ...repeatedPage, page: 349 }))
   throws(() => resolvePuaContext({ ...second, page: 309, page_id: 'kwyd-00309' },
-    { ...page, page: 309 }))
-  const cells = new Map(page.ocr!.cells)
-  const cellId = 'cell-p0342-b5-l0-run-0-g7'
+    { ...repeatedPage, page: 309 }))
+  const cells = new Map(repeatedPage.ocr!.cells)
+  const cellId = 'cell-p0348-b5-l1-run-0-g15'
   cells.set('duplicate-cell', cells.get(cellId)!)
-  const ambiguous = { ...page, ocr: { ...page.ocr!, cells } }
+  const ambiguous = { ...repeatedPage, ocr: { ...repeatedPage.ocr!, cells } }
   throws(() => resolvePuaContext(second, ambiguous))
 })

@@ -50,15 +50,15 @@ const record = (id: string, patch: Partial<PuaOccurrence> = {}): PuaOccurrence =
 })
 
 test('one section per codepoint and one button per occurrence', () => {
-  for (const [font, sections, rows] of [['all', 192, 244], ['large', 2, 2], ['small', 191, 242]] as const) {
+  for (const [font, sections, rows] of [['all', 191, 238], ['large', 2, 2], ['small', 190, 236]] as const) {
     const html = render(font)
     equal(html.match(/class="pua-group"/g)?.length, sections)
     equal(html.match(/class="pua-row"/g)?.length, rows)
-    doesNotMatch(html, /第 62 頁|p0062-|<dialog\b|<canvas\b/)
+    doesNotMatch(html, /第 62 頁|p0062-|U\+E815|U\+20086|<dialog\b|<canvas\b/)
   }
   const html = render('all')
-  match(html, /<strong>192<\/strong>種碼位.*<strong>244<\/strong>次出現.*<strong>198<\/strong>頁有紀錄/s)
-  match(html, /全部<span[^>]*>244<\/span>.*大字<span[^>]*>2<\/span>.*小字<span[^>]*>242<\/span>/s)
+  match(html, /<strong>191<\/strong>種碼位.*<strong>238<\/strong>次出現.*<strong>194<\/strong>頁有紀錄/s)
+  match(html, /全部<span[^>]*>238<\/span>.*大字<span[^>]*>2<\/span>.*小字<span[^>]*>236<\/span>/s)
   const shared = html.split('data-codepoint="U+E816"')[1].split('</section>')[0]
   equal(shared.match(/class="pua-row"/g)?.length, 3)
   match(shared, /GujiWuyingdianPlane0.*第 766 頁.*第 1692 頁.*GujiLarge.*第 2406 頁/s)
@@ -69,14 +69,14 @@ test('the rare-character page keeps its navigation, readable breakdown and local
   match(hant, /<p class="pua-kicker">私用區碼位<\/p>/)
   match(hant, /<h1>生僻字<\/h1>/)
   match(hant, /大字字體 <strong>2<\/strong> 種碼位 · <strong>2<\/strong> 次出現/)
-  match(hant, /小字武英殿體 <strong>191<\/strong> 種碼位 · <strong>242<\/strong> 次出現/)
+  match(hant, /小字武英殿體 <strong>190<\/strong> 種碼位 · <strong>236<\/strong> 次出現/)
   match(hant, /U\+E816 同時見於大字與小字/)
 
   const hans = render('all', 'hans')
   match(hans, /<p class="pua-kicker">私用区码位<\/p>/)
   match(hans, /<h1>生僻字<\/h1>/)
   match(hans, /大字字体 <strong>2<\/strong> 种码位 · <strong>2<\/strong> 次出现/)
-  match(hans, /小字武英殿体 <strong>191<\/strong> 种码位 · <strong>242<\/strong> 次出现/)
+  match(hans, /小字武英殿体 <strong>190<\/strong> 种码位 · <strong>236<\/strong> 次出现/)
   match(hans, /第 766 页/)
   doesNotMatch(hans, /私用區碼位|種碼位|次出現|第 766 頁/)
   doesNotMatch(hant, /<dialog\b|<canvas\b/)
@@ -101,7 +101,8 @@ test('font tabs and search restrict the list while keeping each occurrence as a 
   match(searched, /U\+E7B3/)
   match(searched, /音義俱/)
 
-  const none = renderPage({ ...DEFAULT_PUA_FILTERS, q: '不存在' }, 'hans')
+  // 人工确认 U+E815 对应扩展 B 的 𠂆，两个码位都不再列为私用字。
+  const none = renderPage({ ...DEFAULT_PUA_FILTERS, q: 'U+E815' }, 'hans')
   equal((none.match(/class="pua-row"/g) ?? []).length, 0)
   equal((none.match(/class="pua-group"/g) ?? []).length, 0)
   match(none, /没有符合条件的记录。/)
@@ -119,9 +120,9 @@ test('sort controls show the active direction and reorder the grouped list', () 
 })
 
 test('show one scan and one rendering per page', () => {
-  const html = figures('p0342-b5-l0-run-0-g7')
+  const html = figures('p0348-b5-l1-run-0-g15')
   match(html, /<figcaption>原圖<\/figcaption>.*<figcaption>渲染圖<\/figcaption>/s)
-  match(html, /data-cell-id="cell-p0342-b5-l0-run-0-g7"/)
+  match(html, /data-cell-id="cell-p0348-b5-l1-run-0-g15"/)
   equal(html.match(/data-marked="true"/g)?.length, 2)
   doesNotMatch(html, /修訂前|修訂後|修復前|修復後/)
   const last = figures('p6974-b7-l4-run-0-g13')
@@ -140,13 +141,13 @@ test('page-local search and row show the same six neighbours as the crop', () =>
 })
 
 test('stale glyph shows an alert', () => {
-  const html = figures('p0342-b5-l0-run-0-g7', { character: '甲' })
+  const html = figures('p0348-b5-l1-run-0-g15', { character: '甲' })
   match(html, /role="alert"/)
   doesNotMatch(html, /<canvas/)
 })
 
 test('crops start with a loading status before annotations arrive', () => {
-  const item = puaIndex.records.find(record => record.glyph_id === 'p0342-b5-l0-run-0-g7')!
+  const item = puaIndex.records.find(record => record.glyph_id === 'p0348-b5-l1-run-0-g15')!
   setUiLocale('hant')
   const html = renderToStaticMarkup(createElement(PuaCrops, { item }))
   match(html, /role="status"[^>]*>正在載入對照圖…/)

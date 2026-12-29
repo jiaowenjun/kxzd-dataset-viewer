@@ -246,7 +246,7 @@ const PAIRS: readonly (readonly [string, string])[] = [
   ['字形 ID', '字形 ID'],
   ['渲染圖', '渲染图'],
   ['無法還原此處的上下文', '无法还原此处的上下文'],
-  ['小字武英殿體 191 種碼位 · 242 次出現', '小字武英殿体 191 种码位 · 242 次出现'],
+  ['小字武英殿體 190 種碼位 · 236 次出現', '小字武英殿体 190 种码位 · 236 次出现'],
 ]
 
 test('toHans converts every recorded Traditional UI string to its Simplified wording', () => {

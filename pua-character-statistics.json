@@ -1,9 +1,10 @@
 {
   "schema_version": "kxzd-pua-character-statistics/1.0",
-  "generated_at": "2026-12-29T09:21:52+08:00",
+  "generated_at": "2026-12-29T12:27:37+08:00",
   "source": {
-    "dataset_path": "~/workspace/kxzd-data",
-    "dataset_version": "v0.0.4",
+    "dataset_path": "../kxzd-ocr-dataset",
+    "dataset_version": "v0.0.5",
+    "dataset_commit": "62e33e5502c5ca1422e5b90f2a88b5acf531dcf3",
     "annotation_schema_version": "kangxi-page-annotation/2.0",
     "annotation_files_scanned": 6824,
     "collections": [
@@ -49,17 +50,17 @@
     "note": "按数据集 README 口径，私用区码位是项目自定义编码；这并不等于该字一定没有 Unicode 正式编码。"
   },
   "summary": {
-    "annotated_pages_with_pua": 199,
-    "total_distinct_codepoints": 192,
-    "total_occurrences": 245,
+    "annotated_pages_with_pua": 195,
+    "total_distinct_codepoints": 191,
+    "total_occurrences": 239,
     "by_font": {
       "large_font": {
         "distinct_codepoints": 2,
         "occurrences": 3
       },
       "small_wuyingdian_font": {
-        "distinct_codepoints": 191,
-        "occurrences": 242
+        "distinct_codepoints": 190,
+        "occurrences": 236
       }
     },
     "shared_codepoints_across_fonts": [
@@ -155,12 +156,12 @@
       "guji-wuyingdian-plane2.ttf",
       "guji-wuyingdian-planef.ttf"
     ],
-    "distinct_codepoints": 191,
-    "occurrences": 242,
+    "distinct_codepoints": 190,
+    "occurrences": 236,
     "pua_range_breakdown": {
       "U+E000–U+F8FF": {
-        "distinct_codepoints": 168,
-        "occurrences": 209
+        "distinct_codepoints": 167,
+        "occurrences": 203
       },
       "U+F0000–U+FFFFD": {
         "distinct_codepoints": 23,
@@ -168,46 +169,6 @@
       }
     },
     "items": [
-      {
-        "codepoint": "U+E815",
-        "codepoint_int": 59413,
-        "character": "",
-        "page": 342,
-        "page_id": "kwyd-00342",
-        "collection": "子集",
-        "glyph_id": "p0342-b4-l4-run-0-g7",
-        "font_file": "guji-wuyingdian-plane0.ttf",
-        "context": {
-          "before": "也从反",
-          "after": "字彙闕",
-          "complete": true,
-          "crosses_page_boundary": false,
-          "source_pages": [
-            342
-          ],
-          "with_target_marker": "也从反[U+E815]字彙闕"
-        }
-      },
-      {
-        "codepoint": "U+E815",
-        "codepoint_int": 59413,
-        "character": "",
-        "page": 342,
-        "page_id": "kwyd-00342",
-        "collection": "子集",
-        "glyph_id": "p0342-b5-l0-run-0-g7",
-        "font_file": "guji-wuyingdian-plane0.ttf",
-        "context": {
-          "before": "通丿乀",
-          "after": "乁見說",
-          "complete": true,
-          "crosses_page_boundary": false,
-          "source_pages": [
-            342
-          ],
-          "with_target_marker": "通丿乀[U+E815]乁見說"
-        }
-      },
       {
         "codepoint": "U+E706",
         "codepoint_int": 59142,
@@ -709,26 +670,6 @@
         }
       },
       {
-        "codepoint": "U+E815",
-        "codepoint_int": 59413,
-        "character": "",
-        "page": 650,
-        "page_id": "kwyd-00650",
-        "collection": "子集",
-        "glyph_id": "p0650-b7-l0-run-0-g7",
-        "font_file": "guji-wuyingdian-plane0.ttf",
-        "context": {
-          "before": "加切音",
-          "after": "玉篇刎",
-          "complete": true,
-          "crosses_page_boundary": false,
-          "source_pages": [
-            650
-          ],
-          "with_target_marker": "加切音[U+E815]玉篇刎"
-        }
-      },
-      {
         "codepoint": "U+F620F",
         "codepoint_int": 1008143,
         "character": "󶈏",
@@ -986,26 +927,6 @@
             813
           ],
           "with_target_marker": "也廣韻[U+E756]也易同"
-        }
-      },
-      {
-        "codepoint": "U+E815",
-        "codepoint_int": 59413,
-        "character": "",
-        "page": 816,
-        "page_id": "kwyd-00816",
-        "collection": "丑集",
-        "glyph_id": "p0816-b6-l2-run-0-g12",
-        "font_file": "guji-wuyingdian-plane0.ttf",
-        "context": {
-          "before": "四方故",
-          "after": "之从一",
-          "complete": true,
-          "crosses_page_boundary": false,
-          "source_pages": [
-            816
-          ],
-          "with_target_marker": "四方故[U+E815]之从一"
         }
       },
       {
@@ -2746,46 +2667,6 @@
             3245
           ],
           "with_target_marker": "从火諧[U+E76A]音○按"
-        }
-      },
-      {
-        "codepoint": "U+E815",
-        "codepoint_int": 59413,
-        "character": "",
-        "page": 3285,
-        "page_id": "kwyd-03285",
-        "collection": "巳集",
-        "glyph_id": "p3285-b0-l1-run-0-g19",
-        "font_file": "guji-wuyingdian-plane0.ttf",
-        "context": {
-          "before": "也从𠬪",
-          "after": "徐鉉曰",
-          "complete": true,
-          "crosses_page_boundary": false,
-          "source_pages": [
-            3285
-          ],
-          "with_target_marker": "也从𠬪[U+E815]徐鉉曰"
-        }
-      },
-      {
-        "codepoint": "U+E815",
-        "codepoint_int": 59413,
-        "character": "",
-        "page": 3285,
-        "page_id": "kwyd-03285",
-        "collection": "巳集",
-        "glyph_id": "p3285-b0-l2-run-0-g1",
-        "font_file": "guji-wuyingdian-plane0.ttf",
-        "context": {
-          "before": "徐鉉曰",
-          "after": "音曳𠬪",
-          "complete": true,
-          "crosses_page_boundary": false,
-          "source_pages": [
-            3285
-          ],
-          "with_target_marker": "徐鉉曰[U+E815]音曳𠬪"
         }
       },
       {
