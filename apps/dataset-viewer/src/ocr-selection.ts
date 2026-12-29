@@ -50,6 +50,17 @@ export function rangeFromCells(ocr: OcrText, anchorId: string, headId: string): 
   return anchor && head ? rangeFromSpans(anchor, head) : null
 }
 
+// 生僻字按字形 ID 定位同页唯一字格，只选中这个字，不带前后上下文。
+export function rangeFromGlyph(ocr: OcrText, glyphId: string): OcrRange | null {
+  let cellId: string | undefined
+  for (const [id, cell] of ocr.cells) {
+    if (cell.glyphId !== glyphId) continue
+    if (cellId) return null
+    cellId = id
+  }
+  return cellId ? rangeFromCells(ocr, cellId, cellId) : null
+}
+
 // 触控调整端点和鼠标拖选都包含首尾两个完整的字格或字素。
 export function rangeFromSpans(anchor: OcrRange, head: OcrRange): OcrRange {
   return anchor.start <= head.start

@@ -2,7 +2,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict'
 import { test } from 'node:test'
 import { annotations, example } from './examples.ts'
 import { parseAnnotations } from '../src/page-document.ts'
-import { beginLayoutSelection, cellAt, cellRange, projectSelection, projectSpans, rangeFromCells, selectionText, spanAtCell, spanAtPoint, type OcrText } from '../src/ocr-selection.ts'
+import { beginLayoutSelection, cellAt, cellRange, projectSelection, projectSpans, rangeFromCells, rangeFromGlyph, selectionText, spanAtCell, spanAtPoint, type OcrText } from '../src/ocr-selection.ts'
 import { compactText, findTextAll } from '../src/search.ts'
 
 // Expectations for hit testing come from the source boxes in the page JSON, not from the polygons under test.
@@ -142,6 +142,20 @@ test('a spacer line and a cleared selection highlight no cells', () => {
     equal(cellIds.size, 0)
     equal(polygons.length, 0)
   }
+})
+
+test('a PUA glyph id selects only its own cell, not the surrounding context', () => {
+  const { ocr } = annotations(348)
+  const range = rangeFromGlyph(ocr, 'p0348-b5-l1-run-0-g15')
+  ok(range)
+  deepEqual(range, { start: 285, end: 286, direction: 'forward' })
+  equal(ocr.text.slice(range.start, range.end), '\ue706')
+  deepEqual([...projectSelection(ocr, range).cellIds], ['cell-p0348-b5-l1-run-0-g15'])
+
+  const cells = new Map(ocr.cells)
+  cells.set('duplicate-cell', cells.get('cell-p0348-b5-l1-run-0-g15')!)
+  equal(rangeFromGlyph({ ...ocr, cells }, 'p0348-b5-l1-run-0-g15'), null)
+  equal(rangeFromGlyph(ocr, 'missing-glyph'), null)
 })
 
 test('the other matches of a search on the page project to the union of their cells and polygons', () => {

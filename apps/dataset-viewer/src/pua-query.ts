@@ -65,6 +65,7 @@ export function puaReaderHref(page: number, occurrenceId: string) {
   return '?' + new URLSearchParams({ page: String(page), [PUA_ID_PARAM]: occurrenceId })
 }
 
+/** 阅读页据此高亮对应字格，顶部返回按钮也沿用这个字形标识。 */
 export function readPuaReaderLink(params: URLSearchParams) {
   const occurrenceId = params.get(PUA_ID_PARAM)
   const pageValue = params.get('page')

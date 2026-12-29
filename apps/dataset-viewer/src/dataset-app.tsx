@@ -133,8 +133,9 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
   const [jumpOpen, setJumpOpen] = useState(false)
   const jumpInput = useRef<HTMLInputElement>(null)
   const [pageInput, setPageInput] = useState('')
-  // 目标页的正文就绪后恢复勘误选区或搜索命中，用掉即清。
-  const [locate, setLocate] = useState<ScanLocation | null>(linkedSelection)
+  // 目标页的正文就绪后恢复勘误选区、生僻字目标字格或搜索命中，用掉即清。
+  const [locate, setLocate] = useState<ScanLocation | null>(linkedSelection ?? (linkedPua
+    ? { page: linkedPua.page, glyphId: linkedPua.occurrenceId } : null))
   const located = useCallback(() => setLocate(null), [])
   const shell = useRef<HTMLElement>(null)
   useSystemTheme()

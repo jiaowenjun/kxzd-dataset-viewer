@@ -8,7 +8,7 @@ import { ProgressiveScan, previewUrl } from './progressive-scan'
 import type { DesktopPage } from './desktop-pages'
 import { loadAnnotations, type AnnotationResult } from './load-annotations'
 import { MatrixPage } from './renderer/MatrixPage'
-import { cellAt, cellRange, containsPoint, projectSelection, projectSpans, spanAtPoint, type OcrRange } from './ocr-selection'
+import { cellAt, cellRange, containsPoint, projectSelection, projectSpans, rangeFromGlyph, spanAtPoint, type OcrRange } from './ocr-selection'
 import { LayoutSelection, PlainText } from './ocr-selection-views'
 import { ProofreadDialog } from './proofread-dialog'
 import { matchingReaderRange, type ReaderSelection } from './reader-selection'
@@ -183,7 +183,7 @@ export function OutlineControls({ annotations, enabled, onChange, shown, onToggl
 }
 
 // atEnd 用于跨页搜索时选择页尾的命中。
-export type ScanLocation = ReaderSelection | { page: number; needle: string; atEnd?: boolean }
+export type ScanLocation = ReaderSelection | { page: number; needle: string; atEnd?: boolean } | { page: number; glyphId: string }
 
 type ScanProps = LayerProps & {
   entry: PageEntry
@@ -257,13 +257,16 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, ...props }: S
     if (!here || !ocr) return
     const found = 'range' in here
       ? matchingReaderRange(ocr.text, here)
-      : findText(ocr.text, here.needle, here.atEnd)
+      : 'glyphId' in here
+        ? rangeFromGlyph(ocr, here.glyphId)
+        : findText(ocr.text, here.needle, here.atEnd)
     if (found) {
-      setRange('range' in here ? found : { ...found, direction: 'forward' })
+      const located = 'needle' in here ? { ...found, direction: 'forward' as const } : found
+      setRange(located)
       // 字词在这一页有几处就都记下来，点其中哪一处就换成选区、其余衬高亮；跨叶的命中只有页尾词头那一处。
-      const everywhere = 'range' in here || here.atEnd ? undefined : findTextAll(ocr.text, here.needle)
+      const everywhere = 'needle' in here && !here.atEnd ? findTextAll(ocr.text, here.needle) : undefined
       setMatches(everywhere && everywhere.length > 1 ? everywhere : null)
-      const first = projectSelection(ocr, found).polygons[0]
+      const first = projectSelection(ocr, located).polygons[0]
       if (first) {
         const { width, height } = props.annotations.data!
         const xs = first.map(([x]) => x / width)
