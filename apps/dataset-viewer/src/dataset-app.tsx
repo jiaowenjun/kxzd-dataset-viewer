@@ -26,6 +26,7 @@ import {
 import { ZoomControls } from './zoom-controls'
 import { uiText, useUiLocale, useUiText } from './ui-locale'
 import { ReaderNavigation } from './reader-navigation'
+import { PUA_ID_PARAM, puaHref, readPuaReaderLink } from './pua-query'
 
 const PAGE_KEY = 'kangxi-dataset-page'
 // 与 dataset.css 里窄屏切换单面板的断点保持一致。
@@ -104,10 +105,13 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
   const [index, setIndex] = useState<PageDirectory | null>(null)
   const [loadError, setLoadError] = useState('')
   const [linkedSelection] = useState(() => mode === 'web' ? readReaderSelection(new URLSearchParams(location.search)) : null)
+  const [linkedPua] = useState(() => mode === 'web' ? readPuaReaderLink(new URLSearchParams(location.search)) : undefined)
   const [correctionId, setCorrectionId] = useState(() => linkedSelection
     ? new URLSearchParams(location.search).get(CORRECTION_ID_PARAM) : null)
-  const [targetPage, setPageNo] = useState(() => linkedSelection?.page ?? (preview ? FIRST_READING_PAGE : initialPage()))
+  const [puaId, setPuaId] = useState(() => linkedPua?.occurrenceId)
+  const [targetPage, setPageNo] = useState(() => linkedSelection?.page ?? linkedPua?.page ?? (preview ? FIRST_READING_PAGE : initialPage()))
   const returnToCorrection = correctionId && linkedSelection?.page === targetPage ? correctionsHref(correctionId) : undefined
+  const returnToPua = puaId && linkedPua?.page === targetPage ? puaHref(undefined, puaId) : undefined
   // 悬停「线框」菜单里某一勾选行时的预览：只画这一行的线框，其余暂时隐藏（分项一行是它自己，组名一行是整组）。
   const [previewLayers, setPreviewLayers] = useState<readonly OutlineLayer[] | null>(null)
   // 线框：菜单里的勾选是配置（浏览器记住），「线框」按钮只管显隐；预览期间只画预览的那几层。
@@ -230,6 +234,8 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
       if (mode === 'web' && url.searchParams.get('page') !== String(pageNo)) {
         clearReaderSelection(url.searchParams)
         setCorrectionId(null)
+        url.searchParams.delete(PUA_ID_PARAM)
+        setPuaId(undefined)
       }
       url.searchParams.set('page', String(pageNo))
       history.replaceState(null, '', url)
@@ -314,14 +320,18 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
     setLocate(hitLocation(search.book!, hit, search.needle.length))
   }
   const stepLabel = (way: '上一條' | '下一條', hit?: SearchHit) => t(hit ? `${way}搜尋結果（第 ${hit.page} 頁）` : `${way}搜尋結果`)
-  // 来自勘误详情时的返回入口，在顶栏中间：有搜索结果时跟在前后按钮后面，没有时单独一颗圆钮。
-  const correctionReturn = returnToCorrection && (
+  // 来自勘误或生僻字详情时的返回入口，在顶栏中间：有搜索结果时跟在前后按钮后面，没有时单独一颗圆钮。
+  const returnButton = (href: string, label: string) => (
     <Button asChild variant="ghost" size="icon">
-      <a href={returnToCorrection} aria-label={t('返回勘誤詳情')} title={t('返回勘誤詳情')}>
+      <a href={href} aria-label={t(label)} title={t(label)}>
         <Undo2 size={22} />
       </a>
     </Button>
   )
+  const correctionReturn = returnToCorrection && returnButton(returnToCorrection, '返回勘誤詳情')
+  const puaReturn = returnToPua && returnButton(returnToPua, '返回生僻字詳情')
+  const returnControl = correctionReturn ?? puaReturn
+  const returnNavigationLabel = correctionReturn ? '勘誤導航' : '生僻字導航'
   const submitPage = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const value = Number(pageInput.trim().replace(/^@/, ''))
@@ -376,17 +386,17 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
               query={searchQuery} onQueryChange={setSearchQuery} current={searchCurrent} onSelect={chooseHit} />
           </TopBar>
           {/* 中间一栏：有搜索结果时是「上一条／下一条」搜索结果的前后按钮，与两侧翻页键同向（page-turn.ts）——往左是书序靠后的一条，
-              往右是靠前的一条；来自勘误详情时返回入口跟在后面。没有搜索结果时只剩返回入口，单独一颗圆钮；都没有时这一栏不出现。 */}
+              往右是靠前的一条；来自勘误或生僻字详情时返回入口跟在后面。没有搜索结果时只剩返回入口，单独一颗圆钮；都没有时这一栏不出现。 */}
           {searchHits?.length ? (
-            <TopBar side="center" label={correctionReturn ? '搜索結果導航與勘誤導航' : '搜索結果導航'}>
+            <TopBar side="center" label={returnControl ? `搜索結果導航與${returnNavigationLabel}` : '搜索結果導航'}>
               <IconButton label={stepLabel('下一條', searchStep?.next)} disabled={!searchStep?.next}
                 onClick={() => searchStep?.next && chooseHit(searchStep.next)}><ChevronLeft size={22} /></IconButton>
               <IconButton label={stepLabel('上一條', searchStep?.previous)} disabled={!searchStep?.previous}
                 onClick={() => searchStep?.previous && chooseHit(searchStep.previous)}><ChevronRight size={22} /></IconButton>
-              {correctionReturn}
+              {returnControl}
             </TopBar>
-          ) : correctionReturn && (
-            <TopBar side="center" label="勘誤導航" variant="single-button">{correctionReturn}</TopBar>
+          ) : returnControl && (
+            <TopBar side="center" label={returnNavigationLabel} variant="single-button">{returnControl}</TopBar>
           )}
           {/* 标注栏：「线框」「文本」两个分裂按钮；标注状态（载入中、此页暂无标注等）是下面的一行小字。 */}
           <TopBar side="end" label="文本與線框標註" status={pageNo !== targetPage && slowTarget === targetPage

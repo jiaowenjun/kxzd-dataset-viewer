@@ -1,5 +1,6 @@
 // 生僻字页的筛选条件写在 URL 里：刷新、分享和前进后退都不丢。默认值（全部、空搜索、按页码、升序）不写入。
 export const PUA_VIEW = 'pua'
+export const PUA_ID_PARAM = 'pua'
 export type PuaFont = 'large' | 'small'
 export type PuaFontFilter = 'all' | PuaFont
 export type PuaSort = 'page' | 'codepoint'
@@ -49,14 +50,28 @@ export function readPuaFilters(params: URLSearchParams): PuaFilters {
   }
 }
 
-export function puaHref(filters?: PuaFilters) {
+export function puaHref(filters?: PuaFilters, occurrenceId?: string) {
   const params = new URLSearchParams({ view: PUA_VIEW })
   if (filters?.font && filters.font !== 'all') params.set('font', filters.font)
   if (filters?.sort && filters.sort !== 'page') params.set('sort', filters.sort)
   if (filters?.order && filters.order !== defaultPuaOrder(filters.sort ?? 'page')) params.set('order', filters.order)
   const query = filters?.q.trim()
   if (query) params.set('q', query)
+  if (occurrenceId) params.set(PUA_ID_PARAM, occurrenceId)
   return '?' + params
+}
+
+export function puaReaderHref(page: number, occurrenceId: string) {
+  return '?' + new URLSearchParams({ page: String(page), [PUA_ID_PARAM]: occurrenceId })
+}
+
+export function readPuaReaderLink(params: URLSearchParams) {
+  const occurrenceId = params.get(PUA_ID_PARAM)
+  const pageValue = params.get('page')
+  if (!occurrenceId || !pageValue || !/^\d+$/.test(pageValue)) return
+  const page = Number(pageValue)
+  if (!Number.isSafeInteger(page) || page < 1) return
+  return { page, occurrenceId }
 }
 
 /** 搜索码位、页码、分集、字格或上下文；每次出现仍是独立一条。 */

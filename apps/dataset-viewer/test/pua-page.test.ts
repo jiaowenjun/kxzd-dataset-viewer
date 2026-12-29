@@ -16,7 +16,7 @@ const server = await createServer({
 })
 after(() => server.close())
 const { PuaPage } = await server.ssrLoadModule('/src/pua-page.tsx') as typeof import('../src/pua-page.tsx')
-const { DEFAULT_PUA_FILTERS, defaultPuaOrder, puaHref, readPuaFilters, visiblePuaOccurrences } =
+const { DEFAULT_PUA_FILTERS, PUA_ID_PARAM, defaultPuaOrder, puaHref, puaReaderHref, readPuaFilters, readPuaReaderLink, visiblePuaOccurrences } =
   await server.ssrLoadModule('/src/pua-query.ts') as typeof import('../src/pua-query.ts')
 const { setUiLocale } = await server.ssrLoadModule('/src/ui-locale.ts') as typeof import('../src/ui-locale.ts')
 const { puaIndex } = await server.ssrLoadModule('/src/pua-data.ts') as typeof import('../src/pua-data.ts')
@@ -188,6 +188,8 @@ test('filters live in the URL with defaults omitted', () => {
   equal(puaHref({ font: 'all', q: '  ', sort: 'page', order: 'asc' }), '?view=pua')
   equal(puaHref({ font: 'large', q: ' E7B3 ', sort: 'codepoint', order: 'desc' }),
     '?view=pua&font=large&sort=codepoint&order=desc&q=E7B3')
+  equal(puaHref({ font: 'large', q: 'E7B3', sort: 'codepoint', order: 'desc' }, 'p0348-b5-l1-run-0-g15'),
+    '?view=pua&font=large&sort=codepoint&order=desc&q=E7B3&pua=p0348-b5-l1-run-0-g15')
   equal(puaHref({ font: 'small', q: '', sort: 'codepoint', order: 'asc' }), '?view=pua&font=small&sort=codepoint')
   deepEqual(readPuaFilters(new URLSearchParams('font=nonsense&q=%E6%A5%B5&sort=other')),
     { font: 'all', q: '極', sort: 'page', order: 'asc' })
@@ -197,4 +199,27 @@ test('filters live in the URL with defaults omitted', () => {
     { font: 'large', q: '', sort: 'page', order: 'desc' })
   equal(defaultPuaOrder('page'), 'asc')
   equal(defaultPuaOrder('codepoint'), 'asc')
+})
+
+test('a rare-character detail links to the reader and returns to the same detail', () => {
+  const glyphId = 'p0348-b5-l1-run-0-g15'
+  const item = puaIndex.records.find(record => record.glyph_id === glyphId)!
+  const reader = new URLSearchParams(puaReaderHref(item.page, item.glyph_id))
+  equal(reader.get('page'), '348')
+  equal(reader.get(PUA_ID_PARAM), glyphId)
+  deepEqual(readPuaReaderLink(reader), { page: 348, occurrenceId: glyphId })
+
+  // 只有标识、没有页码的地址不构成阅读页的返回入口。
+  reader.delete('page')
+  equal(readPuaReaderLink(reader), undefined)
+
+  const detail = renderToStaticMarkup(createElement(PuaPage, {
+    initialFilters: DEFAULT_PUA_FILTERS, initialOccurrenceId: glyphId,
+  }))
+  match(detail, /<dialog[^>]*aria-label="生僻字詳情"/)
+  match(detail, /href="\?page=348&amp;pua=p0348-b5-l1-run-0-g15"[^>]*>查看頁面/)
+  const normal = renderToStaticMarkup(createElement(PuaPage, {
+    initialFilters: DEFAULT_PUA_FILTERS,
+  }))
+  doesNotMatch(normal, /<dialog\b/)
 })

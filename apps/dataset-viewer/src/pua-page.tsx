@@ -7,7 +7,7 @@ import { useHomeTheme } from './home-page'
 import { PuaCrops } from './pua-crops'
 import { puaIndex } from './pua-data'
 import {
-  DEFAULT_PUA_FILTERS, defaultPuaOrder, puaHref, readPuaFilters, visiblePuaGroups,
+  DEFAULT_PUA_FILTERS, PUA_ID_PARAM, defaultPuaOrder, puaHref, puaReaderHref, readPuaFilters, visiblePuaGroups,
   type PuaFilters, type PuaFont, type PuaOccurrence, type PuaSort,
 } from './pua-query'
 import { SiteHeader } from './site-header'
@@ -106,7 +106,7 @@ function PuaDialog({ item, onClose }: { item: PuaOccurrence; onClose: () => void
             <div><dt>{t('字形 ID')}</dt><dd><code>{item.glyph_id}</code></dd></div>
           </dl>
           <div className="proof-controls">
-            <Button asChild variant="outline" size="sm"><a href={`?page=${item.page}`}>{t('查看頁面')}</a></Button>
+            <Button asChild variant="outline" size="sm"><a href={puaReaderHref(item.page, item.glyph_id)}>{t('查看頁面')}</a></Button>
           </div>
         </div>
       </div>
@@ -114,20 +114,21 @@ function PuaDialog({ item, onClose }: { item: PuaOccurrence; onClose: () => void
   )
 }
 
-export function PuaPage({ initialFilters }: {
+export function PuaPage({ initialFilters, initialOccurrenceId }: {
   initialFilters?: PuaFilters
+  initialOccurrenceId?: string
 }) {
   useHomeTheme()
   useGujiFonts()
   const t = useUiText()
   const [filters, setFilters] = useState<PuaFilters>(initialFilters ?? DEFAULT_PUA_FILTERS)
-  const [selectedKey, setSelectedKey] = useState<string>()
+  const [selectedId, setSelectedId] = useState(initialOccurrenceId)
   const groups = useMemo(() => visiblePuaGroups(puaIndex.records, filters), [filters])
-  const selected = useMemo(() => puaIndex.records.find(item => occurrenceKey(item) === selectedKey), [selectedKey])
+  const selected = useMemo(() => puaIndex.records.find(item => item.glyph_id === selectedId), [selectedId])
 
   // 筛选条件以 URL 为准：点标签留下历史记录，输入只替换当前地址。
   const writeUrl = (next: PuaFilters, replace: boolean) => {
-    history[replace ? 'replaceState' : 'pushState'](history.state, '', puaHref(next))
+    history[replace ? 'replaceState' : 'pushState'](history.state, '', puaHref(next, selectedId))
   }
   const changeFilters = (patch: Partial<PuaFilters>, replace = false) => {
     const next = { ...filters, ...patch }
@@ -146,10 +147,15 @@ export function PuaPage({ initialFilters }: {
     changeFilters({ sort, order: defaultPuaOrder(sort) })
   }
   const flipOrder = () => changeFilters({ order: filters.order === 'asc' ? 'desc' : 'asc' })
+  const selectOccurrence = (id?: string) => {
+    setSelectedId(id)
+    history.replaceState(history.state, '', puaHref(filters, id))
+  }
   useEffect(() => {
     const restore = () => {
-      setFilters(readPuaFilters(new URLSearchParams(location.search)))
-      setSelectedKey(undefined)
+      const params = new URLSearchParams(location.search)
+      setFilters(readPuaFilters(params))
+      setSelectedId(params.get(PUA_ID_PARAM) ?? undefined)
     }
     window.addEventListener('popstate', restore)
     return () => window.removeEventListener('popstate', restore)
@@ -228,7 +234,7 @@ export function PuaPage({ initialFilters }: {
                   </header>
                   <ul className="pua-group__list">
                     {group.items.map(item => (
-                      <PuaRow key={occurrenceKey(item)} item={item} onOpen={() => setSelectedKey(occurrenceKey(item))} />
+                      <PuaRow key={occurrenceKey(item)} item={item} onOpen={() => selectOccurrence(item.glyph_id)} />
                     ))}
                   </ul>
                 </section>
@@ -245,7 +251,7 @@ export function PuaPage({ initialFilters }: {
           </p>
         )}
       </section>
-      {selected && <PuaDialog item={selected} onClose={() => setSelectedKey(undefined)} />}
+      {selected && <PuaDialog item={selected} onClose={() => selectOccurrence(undefined)} />}
     </main>
   )
 }
