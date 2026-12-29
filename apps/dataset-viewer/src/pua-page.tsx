@@ -23,6 +23,10 @@ export function occurrenceKey(item: PuaOccurrence) {
   return `${item.page}:${item.glyph_id}:${item.codepoint}`
 }
 
+function groupGlyphs(items: readonly PuaOccurrence[]) {
+  return [...new Map(items.map(item => [item.font_file, item])).values()]
+}
+
 /** 每个码位用对应字体显示字形；上下文仍按刻本栈排，和勘误页一致。 */
 function glyphStyle(item: PuaOccurrence): CSSProperties {
   const family = item.font === 'large'
@@ -45,7 +49,6 @@ function PuaRow({ item, onOpen }: { item: PuaOccurrence; onOpen: () => void }) {
   return (
     <li>
       <button type="button" className="pua-row" data-glyph-id={item.glyph_id} onClick={onOpen}>
-        <span className="pua-row__glyph" style={glyphStyle(item)} aria-hidden="true">{item.character}</span>
         <span className="pua-row__body">
           <span className="pua-row__title"><FontBadge font={item.font} /></span>
           <span className="pua-row__context">
@@ -206,7 +209,14 @@ export function PuaPage({ initialFilters, initialOccurrenceId }: {
               <li key={group.codepoint}>
                 <section className="pua-group" data-codepoint={group.codepoint}>
                   <header className="pua-group__header">
-                    <h2>{group.codepoint}</h2>
+                    <div className="pua-group__identity">
+                      <div className="pua-group__glyphs">
+                        {groupGlyphs(group.items).map(item => (
+                          <span key={item.font_file} className="pua-row__glyph" style={glyphStyle(item)} aria-hidden="true">{item.character}</span>
+                        ))}
+                      </div>
+                      <h2>{group.codepoint}</h2>
+                    </div>
                     <span className="pua-group__count">{t(`${group.items.length} 次出現`)}</span>
                   </header>
                   <ul className="pua-group__list">

@@ -58,8 +58,11 @@ test('one section per codepoint and one button per occurrence', () => {
   }
   const html = render('all')
   match(html, /全部<span[^>]*>238<\/span>.*大字<span[^>]*>2<\/span>.*小字<span[^>]*>236<\/span>/s)
+  equal(html.match(/class="pua-row__glyph"/g)?.length, 192)
   const shared = html.split('data-codepoint="U+E816"')[1].split('</section>')[0]
   equal(shared.match(/class="pua-row"/g)?.length, 3)
+  equal(shared.match(/class="pua-row__glyph"/g)?.length, 2)
+  match(shared.split('</header>')[0], /GujiLarge.*GujiWuyingdianPlane0|GujiWuyingdianPlane0.*GujiLarge/s)
   match(shared, /GujiWuyingdianPlane0.*第 766 頁.*第 1692 頁.*GujiLarge.*第 2406 頁/s)
 })
 
