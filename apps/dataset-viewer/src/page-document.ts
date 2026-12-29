@@ -48,10 +48,13 @@ function ocrText(doc: PageDocument, glyphCells: Map<string, CellRef>, layout: Sc
   const cells = new Map<string, CellSpan>()
   const entryStarts = new Set<number>()
   const ocr: OcrText = { text: '', count: 0, cells, entryStarts }
-  function append(text: string, cell?: CellRef) {
+  function append(text: string, cell?: CellRef, glyph?: Glyph) {
     const start = ocr.text.length
     ocr.text += text
-    if (cell) cells.set(cell.id, { start, end: ocr.text.length, points: cell.points })
+    if (cell) cells.set(cell.id, {
+      start, end: ocr.text.length, points: cell.points,
+      ...(glyph ? { glyphId: glyph.id, sizeClass: glyph.size_class } : {}),
+    })
   }
   let index = 0
   let ancient = false
@@ -89,7 +92,7 @@ function ocrText(doc: PageDocument, glyphCells: Map<string, CellRef>, layout: Sc
       size = glyph.size_class
       spaces()
       if (!line.startsWith(value, offset)) return null
-      append(value, cell)
+      append(value, cell, glyph)
       offset += value.length
       ocr.count++
     }

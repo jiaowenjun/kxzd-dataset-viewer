@@ -1,7 +1,13 @@
 import type { Polygon } from './scan-annotations.ts'
 
 // 页面内用 cell_id 关联各视图。按正文读序插入，即使缺像素框也保留字格。
-export type CellSpan = { start: number; end: number; points: Polygon | null }
+export type CellSpan = {
+  start: number
+  end: number
+  points: Polygon | null
+  glyphId?: string
+  sizeClass?: string
+}
 export interface OcrText {
   text: string
   count: number
