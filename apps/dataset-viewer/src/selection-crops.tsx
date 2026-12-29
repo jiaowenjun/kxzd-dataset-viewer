@@ -38,6 +38,8 @@ export type SelectionCropsProps = {
   /** 勘误详情的修复前选区文本：替换进当前排版还原修复前的样子，修复后即该页当前标注。 */
   originalText?: string
   showCaptions?: boolean
+  /** 无修订对比时，渲染图图注使用调用方已本地化的文案；勘误对比仍用修订前/后。 */
+  renderedCaption?: string
 }
 
 type LoadedPage = { data: ScanAnnotations; entry: PageEntry; directory: PageDirectory }
@@ -216,7 +218,7 @@ function CropFigure({ bounds, height, label, caption, cells, marked, diff, onTog
 }
 
 function CropView({ page, range, mode = 'both', showTitle = true, markedCellIds, onToggleMark,
-  expectedText, originalText, showCaptions }: SelectionCropsProps & { page: CropPage }) {
+  expectedText, originalText, showCaptions, renderedCaption }: SelectionCropsProps & { page: CropPage }) {
   const { data, scan: source, location } = page
   const t = useUiText()
   const { start, end } = range
@@ -251,7 +253,7 @@ function CropView({ page, range, mode = 'both', showTitle = true, markedCellIds,
             : marked}
           diff={before ? diffCells : undefined}
           label={t(index ? '修復後渲染圖裁片' : before ? '修復前渲染圖裁片' : '渲染圖裁片')}
-          caption={showCaptions ? t(index ? '修訂後' : '修訂前') : undefined}>
+          caption={showCaptions ? (before ? t(index ? '修訂後' : '修訂前') : renderedCaption ?? t('修訂前')) : undefined}>
           <div className="proof-sheet" style={{
             transform: `scale(var(--crop-scale)) translate(${-render.bounds.x}px, ${-render.bounds.y}px)`,
           }}>

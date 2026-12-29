@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { ButtonGroup, ButtonGroupSeparator } from '@/components/ui/button-group'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useHomeTheme } from './home-page'
+import { PuaCrops } from './pua-crops'
 import { puaIndex } from './pua-data'
 import {
   DEFAULT_PUA_FILTERS, defaultPuaOrder, puaHref, readPuaFilters, visiblePuaGroups,
@@ -96,12 +97,13 @@ function PuaDialog({ item, onClose }: { item: PuaOccurrence; onClose: () => void
               <div className="pua-detail-caption">{t('上下文：前三個字 + 後三個字')}</div>
             </div>
           </div>
+          <PuaCrops key={occurrenceKey(item)} item={item} />
           <dl className="pua-detail-meta">
             <div><dt>{t('字體')}</dt><dd><FontBadge font={item.font} /></dd></div>
             <div><dt>{t('字體文件')}</dt><dd><code>{item.font_file}</code></dd></div>
             <div><dt>{t('頁碼')}</dt><dd>{t(`第 ${item.page} 頁`)} · {item.collection}</dd></div>
             <div><dt>{t('頁面 ID')}</dt><dd><code>{item.page_id}</code></dd></div>
-            <div><dt>{t('字格 ID')}</dt><dd><code>{item.glyph_id}</code></dd></div>
+            <div><dt>{t('字形 ID')}</dt><dd><code>{item.glyph_id}</code></dd></div>
             {item.context.crosses_page_boundary && (
               <div><dt>{t('上下文頁面')}</dt><dd>{item.context.source_pages.join(' / ')}</dd></div>
             )}

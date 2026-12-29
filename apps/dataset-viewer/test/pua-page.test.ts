@@ -6,10 +6,11 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
 import { appRoot, generatedDataDir } from '../scripts/paths.ts'
 import type { PuaFilters, PuaOccurrence } from '../src/pua-query.ts'
+import { annotations } from './examples.ts'
 
 const server = await createServer({
   root: appRoot, configFile: false, cacheDir: join(generatedDataDir(), '.vite-pua-test'),
-  resolve: { alias: { '@': join(appRoot, 'src') } },
+  resolve: { alias: { '@': join(appRoot, 'src'), 'virtual:kxzd/toc-data': join(generatedDataDir(), 'toc-data.json') } },
   define: { 'import.meta.env.VITE_APP_VERSION': '"9.9.9"', 'import.meta.env.VITE_DATASET_VERSION': '"0.0.4"' },
   server: { middlewareMode: true, watch: null, ws: false }, optimizeDeps: { noDiscovery: true },
 })
@@ -18,6 +19,8 @@ const { PuaPage } = await server.ssrLoadModule('/src/pua-page.tsx') as typeof im
 const { DEFAULT_PUA_FILTERS, defaultPuaOrder, puaHref, readPuaFilters, visiblePuaOccurrences } =
   await server.ssrLoadModule('/src/pua-query.ts') as typeof import('../src/pua-query.ts')
 const { setUiLocale } = await server.ssrLoadModule('/src/ui-locale.ts') as typeof import('../src/ui-locale.ts')
+const { puaIndex } = await server.ssrLoadModule('/src/pua-data.ts') as typeof import('../src/pua-data.ts')
+const { PuaCropFigures, PuaCrops } = await server.ssrLoadModule('/src/pua-crops.tsx') as typeof import('../src/pua-crops.tsx')
 
 function renderPage(filters: PuaFilters, locale: 'hant' | 'hans' = 'hant') {
   setUiLocale(locale)
@@ -25,6 +28,21 @@ function renderPage(filters: PuaFilters, locale: 'hant' | 'hans' = 'hant') {
 }
 const render = (font: PuaFilters['font'], locale: 'hant' | 'hans' = 'hant') =>
   renderPage({ ...DEFAULT_PUA_FILTERS, font }, locale)
+
+function figures(id: string, patch: Partial<PuaOccurrence> = {}) {
+  const record = puaIndex.records.find(item => item.glyph_id === id)
+  if (!record) throw new Error(`missing test occurrence: ${id}`)
+  const item = { ...record, ...patch }
+  const pages = new Map(item.context.source_pages.map(page => {
+    const data = annotations(page)
+    return [page, {
+      data,
+      entry: { page, image: 'scan.jpg', width: data.width, height: data.height, sha256: data.sha256 },
+    }] as const
+  }))
+  setUiLocale('hant')
+  return renderToStaticMarkup(createElement(PuaCropFigures, { item, pages }))
+}
 
 const context = {
   before: '文乑\ue706', after: '音義俱', complete: true, crosses_page_boundary: false,
@@ -103,6 +121,32 @@ test('sort controls show the active direction and reorder the grouped list', () 
   const byCodepoint = renderPage({ ...DEFAULT_PUA_FILTERS, sort: 'codepoint' })
   match(byCodepoint, /aria-label="按碼位遞增排列，點選改為遞減"/)
   equal(byCodepoint.match(/data-codepoint="([^"]+)"/)?.[1], 'U+E701')
+})
+
+test('show one scan and one rendering per page', () => {
+  const html = figures('p0342-b5-l0-run-0-g7')
+  match(html, /<figcaption>原圖<\/figcaption>.*<figcaption>渲染圖<\/figcaption>/s)
+  match(html, /data-cell-id="cell-p0342-b5-l0-run-0-g7"/)
+  equal(html.match(/data-marked="true"/g)?.length, 2)
+  doesNotMatch(html, /修訂前|修訂後|修復前|修復後/)
+  const three = figures('p6974-b7-l4-run-0-g13')
+  equal(three.match(/<figure\b/g)?.length, 6)
+  equal(three.match(/data-marked="true"/g)?.length, 2)
+  match(three, /6974.*6975.*6976/s)
+})
+
+test('stale glyph shows an alert', () => {
+  const html = figures('p0342-b5-l0-run-0-g7', { character: '甲' })
+  match(html, /role="alert"/)
+  doesNotMatch(html, /<canvas/)
+})
+
+test('crops start with a loading status before annotations arrive', () => {
+  const item = puaIndex.records.find(record => record.glyph_id === 'p0342-b5-l0-run-0-g7')!
+  setUiLocale('hant')
+  const html = renderToStaticMarkup(createElement(PuaCrops, { item }))
+  match(html, /role="status"[^>]*>正在載入對照圖…/)
+  doesNotMatch(html, /<canvas/)
 })
 
 test('occurrences filter by font, page, codepoint and context, then sort stably', () => {
