@@ -92,7 +92,7 @@ test('the home footer shows both injected versions, each opening its own changel
   doesNotMatch(html, /<dialog\b/)
 })
 
-test('the top bar lists both site links and marks the home page as current', () => {
+test('the top bar lists all site links and marks the home page as current', () => {
   const html = renderToStaticMarkup(createElement(HomePage))
   const header = html.match(/<header\b[^>]*>(.*?)<\/header>/s)?.[1]
   ok(header)
@@ -103,6 +103,7 @@ test('the top bar lists both site links and marks the home page as current', () 
   deepEqual([...nav.matchAll(/<a [^>]*>.*?<\/a>/g)].map(([link]) => link), [
     '<a class="site-nav__link" href="?" aria-current="page">首页</a>',
     '<a class="site-nav__link" href="?view=corrections">勘误</a>',
+    '<a class="site-nav__link" href="?view=pua">生僻字</a>',
   ])
   const link = html.match(/<a [^>]*site-github[^>]*>/)?.[0]
   ok(link)

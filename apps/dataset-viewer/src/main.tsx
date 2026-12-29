@@ -1,4 +1,4 @@
-import { StrictMode } from 'react'
+import { lazy, StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@/index.css'
 import './dataset.css'
@@ -6,11 +6,14 @@ import './layer-highlight.css'
 import { CorrectionsPage } from './corrections-page'
 import { DatasetApp } from './dataset-app'
 import { HomePage } from './home-page'
+import { PUA_VIEW, readPuaFilters } from './pua-query'
 import { CORRECTION_ID_PARAM, readCorrectionFilters } from './reader-selection'
 import { resolveViewerMode } from './preview-bridge'
 import { FIRST_READING_PAGE } from './catalog'
 
 const PAGE_KEY = 'kangxi-dataset-page'
+// 生僻字数据随按需加载的页面单独分包，不拖慢首页和阅读器首屏。
+const PuaPage = lazy(() => import('./pua-page').then(module => ({ default: module.PuaPage })))
 
 function hasSavedDesktopPage() {
   try {
@@ -28,6 +31,9 @@ function App() {
   if (params.get('view') === 'corrections') {
     return <CorrectionsPage initialRecordId={params.get(CORRECTION_ID_PARAM) ?? undefined}
       initialFilters={readCorrectionFilters(params)} />
+  }
+  if (params.get('view') === PUA_VIEW) {
+    return <Suspense fallback={null}><PuaPage initialFilters={readPuaFilters(params)} /></Suspense>
   }
   // 桌面 App 启动地址带 view=reader：凭 localStorage 上次进度进阅读页，首次安装仍展示主页。
   // 裸 URL（返回键 assign('./')、站点导航）不看 localStorage，一律渲染主页，

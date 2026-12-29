@@ -1,5 +1,6 @@
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import kangIcon from './assets/kang.png'
+import { puaHref } from './pua-query'
 import { correctionsHref } from './reader-selection'
 import { setUiLocale, useUiLocale, useUiText } from './ui-locale'
 import './site-header.css'
@@ -9,6 +10,7 @@ export const VIEWER_REPOSITORY = 'https://github.com/jiaowenjun/kxzd-dataset-vie
 const SITE_LINKS = [
   { id: 'home', label: '首頁', href: '?' },
   { id: 'corrections', label: '勘誤', href: correctionsHref() },
+  { id: 'pua', label: '生僻字', href: puaHref() },
 ] as const
 
 function GitHubMark() {
@@ -33,8 +35,8 @@ function LocaleSwitch() {
   )
 }
 
-// 首页与勘误页共用的顶栏：品牌靠左、站点导航居中，简繁切换与 GitHub 靠右，当前页由页面自己指明。
-export function SiteHeader({ active }: { active: 'home' | 'corrections' }) {
+// 首页、勘误页与生僻字页共用的顶栏：品牌靠左、站点导航居中，简繁切换与 GitHub 靠右，当前页由页面自己指明。
+export function SiteHeader({ active }: { active: 'home' | 'corrections' | 'pua' }) {
   const t = useUiText()
   return (
     <header className="site-header">

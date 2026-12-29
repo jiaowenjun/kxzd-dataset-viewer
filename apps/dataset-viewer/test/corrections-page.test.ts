@@ -123,13 +123,14 @@ test('records are filtered by status and searched by text, page or location', ()
   deepEqual(ids([a, b, c, late], { sort: 'time', order: 'asc' }), [a.id, b.id, c.id, late.id])
 })
 
-test('the top bar lists both site links and marks the corrections page as current', () => {
+test('the top bar lists all site links and marks the corrections page as current', () => {
   const html = renderToStaticMarkup(createElement(CorrectionsPage))
   const nav = html.match(/<nav\b[^>]*aria-label="站点导航"[^>]*>(.*?)<\/nav>/s)?.[1]
   ok(nav)
   deepEqual([...nav.matchAll(/<a [^>]*>.*?<\/a>/g)].map(([link]) => link), [
     '<a class="site-nav__link" href="?">首页</a>',
     '<a class="site-nav__link" href="?view=corrections" aria-current="page">勘误</a>',
+    '<a class="site-nav__link" href="?view=pua">生僻字</a>',
   ])
 })
 

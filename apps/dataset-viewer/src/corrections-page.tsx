@@ -8,6 +8,7 @@ import { useHomeTheme } from './home-page'
 import { CORRECTION_ID_PARAM, correctionsHref, defaultCorrectionOrder, readerSelectionHref, readCorrectionFilters, type CorrectionFilters, type CorrectionSort } from './reader-selection'
 import { SelectionCrops } from './selection-crops'
 import { SiteHeader } from './site-header'
+import { useGujiFonts } from './use-guji-fonts'
 import { useUiText } from './ui-locale'
 import './corrections-page.css'
 
@@ -86,17 +87,6 @@ function useCorrectionRecords(given?: readonly CorrectionRecord[]) {
 
 function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : String(error)
-}
-
-/** 疑误文本用刻本栈（GujiLarge 优先、武英殿平面兜底）显示生僻字。Guji 字体不在打包的 CSS 里，只有 fonts.css 声明，阅读器由 usePageFonts 挂载，这里要自己挂。 */
-function useCorrectionFonts() {
-  useEffect(() => {
-    const sheet = document.createElement('link')
-    sheet.rel = 'stylesheet'
-    sheet.href = import.meta.env.BASE_URL + 'fonts.css'
-    document.head.append(sheet)
-    return () => sheet.remove()
-  }, [])
 }
 
 /** 文本里的标记区间（UTF-16 半开区间）：marked=提交者标记的疑误字，diff=与修订后文本对比出的差异字。 */
@@ -293,7 +283,7 @@ export function CorrectionsPage({ initialRecordId, initialFilters, records: give
   records?: readonly CorrectionRecord[]
 }) {
   useHomeTheme()
-  useCorrectionFonts()
+  useGujiFonts()
   const t = useUiText()
   const { records: loaded, source, loadError } = useCorrectionRecords(given)
   const records = given ?? loaded
