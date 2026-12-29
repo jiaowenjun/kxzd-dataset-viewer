@@ -33,15 +33,10 @@ function figures(id: string, patch: Partial<PuaOccurrence> = {}) {
   const record = puaIndex.records.find(item => item.glyph_id === id)
   if (!record) throw new Error(`missing test occurrence: ${id}`)
   const item = { ...record, ...patch }
-  const pages = new Map(item.context.source_pages.map(page => {
-    const data = annotations(page)
-    return [page, {
-      data,
-      entry: { page, image: 'scan.jpg', width: data.width, height: data.height, sha256: data.sha256 },
-    }] as const
-  }))
+  const data = annotations(item.page)
+  const entry = { page: item.page, image: 'scan.jpg', width: data.width, height: data.height, sha256: data.sha256 }
   setUiLocale('hant')
-  return renderToStaticMarkup(createElement(PuaCropFigures, { item, pages }))
+  return renderToStaticMarkup(createElement(PuaCropFigures, { item, page: { data, entry } }))
 }
 
 const context = {
@@ -129,10 +124,19 @@ test('show one scan and one rendering per page', () => {
   match(html, /data-cell-id="cell-p0342-b5-l0-run-0-g7"/)
   equal(html.match(/data-marked="true"/g)?.length, 2)
   doesNotMatch(html, /修訂前|修訂後|修復前|修復後/)
-  const three = figures('p6974-b7-l4-run-0-g13')
-  equal(three.match(/<figure\b/g)?.length, 6)
-  equal(three.match(/data-marked="true"/g)?.length, 2)
-  match(three, /6974.*6975.*6976/s)
+  const last = figures('p6974-b7-l4-run-0-g13')
+  equal(last.match(/<figure\b/g)?.length, 2)
+  equal(last.match(/data-marked="true"/g)?.length, 2)
+  match(last, /data-page="6974"/)
+  doesNotMatch(last, /data-page="697[56]"/)
+})
+
+test('page-local search and row show the same six neighbours as the crop', () => {
+  const html = renderPage({ ...DEFAULT_PUA_FILTERS, q: '○按說文無' })
+  match(html, /data-glyph-id="p6974-b7-l4-run-0-g13"/)
+  match(html, /\u{F7535}○按說文無<mark[^>]+>\u{F7535}<\/mark><\/span>/u)
+  const old = renderPage({ ...DEFAULT_PUA_FILTERS, q: '字鬯部' })
+  doesNotMatch(old, /data-glyph-id="p6974-b7-l4-run-0-g13"/)
 })
 
 test('stale glyph shows an alert', () => {

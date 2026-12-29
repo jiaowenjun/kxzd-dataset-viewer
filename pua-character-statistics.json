@@ -45,7 +45,7 @@
       "large": "大字，字体 guji-large.ttf",
       "small": "小字武英殿体，字体 guji-wuyingdian-plane0/plane2/planef.ttf"
     },
-    "context_rule": "以每页 glyphs 按读序拼接的正文（等于 transcription 去除空白）为文本流，取目标字符之前 3 个字符与之后 3 个字符。页边界不足 3 字时，仅沿同一分集内页码连续且已有标注的相邻页续取；context.source_pages 标示实际来源页。",
+    "context_rule": "只取目标所在页的正文，按读序统计非空白 Unicode 码点。默认取目标字前后各三字，一侧不足时从另一侧补足，整页不足七字时取全页。complete 表示含目标字共取到七字，source_pages 仅含当前页，crosses_page_boundary 始终为 false。",
     "note": "按数据集 README 口径，私用区码位是项目自定义编码；这并不等于该字一定没有 Unicode 正式编码。"
   },
   "summary": {
@@ -438,15 +438,14 @@
         "glyph_id": "p0463-b7-l1-run-0-g23",
         "font_file": "guji-wuyingdian-plane0.ttf",
         "context": {
-          "before": "𠙏當作",
-          "after": "𠊬與",
+          "before": "取之也𠙏當作",
+          "after": "",
           "complete": true,
-          "crosses_page_boundary": true,
+          "crosses_page_boundary": false,
           "source_pages": [
-            463,
-            464
+            463
           ],
-          "with_target_marker": "𠙏當作[U+E714]𠊬與"
+          "with_target_marker": "取之也𠙏當作[U+E714]"
         }
       },
       {
@@ -459,15 +458,14 @@
         "glyph_id": "p0464-b0-l0-run-0-g2",
         "font_file": "guji-wuyingdian-plane0.ttf",
         "context": {
-          "before": "𠊬與",
-          "after": "同𠈻卽",
+          "before": "𠊬與",
+          "after": "同𠈻卽𠊬",
           "complete": true,
-          "crosses_page_boundary": true,
+          "crosses_page_boundary": false,
           "source_pages": [
-            463,
             464
           ],
-          "with_target_marker": "𠊬與[U+E714]同𠈻卽"
+          "with_target_marker": "𠊬與[U+E714]同𠈻卽𠊬"
         }
       },
       {
@@ -920,15 +918,14 @@
         "glyph_id": "p0762-b0-l1-run-0-g0",
         "font_file": "guji-wuyingdian-plane0.ttf",
         "context": {
-          "before": "畫亦作",
-          "after": "五增𠫦",
+          "before": "亦作",
+          "after": "五增𠫦字",
           "complete": true,
-          "crosses_page_boundary": true,
+          "crosses_page_boundary": false,
           "source_pages": [
-            761,
             762
           ],
-          "with_target_marker": "畫亦作[U+E720]五增𠫦"
+          "with_target_marker": "亦作[U+E720]五增𠫦字"
         }
       },
       {
@@ -4001,15 +3998,14 @@
         "glyph_id": "p5646-b0-l0-run-0-g0",
         "font_file": "guji-wuyingdian-plane0.ttf",
         "context": {
-          "before": "文本作",
-          "after": "𧬑正字",
+          "before": "",
+          "after": "𧬑正字通同嗟",
           "complete": true,
-          "crosses_page_boundary": true,
+          "crosses_page_boundary": false,
           "source_pages": [
-            5645,
             5646
           ],
-          "with_target_marker": "文本作[U+E798]𧬑正字"
+          "with_target_marker": "[U+E798]𧬑正字通同嗟"
         }
       },
       {
@@ -4162,15 +4158,14 @@
         "glyph_id": "p5902-b0-l0-run-0-g2",
         "font_file": "guji-wuyingdian-plane0.ttf",
         "context": {
-          "before": "犯切音",
-          "after": "跂足也",
+          "before": "切音",
+          "after": "跂足也躅",
           "complete": true,
-          "crosses_page_boundary": true,
+          "crosses_page_boundary": false,
           "source_pages": [
-            5901,
             5902
           ],
-          "with_target_marker": "犯切音[U+E79E]跂足也"
+          "with_target_marker": "切音[U+E79E]跂足也躅"
         }
       },
       {
@@ -4263,15 +4258,14 @@
         "glyph_id": "p6385-b7-l4-run-0-g8",
         "font_file": "guji-wuyingdian-plane0.ttf",
         "context": {
-          "before": "字通按",
-          "after": "卽众之",
+          "before": "正字通按",
+          "after": "卽众",
           "complete": true,
-          "crosses_page_boundary": true,
+          "crosses_page_boundary": false,
           "source_pages": [
-            6385,
-            6386
+            6385
           ],
-          "with_target_marker": "字通按[U+E7B4]卽众之"
+          "with_target_marker": "正字通按[U+E7B4]卽众"
         }
       },
       {
@@ -4364,15 +4358,14 @@
         "glyph_id": "p6450-b7-l1-run-0-g21",
         "font_file": "guji-wuyingdian-planef.ttf",
         "context": {
-          "before": "󱸶薛作",
-          "after": "施云疑",
+          "before": "云󱸶薛作",
+          "after": "施云",
           "complete": true,
-          "crosses_page_boundary": true,
+          "crosses_page_boundary": false,
           "source_pages": [
-            6450,
-            6451
+            6450
           ],
-          "with_target_marker": "󱸶薛作[U+F1E37]施云疑"
+          "with_target_marker": "云󱸶薛作[U+F1E37]施云"
         }
       },
       {
@@ -4585,16 +4578,14 @@
         "glyph_id": "p6974-b7-l4-run-0-g13",
         "font_file": "guji-wuyingdian-planef.ttf",
         "context": {
-          "before": "說文無",
-          "after": "字鬯部",
+          "before": "󷔵○按說文無",
+          "after": "",
           "complete": true,
-          "crosses_page_boundary": true,
+          "crosses_page_boundary": false,
           "source_pages": [
-            6974,
-            6975,
-            6976
+            6974
           ],
-          "with_target_marker": "說文無[U+F7535]字鬯部"
+          "with_target_marker": "󷔵○按說文無[U+F7535]"
         }
       },
       {

@@ -94,7 +94,7 @@ function PuaDialog({ item, onClose }: { item: PuaOccurrence; onClose: () => void
                 <mark className="pua-detail-target" style={glyphStyle(item)}>{item.character}</mark>
                 {item.context.after}
               </div>
-              <div className="pua-detail-caption">{t('上下文：前三個字 + 後三個字')}</div>
+              <div className="pua-detail-caption">{t('本頁上下文（含目標字，最多七字）')}</div>
             </div>
           </div>
           <PuaCrops key={occurrenceKey(item)} item={item} />
@@ -104,9 +104,6 @@ function PuaDialog({ item, onClose }: { item: PuaOccurrence; onClose: () => void
             <div><dt>{t('頁碼')}</dt><dd>{t(`第 ${item.page} 頁`)} · {item.collection}</dd></div>
             <div><dt>{t('頁面 ID')}</dt><dd><code>{item.page_id}</code></dd></div>
             <div><dt>{t('字形 ID')}</dt><dd><code>{item.glyph_id}</code></dd></div>
-            {item.context.crosses_page_boundary && (
-              <div><dt>{t('上下文頁面')}</dt><dd>{item.context.source_pages.join(' / ')}</dd></div>
-            )}
           </dl>
           <div className="proof-controls">
             <Button asChild variant="outline" size="sm"><a href={`?page=${item.page}`}>{t('查看頁面')}</a></Button>
@@ -170,7 +167,7 @@ export function PuaPage({ initialFilters }: {
             <p className="pua-kicker">{t('私用區碼位')}</p>
             <h1>{t('生僻字')}</h1>
           </div>
-          <p className="pua-lede">{t('數據集中以 Unicode 私用區碼位記錄的字，附碼位、頁碼與前後三字上下文。')}</p>
+          <p className="pua-lede">{t('數據集中以 Unicode 私用區碼位記錄的字，附碼位、頁碼與同頁上下文。')}</p>
         </header>
         <div className="pua-stats" role="group" aria-label={t('私用區字符統計')}>
           <span className="pua-stat"><strong>{puaIndex.all.distinct}</strong>{t('種碼位')}</span>

@@ -80,12 +80,10 @@
 .pua-crop-message { margin: 18px 12px 0; color: var(--pua-muted); font-size: 13px; line-height: 1.6; text-align: center; }
 .pua-crop-message[role="alert"] { color: #a34c4c; }
 .dark .pua-crop-message[role="alert"] { color: #df9b9b; }
-.pua-crops { display: flex; flex-direction: column; gap: 18px; margin-top: 16px; }
-.pua-crop-page { padding-top: 14px; border-top: 1px solid var(--pua-line); }
-.pua-crop-page:first-child { padding-top: 0; border-top: 0; }
+.pua-crop-page { margin-top: 16px; }
 .pua-crop-page__title { margin: 0 0 10px; color: var(--pua-muted); font-size: 12px; font-weight: 600; letter-spacing: .02em; text-align: center; }
 .pua-crop-page .selection-crops { gap: 18px; }
-.pua-crops .selection-crops figure { max-width: 100%; }
+.pua-crop-page .selection-crops figure { max-width: 100%; }
 .pua-detail-meta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 22px; margin: 20px 0 0; padding: 14px 0 0; border-top: 1px solid var(--pua-line); }
 .pua-detail-meta > div { min-width: 0; }
 .pua-detail-meta dt { margin-bottom: 3px; color: var(--pua-muted); font-size: 11px; font-weight: 550; }
