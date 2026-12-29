@@ -57,26 +57,18 @@ test('one section per codepoint and one button per occurrence', () => {
     doesNotMatch(html, /第 62 頁|p0062-|U\+E815|U\+20086|<dialog\b|<canvas\b/)
   }
   const html = render('all')
-  match(html, /<strong>191<\/strong>種碼位.*<strong>238<\/strong>次出現.*<strong>194<\/strong>頁有紀錄/s)
   match(html, /全部<span[^>]*>238<\/span>.*大字<span[^>]*>2<\/span>.*小字<span[^>]*>236<\/span>/s)
   const shared = html.split('data-codepoint="U+E816"')[1].split('</section>')[0]
   equal(shared.match(/class="pua-row"/g)?.length, 3)
   match(shared, /GujiWuyingdianPlane0.*第 766 頁.*第 1692 頁.*GujiLarge.*第 2406 頁/s)
 })
 
-test('the rare-character page keeps its navigation, readable breakdown and locale switch', () => {
+test('the rare-character page keeps its navigation and locale switch', () => {
   const hant = render('all', 'hant')
-  match(hant, /<p class="pua-kicker">私用區碼位<\/p>/)
-  match(hant, /<h1>生僻字<\/h1>/)
-  match(hant, /大字字體 <strong>2<\/strong> 種碼位 · <strong>2<\/strong> 次出現/)
-  match(hant, /小字武英殿體 <strong>190<\/strong> 種碼位 · <strong>236<\/strong> 次出現/)
-  match(hant, /U\+E816 同時見於大字與小字/)
+  doesNotMatch(hant, /<header class="pua-heading"|<h1>|pua-stats|pua-breakdown|pua-note/)
 
   const hans = render('all', 'hans')
-  match(hans, /<p class="pua-kicker">私用区码位<\/p>/)
-  match(hans, /<h1>生僻字<\/h1>/)
-  match(hans, /大字字体 <strong>2<\/strong> 种码位 · <strong>2<\/strong> 次出现/)
-  match(hans, /小字武英殿体 <strong>190<\/strong> 种码位 · <strong>236<\/strong> 次出现/)
+  doesNotMatch(hans, /<header class="pua-heading"|<h1>|pua-stats|pua-breakdown|pua-note/)
   match(hans, /第 766 页/)
   doesNotMatch(hans, /私用區碼位|種碼位|次出現|第 766 頁/)
   doesNotMatch(hant, /<dialog\b|<canvas\b/)

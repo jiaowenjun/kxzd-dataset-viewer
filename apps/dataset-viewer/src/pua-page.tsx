@@ -15,7 +15,6 @@ import { useGujiFonts } from './use-guji-fonts'
 import { useUiText } from './ui-locale'
 import './pua-page.css'
 
-const FONT_LABELS: Record<PuaFont, string> = { large: '大字字體', small: '小字武英殿體' }
 const SIZE_LABELS: Record<PuaFont, string> = { large: '大字', small: '小字' }
 const FONT_FILTERS = [['all', '全部'], ['large', '大字'], ['small', '小字']] as const
 const SORTS = [['page', '頁碼'], ['codepoint', '碼位']] as const
@@ -162,33 +161,11 @@ export function PuaPage({ initialFilters, initialOccurrenceId }: {
   }, [])
 
   const counts = { all: puaIndex.all.occurrences, large: puaIndex.large.occurrences, small: puaIndex.small.occurrences }
-  const breakdown = (['large', 'small'] as const).map(font => ({ font, label: FONT_LABELS[font], ...puaIndex[font] }))
 
   return (
     <main className="pua-page">
       <SiteHeader active="pua" />
       <section className="pua-content">
-        <header className="pua-heading">
-          <div>
-            <p className="pua-kicker">{t('私用區碼位')}</p>
-            <h1>{t('生僻字')}</h1>
-          </div>
-          <p className="pua-lede">{t('數據集中以 Unicode 私用區碼位記錄的字，附碼位、頁碼與同頁上下文。')}</p>
-        </header>
-        <div className="pua-stats" role="group" aria-label={t('私用區字符統計')}>
-          <span className="pua-stat"><strong>{puaIndex.all.distinct}</strong>{t('種碼位')}</span>
-          <span className="pua-stat"><strong>{puaIndex.all.occurrences}</strong>{t('次出現')}</span>
-          <span className="pua-stat"><strong>{puaIndex.pages}</strong>{t('頁有紀錄')}</span>
-        </div>
-        <div className="pua-breakdown">
-          {breakdown.map(({ font, label, distinct, occurrences }) => (
-            <span key={font}>{t(label)} <strong>{distinct}</strong> {t('種碼位')} · <strong>{occurrences}</strong> {t('次出現')}</span>
-          ))}
-          {puaIndex.shared.length > 0 && (
-            <span>{puaIndex.shared.join('、')} {t('同時見於大字與小字')}</span>
-          )}
-        </div>
-        <p className="pua-note">{t('私用區碼位是項目的記錄方式，不表示該字一定沒有 Unicode 正式編碼。')}</p>
         <div className="pua-toolbar">
           <form className="pua-search" role="search" onSubmit={event => event.preventDefault()}>
             <Search aria-hidden size={15} />
