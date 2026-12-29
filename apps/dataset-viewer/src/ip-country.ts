@@ -18,7 +18,7 @@ async function lookupCountry(fetcher: typeof fetch): Promise<string | undefined>
 
 let countryLookup: Promise<string | undefined> | undefined
 
-// 默认语言与下载入口共用同一次地区查询。
+// 首页的下载入口共用同一次地区查询。
 export function getIpCountry(fetcher: typeof fetch = globalThis.fetch): Promise<string | undefined> {
   if (fetcher !== globalThis.fetch) return lookupCountry(fetcher)
   return countryLookup ??= lookupCountry(fetcher).then(country => {

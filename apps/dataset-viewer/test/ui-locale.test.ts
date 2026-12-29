@@ -1,6 +1,35 @@
 import { equal } from 'node:assert/strict'
-import { test } from 'node:test'
-import { getUiLocale, initializeUiLocale, setUiLocale, toHans } from '../src/ui-locale.ts'
+import { afterEach, test } from 'node:test'
+
+const STORAGE_KEY = 'kangxi-ui-locale'
+type LocaleModule = typeof import('../src/ui-locale.ts')
+
+let moduleId = 0
+
+function installLocalStorage(entries: Record<string, string> = {}) {
+  const storage = new Map(Object.entries(entries))
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => storage.set(key, value),
+    },
+  })
+  return storage
+}
+
+async function loadLocaleModule(): Promise<LocaleModule> {
+  const url = new URL('../src/ui-locale.ts', import.meta.url)
+  url.searchParams.set('test', String(++moduleId))
+  return await import(url.href) as LocaleModule
+}
+
+afterEach(() => {
+  Reflect.deleteProperty(globalThis, 'localStorage')
+})
+
+installLocalStorage()
+const { toHans } = await loadLocaleModule()
 
 // 界面文字的简繁两份写法。左边是源码里的繁体原文（地道用语），右边是简体界面的用词
 // （其中大部分就是 2026-12 繁化前的原文）。新增或修改界面字符串时在这里补一对，
@@ -207,27 +236,24 @@ test('toHans leaves Latin, digits, punctuation and shared characters untouched',
   equal(toHans(''), '')
 })
 
-test('the IP default is simplified in mainland China and traditional elsewhere', async () => {
-  for (const [country, expected] of [['cn', 'hans'], ['US', 'hant'], ['CN', 'hans'], ['HK', 'hant'], ['TW', 'hant']]) {
-    await initializeUiLocale(async () => Response.json({ country }))
-    equal(getUiLocale(), expected, country)
-  }
-  await initializeUiLocale(async () => Response.json({ country: 'CN' }))
-  await initializeUiLocale(async () => { throw new Error('offline') })
-  equal(getUiLocale(), 'hant')
+test('the default UI locale is simplified without a saved preference', async () => {
+  installLocalStorage()
+  const { getUiLocale } = await loadLocaleModule()
+  equal(getUiLocale(), 'hans')
 })
 
-test('explicitly choosing the current language takes precedence over a pending IP lookup', async () => {
-  const response = Promise.withResolvers<Response>()
-  const lookup = initializeUiLocale(() => response.promise)
-  setUiLocale('hant')
-  response.resolve(Response.json({ country: 'CN' }))
-  await lookup
-  equal(getUiLocale(), 'hant')
-  let queried = false
-  await initializeUiLocale(async () => {
-    queried = true
-    return Response.json({ country: 'CN' })
-  })
-  equal(queried, false)
+test('an invalid saved locale falls back to simplified', async () => {
+  installLocalStorage({ [STORAGE_KEY]: 'zh-TW' })
+  const { getUiLocale } = await loadLocaleModule()
+  equal(getUiLocale(), 'hans')
+})
+
+test('a manually selected locale is remembered after reload', async () => {
+  const storage = installLocalStorage()
+  const firstVisit = await loadLocaleModule()
+  firstVisit.setUiLocale('hant')
+  equal(storage.get(STORAGE_KEY), 'hant')
+
+  const nextVisit = await loadLocaleModule()
+  equal(nextVisit.getUiLocale(), 'hant')
 })

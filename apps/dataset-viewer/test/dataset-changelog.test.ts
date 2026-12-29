@@ -34,8 +34,8 @@ test('the dataset changelog dialog renders under its own label', () => {
   const html = renderToStaticMarkup(createElement(ChangelogDialog, {
     label: '數據集更新日誌', versions: DATASET_CHANGELOG_VERSIONS, showLead: false, onClose: () => {},
   }))
-  match(html, /<dialog\b[^>]*class="proof-dialog changelog-dialog"[^>]*aria-label="數據集更新日誌"/)
-  match(html, /aria-label="關閉數據集更新日誌"/)
+  match(html, /<dialog\b[^>]*class="proof-dialog changelog-dialog"[^>]*aria-label="数据集更新日志"/)
+  match(html, /aria-label="关闭数据集更新日志"/)
   // 每个数据集版本都带标题小节，最新版本在最前。
   const headings = [...html.matchAll(/<h3>(v[\d.]+)<time/g)]
   deepEqual(headings.map(([, version]) => version), DATASET_CHANGELOG_VERSIONS.map(entry => entry.version))

@@ -1,11 +1,11 @@
 import { useSyncExternalStore } from 'react'
-import { getIpCountry } from './ip-country.ts'
 
 // 界面用语的简繁两份写法：源码一律写繁体（地道用语），简体界面由本模块在渲染时转换。
 // 词汇表记录了两岸四地用词不同的短语（先按长短替换），其余字符按字表逐字转换；
 // 源字符串增改后由 test/ui-locale.test.ts 的逐句往返断言把关。
 export type UiLocale = 'hant' | 'hans'
 const STORAGE_KEY = 'kangxi-ui-locale'
+const DEFAULT_LOCALE: UiLocale = 'hans'
 
 // 繁→简词汇表。次序无关：应用前按长度降序排列，长的先替换。
 const PHRASES: readonly (readonly [string, string])[] = [
@@ -77,17 +77,15 @@ function parseUiLocale(value: string | null): UiLocale | undefined {
   return value === 'hans' || value === 'hant' ? value : undefined
 }
 
-function readStoredLocale(): UiLocale | undefined {
+function readStoredLocale(): UiLocale {
   try {
-    return parseUiLocale(localStorage.getItem(STORAGE_KEY))
+    return parseUiLocale(localStorage.getItem(STORAGE_KEY)) ?? DEFAULT_LOCALE
   } catch {
-    return undefined
+    return DEFAULT_LOCALE
   }
 }
 
-let preferredLocale = readStoredLocale()
-let defaultLocale: UiLocale = 'hant'
-let locale = preferredLocale ?? defaultLocale
+let locale: UiLocale = readStoredLocale()
 const initialTitle = typeof document === 'undefined' ? '' : document.title
 const listeners = new Set<() => void>()
 
@@ -95,9 +93,7 @@ const listeners = new Set<() => void>()
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', event => {
     if (event.key !== STORAGE_KEY) return
-    preferredLocale = parseUiLocale(event.newValue)
-    adoptLocale(preferredLocale ?? defaultLocale)
-    if (!preferredLocale) void initializeUiLocale()
+    adoptLocale(parseUiLocale(event.newValue) ?? DEFAULT_LOCALE)
   })
 }
 
@@ -127,16 +123,8 @@ export function subscribeUiLocale(listener: () => void): () => void {
 }
 
 export function setUiLocale(next: UiLocale): void {
-  preferredLocale = next
   try { localStorage.setItem(STORAGE_KEY, next) } catch { /* 隐私模式等场景界面照常切换 */ }
   adoptLocale(next)
-}
-
-export async function initializeUiLocale(fetcher?: typeof fetch): Promise<void> {
-  if (preferredLocale) return
-  defaultLocale = await getIpCountry(fetcher) === 'CN' ? 'hans' : 'hant'
-  // 查询期间可能已经手动切换，或从另一标签页收到用户的选择。
-  if (!preferredLocale) adoptLocale(defaultLocale)
 }
 
 /** 渲染时把繁体源文字按当前界面语言输出；组件里经 useUiText 取得。 */
