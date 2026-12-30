@@ -40,6 +40,24 @@ test('remote release lookup streams its script over stdin for macOS Bash compati
   assert.match(source, /if \[\[ "\$current" == "\$release" \]\]; then/)
 })
 
+test('SSH preserves switch paths with or without a separate scan target', () => {
+  const source = readFileSync(script, 'utf8')
+  const command = source.split('\nswitched=1\n')[1].match(/bash -s -- (.+) <<'REMOTE'\nset -eu\n([^\n]+)/)!
+  // SSH joins argv and the remote shell splits it again, dropping empty arguments.
+  for (const target of ['', '/root/scans/data']) {
+    const result = spawnSync('bash', ['-c', [
+      'remote_root=/root remote_tmp=/upload remote_release=/new site_name=viewer previous=/old scan_target="$1"',
+      'set -- ' + command[1],
+      'bash -s -- $* <<\'REMOTE\'',
+      'set -eu', command[2],
+      'printf "%s\\n" "$root" "$tmp" "$release" "$site" "$previous" "$scan_target"',
+      'REMOTE',
+    ].join('\n'), 'test', target], { encoding: 'utf8' })
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(result.stdout, ['/root', '/upload', '/new', '/root/viewer', '/old', target, ''].join('\n'))
+  }
+})
+
 test('default generated data cache follows the reading range and honors an explicit refresh', () => {
   const source = readFileSync(script, 'utf8')
   assert.match(source, /FIRST_READING_PAGE/)

@@ -302,12 +302,15 @@ REMOTE
   if [[ -n $viewer_version ]]; then
     rsync -a "$stage/manifest.json" "$remote:$remote_tmp/manifest.json"
   fi
-  ssh "$remote" bash -s -- "$remote_tmp" "$viewer_version" <<'REMOTE'
+  ssh "$remote" bash -s -- "$remote_tmp" "$previous" "$viewer_version" <<'REMOTE'
 set -eu
-tmp=$1; version=${2:-}
+tmp=$1; previous=$2; version=${3:-}
 # The local work volume may supply owner-only modes for static resources.
 find "$tmp/assets" "$tmp/catalog" -type d -exec chmod 755 {} +
 find "$tmp/assets" "$tmp/catalog" -type f -exec chmod 644 {} +
+# Already-open pages may request a lazy chunk after the release switches.
+# Link old assets only after chmod so the live files are never modified.
+cp -aln -- "$previous/assets/." "$tmp/assets/"
 chmod 644 "$tmp/index.html"
 if [[ -n "$version" ]]; then
   chmod 644 "$tmp/manifest.json"
@@ -333,9 +336,11 @@ REMOTE
 fi
 
 switched=1
-ssh "$remote" bash -s -- "$remote_root" "$scan_target" "$remote_tmp" "$remote_release" "$remote_root/$site_name" "$previous" <<'REMOTE'
+# SSH joins arguments into a command string. An empty fast-mode scan target
+# disappears on the remote shell, so keep it after all required arguments.
+ssh "$remote" bash -s -- "$remote_root" "$remote_tmp" "$remote_release" "$remote_root/$site_name" "$previous" "$scan_target" <<'REMOTE'
 set -eu
-root=$1; scan_target=$2; tmp=$3; release=$4; site=$5; previous=$6
+root=$1; tmp=$2; release=$3; site=$4; previous=$5; scan_target=${6:-}
 if [[ ! -e "$tmp/images/original" && ! -L "$tmp/images/original" ]]; then
   test -d "$scan_target"
   ln -s "$scan_target" "$tmp/images/original"
