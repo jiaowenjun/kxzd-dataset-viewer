@@ -2,8 +2,8 @@
   "schemaVersion": 2,
   "dataset": {
     "repository": "https://github.com/jiaowenjun/kxzd-ocr-dataset",
-    "sourceCommit": "d2d57bb4825c2bd0a80cc6f3b32b9899f1f0ad33",
-    "releaseVersion": "v0.0.5",
+    "sourceCommit": "d7ba21c941732234c5bc968fc603cbf8e7224669",
+    "releaseVersion": "v0.0.6",
     "annotationFormat": "kangxi-page-annotation/2.0",
     "catalogSha256": "7ad49f34870b13c0a059643a13bf549c521d7c0516252cb2b47e30aa642af4c5",
     "collections": [
@@ -11,19 +11,19 @@
         "id": "zi",
         "name": "子集",
         "manifest": "子集/manifest.json",
-        "manifestSha256": "3e71f164db6a76de3f8cc760726139ae027cd59a8ba33966c25e2d9713df91c1"
+        "manifestSha256": "2dbccb3c89954cbe9bfbe0b291f83c3f8573488836eb0bbce1a96482d8f56ca7"
       },
       {
         "id": "chou",
         "name": "丑集",
         "manifest": "丑集/manifest.json",
-        "manifestSha256": "19ba5a86f70a128adae57465c944fb7504a7f008c83cd76f83bcfb68cdf91d8e"
+        "manifestSha256": "9e5ca944310a49689517a448c07294f684e9455c12f398ca1e046f4bd6ee6bca"
       },
       {
         "id": "yin",
         "name": "寅集",
         "manifest": "寅集/manifest.json",
-        "manifestSha256": "f9e7d66b83a17ff8c9d1d591e7f53c157e01004289aded06f4caa513d3868919"
+        "manifestSha256": "e5514fa0c2441f809e9e324c504543c7c29866409c3c98dc3cf11fd697363b36"
       },
       {
         "id": "mao",
@@ -41,7 +41,7 @@
         "id": "si",
         "name": "巳集",
         "manifest": "巳集/manifest.json",
-        "manifestSha256": "daf672cb744488300eb437268e7c47fb41176762f992a320b32232b7f0b41af4"
+        "manifestSha256": "029f1c6d35a4e5549c6f3090bd481b72a2e7ef4d6af0c3b532fc2886e9f5a755"
       },
       {
         "id": "wu",
@@ -59,7 +59,7 @@
         "id": "shen",
         "name": "申集",
         "manifest": "申集/manifest.json",
-        "manifestSha256": "8fde3efda3a2a135bd4485a7041f08af5b330b36560c986b8d27306d983a4d21"
+        "manifestSha256": "84386b0eded04d79ae9b7a28f890ffe50a2f1540e47893c9f3b2431f5911837f"
       },
       {
         "id": "you",
@@ -89,7 +89,7 @@
     "published": {
       "legacyRelease": "https://github.com/jiaowenjun/kxzd-dataset/releases/tag/v0.0.1",
       "huggingFaceRepository": "https://huggingface.co/datasets/jiaowenjun/kxzd-ocr",
-      "huggingFaceRevision": "fbd66a16cbe77a5dfc6b900b91fef6dde1932439"
+      "huggingFaceRevision": "d00e4c31b1b2a71efb464f339691e030f1cc2723"
     }
   }
 }

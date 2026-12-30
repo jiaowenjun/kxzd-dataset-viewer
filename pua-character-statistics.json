@@ -3,8 +3,8 @@
   "generated_at": "2026-12-30T15:48:41+08:00",
   "source": {
     "dataset_path": "../kxzd-ocr-dataset",
-    "dataset_version": "v0.0.5",
-    "dataset_commit": "e7b9468f6843d4e988b03b25e06dd6596505d5cd",
+    "dataset_version": "v0.0.6",
+    "dataset_commit": "d7ba21c941732234c5bc968fc603cbf8e7224669",
     "annotation_schema_version": "kangxi-page-annotation/2.0",
     "annotation_files_scanned": 6824,
     "collections": [

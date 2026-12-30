@@ -2,6 +2,15 @@
 
 康熙字典 OCR 数据集（kxzd-ocr-dataset）的版本历史。数据版本与查看器应用版本相互独立：数据集按 `v0.0.x` 打 Git 标签发布，查看器通过 `dataset.lock.json` 锁定所用快照。版本标签见 [GitHub · kxzd-ocr-dataset](https://github.com/jiaowenjun/kxzd-ocr-dataset)，数据托管在 [Hugging Face](https://huggingface.co/datasets/jiaowenjun/kxzd-ocr)（国外访问）与 [ModelScope](https://www.modelscope.cn/datasets/jiaowenjun/kxzd-ocr)（国内访问）。
 
+## v0.0.6（2026-12-30）
+
+源仓库提交 `d7ba21c941732234c5bc968fc603cbf8e7224669`，Hugging Face revision `d00e4c31b1b2a71efb464f339691e030f1cc2723`，ModelScope revision `22bfa801e8803ed52211b29144f1f3a7e43387d9`。
+
+- U+E815 六处正文归并至 𠂆（U+20086），另同步两页校注摘要。
+- 第 1692 页的指定 U+E816 改为屮（U+5C6E），第 766 页小字及第 2406 页大字保留原码。
+- 修订武英殿小字的 U+E713、U+E816、屮、U+F78E0、U+FC50E 字形，并将原 U+E815 刻形移至 U+20086。
+- 生僻字页共有 191 种码位、237 次出现。
+
 ## v0.0.5（2026-12-28）
 
 源仓库提交 `d2d57bb4825c2bd0a80cc6f3b32b9899f1f0ad33`，Hugging Face revision `fbd66a16cbe77a5dfc6b900b91fef6dde1932439`，ModelScope revision `65cc36e1dbf1816e6461b45d113baa788dea309f`。
