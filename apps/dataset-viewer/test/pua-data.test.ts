@@ -50,8 +50,8 @@ test('count only readable occurrences', () => {
 
 test('group after filtering and sorting', () => {
   const view = (patch: Partial<PuaFilters>) => visiblePuaGroups(index.records, { ...base, ...patch })
-  deepEqual(view({ font: 'large' }).map(g => g.codepoint), ['U+F1F64', 'U+E816'])
-  deepEqual(view({ font: 'large', sort: 'codepoint' }).map(g => g.codepoint), ['U+E816', 'U+F1F64'])
+  equal(view({ sort: 'codepoint' }).length, 191)
+  equal(view({ sort: 'codepoint' })[0].codepoint, 'U+E701')
   equal(view({ sort: 'codepoint', order: 'desc' })[0].codepoint, 'U+FC50E')
   deepEqual(view({ order: 'desc' }).find(g => g.codepoint === 'U+E816')?.items.map(x => x.page), [2406, 1692, 766])
   deepEqual(view({ q: 'kwyd-00062' }), [])

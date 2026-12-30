@@ -26,8 +26,8 @@ function renderPage(filters: PuaFilters, locale: 'hant' | 'hans' = 'hant') {
   setUiLocale(locale)
   return renderToStaticMarkup(createElement(PuaPage, { initialFilters: filters }))
 }
-const render = (font: PuaFilters['font'], locale: 'hant' | 'hans' = 'hant') =>
-  renderPage({ ...DEFAULT_PUA_FILTERS, font }, locale)
+const render = (locale: 'hant' | 'hans' = 'hant') =>
+  renderPage({ ...DEFAULT_PUA_FILTERS }, locale)
 
 function figures(id: string, patch: Partial<PuaOccurrence> = {}) {
   const record = puaIndex.records.find(item => item.glyph_id === id)
@@ -50,30 +50,26 @@ const record = (id: string, patch: Partial<PuaOccurrence> = {}): PuaOccurrence =
 })
 
 test('one section per codepoint and one button per occurrence', () => {
-  for (const [font, sections, rows] of [['all', 191, 238], ['large', 2, 2], ['small', 190, 236]] as const) {
-    const html = render(font)
-    equal(html.match(/class="pua-group"/g)?.length, sections)
-    equal(html.match(/class="pua-row"/g)?.length, rows)
-    doesNotMatch(html, /第 62 頁|p0062-|U\+E815|U\+20086|<dialog\b|<canvas\b/)
-  }
-  const html = render('all')
-  match(html, /全部<span[^>]*>238<\/span>.*大字<span[^>]*>2<\/span>.*小字<span[^>]*>236<\/span>/s)
+  const html = renderPage({ ...DEFAULT_PUA_FILTERS })
+  equal(html.match(/class="pua-group"/g)?.length, 191)
+  equal(html.match(/class="pua-row"/g)?.length, 238)
+  doesNotMatch(html, /p0062-|U\+E815|U\+20086|<dialog\b|<canvas\b/)
   equal(html.match(/class="pua-row__glyph"/g)?.length, 192)
   const shared = html.split('data-codepoint="U+E816"')[1].split('</section>')[0]
   equal(shared.match(/class="pua-row"/g)?.length, 3)
   equal(shared.match(/class="pua-row__glyph"/g)?.length, 2)
   match(shared.split('</header>')[0], /GujiLarge.*GujiWuyingdianPlane0|GujiWuyingdianPlane0.*GujiLarge/s)
-  match(shared, /GujiWuyingdianPlane0.*第 766 頁.*第 1692 頁.*GujiLarge.*第 2406 頁/s)
+  match(shared, /GujiWuyingdianPlane0.*766 頁.*1692 頁.*GujiLarge.*2406 頁/s)
 })
 
 test('the rare-character page keeps its navigation and locale switch', () => {
-  const hant = render('all', 'hant')
-  doesNotMatch(hant, /<header class="pua-heading"|<h1>|pua-stats|pua-breakdown|pua-note/)
+  const hant = render('hant')
+  doesNotMatch(hant, /<header class="pua-heading"|<h1>|pua-stats|pua-breakdown|pua-note|pua-font-badge|pua-tabs/)
 
-  const hans = render('all', 'hans')
-  doesNotMatch(hans, /<header class="pua-heading"|<h1>|pua-stats|pua-breakdown|pua-note/)
-  match(hans, /第 766 页/)
-  doesNotMatch(hans, /私用區碼位|種碼位|次出現|第 766 頁/)
+  const hans = render('hans')
+  doesNotMatch(hans, /<header class="pua-heading"|<h1>|pua-stats|pua-breakdown|pua-note|pua-font-badge|pua-tabs/)
+  match(hans, /766 页/)
+  doesNotMatch(hans, /私用區碼位|種碼位|次出現|766 頁|第 766 页/)
   doesNotMatch(hant, /<dialog\b|<canvas\b/)
   const nav = hans.match(/<nav\b[^>]*aria-label="站点导航"[^>]*>(.*?)<\/nav>/s)?.[1]
   ok(nav)
@@ -84,13 +80,7 @@ test('the rare-character page keeps its navigation and locale switch', () => {
   ])
 })
 
-test('font tabs and search restrict the list while keeping each occurrence as a row', () => {
-  const large = render('large')
-  equal((large.match(/class="pua-row"/g) ?? []).length, 2)
-  match(large, /class="pua-tab" aria-current="true" href="\?view=pua&amp;font=large">大字<span class="pua-tab__count">2<\/span>/)
-  ok(large.includes('U+F1F64'))
-  ok(large.includes('U+E816'))
-
+test('search restricts the list while keeping each occurrence as a row', () => {
   const searched = renderPage({ ...DEFAULT_PUA_FILTERS, q: 'e7b3' })
   equal((searched.match(/class="pua-row"/g) ?? []).length, 1)
   match(searched, /U\+E7B3/)
@@ -149,7 +139,7 @@ test('crops start with a loading status before annotations arrive', () => {
   doesNotMatch(html, /<canvas/)
 })
 
-test('occurrences filter by font, page, codepoint and context, then sort stably', () => {
+test('occurrences filter by page, codepoint and context, then sort stably', () => {
   const a = record('a', { order: 1 })
   const b = record('b', { codepoint: 'U+F1F64', codepoint_int: 0xf1f64, character: '\u{F1F64}', page: 2406,
     page_id: 'kwyd-02406', collection: '辰集', font: 'large', font_file: 'guji-large.ttf',
@@ -159,9 +149,8 @@ test('occurrences filter by font, page, codepoint and context, then sort stably'
     context: { ...context, before: '字通按', after: '卽众之', with_target_marker: '字通按[U+E7B4]卽众之' } })
   const ids = (records: readonly PuaOccurrence[], filters: Parameters<typeof visiblePuaOccurrences>[1]) =>
     visiblePuaOccurrences(records, filters).map(item => item.glyph_id)
-  const base = { font: 'all' as const, q: '', sort: 'page' as const, order: 'asc' as const }
+  const base = { q: '', sort: 'page' as const, order: 'asc' as const }
   deepEqual(ids([c, a, b], base), ['p0348-a', 'p0348-b', 'p0348-c'])
-  deepEqual(ids([a, b, c], { ...base, font: 'large' }), ['p0348-b'])
   deepEqual(ids([a, b, c], { ...base, q: 'u+e7b3' }), ['p0348-a'])
   deepEqual(ids([a, b, c], { ...base, q: '0xe7b4' }), ['p0348-c'])
   deepEqual(ids([a, b, c], { ...base, q: '6385' }), ['p0348-c'])
@@ -180,18 +169,18 @@ test('occurrences filter by font, page, codepoint and context, then sort stably'
 
 test('filters live in the URL with defaults omitted', () => {
   equal(puaHref(), '?view=pua')
-  equal(puaHref({ font: 'all', q: '  ', sort: 'page', order: 'asc' }), '?view=pua')
-  equal(puaHref({ font: 'large', q: ' E7B3 ', sort: 'codepoint', order: 'desc' }),
-    '?view=pua&font=large&sort=codepoint&order=desc&q=E7B3')
-  equal(puaHref({ font: 'large', q: 'E7B3', sort: 'codepoint', order: 'desc' }, 'p0348-b5-l1-run-0-g15'),
-    '?view=pua&font=large&sort=codepoint&order=desc&q=E7B3&pua=p0348-b5-l1-run-0-g15')
-  equal(puaHref({ font: 'small', q: '', sort: 'codepoint', order: 'asc' }), '?view=pua&font=small&sort=codepoint')
+  equal(puaHref({ q: '  ', sort: 'page', order: 'asc' }), '?view=pua')
+  equal(puaHref({ q: ' E7B3 ', sort: 'codepoint', order: 'desc' }),
+    '?view=pua&sort=codepoint&order=desc&q=E7B3')
+  equal(puaHref({ q: 'E7B3', sort: 'codepoint', order: 'desc' }, 'p0348-b5-l1-run-0-g15'),
+    '?view=pua&sort=codepoint&order=desc&q=E7B3&pua=p0348-b5-l1-run-0-g15')
+  equal(puaHref({ q: '', sort: 'codepoint', order: 'asc' }), '?view=pua&sort=codepoint')
   deepEqual(readPuaFilters(new URLSearchParams('font=nonsense&q=%E6%A5%B5&sort=other')),
-    { font: 'all', q: '極', sort: 'page', order: 'asc' })
+    { q: '極', sort: 'page', order: 'asc' })
   deepEqual(readPuaFilters(new URLSearchParams('font=small&sort=codepoint&order=desc')),
-    { font: 'small', q: '', sort: 'codepoint', order: 'desc' })
+    { q: '', sort: 'codepoint', order: 'desc' })
   deepEqual(readPuaFilters(new URLSearchParams('font=large&order=desc')),
-    { font: 'large', q: '', sort: 'page', order: 'desc' })
+    { q: '', sort: 'page', order: 'desc' })
   equal(defaultPuaOrder('page'), 'asc')
   equal(defaultPuaOrder('codepoint'), 'asc')
 })
@@ -212,6 +201,7 @@ test('a rare-character detail links to the reader and returns to the same detail
     initialFilters: DEFAULT_PUA_FILTERS, initialOccurrenceId: glyphId,
   }))
   match(detail, /<dialog[^>]*aria-label="生僻字詳情"/)
+  match(detail, /<header>.*第 348 頁.*<\/header>/s)
   match(detail, /href="\?page=348&amp;pua=p0348-b5-l1-run-0-g15"[^>]*>查看頁面/)
   const normal = renderToStaticMarkup(createElement(PuaPage, {
     initialFilters: DEFAULT_PUA_FILTERS,

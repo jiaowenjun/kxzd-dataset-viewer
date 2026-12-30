@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Search, Type, X } from 'lucide-react'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Button } from '@/components/ui/button'
 import { ButtonGroup, ButtonGroupSeparator } from '@/components/ui/button-group'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -8,15 +8,13 @@ import { PuaCrops } from './pua-crops'
 import { puaIndex } from './pua-data'
 import {
   DEFAULT_PUA_FILTERS, PUA_ID_PARAM, defaultPuaOrder, puaHref, puaReaderHref, readPuaFilters, visiblePuaGroups,
-  type PuaFilters, type PuaFont, type PuaOccurrence, type PuaSort,
+  type PuaFilters, type PuaOccurrence, type PuaSort,
 } from './pua-query'
 import { SiteHeader } from './site-header'
 import { useGujiFonts } from './use-guji-fonts'
 import { useUiText } from './ui-locale'
 import './pua-page.css'
 
-const SIZE_LABELS: Record<PuaFont, string> = { large: '大字', small: '小字' }
-const FONT_FILTERS = [['all', '全部'], ['large', '大字'], ['small', '小字']] as const
 const SORTS = [['page', '頁碼'], ['codepoint', '碼位']] as const
 
 export function occurrenceKey(item: PuaOccurrence) {
@@ -39,25 +37,19 @@ function glyphStyle(item: PuaOccurrence): CSSProperties {
   return { fontFamily: `'${family}', 'GujiLarge', 'GujiWuyingdianPlane0', 'GujiWuyingdianPlane2', 'GujiWuyingdianPlaneF', 'Songti SC', serif` }
 }
 
-function FontBadge({ font }: { font: PuaFont }) {
-  const t = useUiText()
-  return <span className={`pua-font-badge pua-font-badge--${font}`}>{t(SIZE_LABELS[font])}</span>
-}
-
 function PuaRow({ item, onOpen }: { item: PuaOccurrence; onOpen: () => void }) {
   const t = useUiText()
   return (
     <li>
       <button type="button" className="pua-row" data-glyph-id={item.glyph_id} onClick={onOpen}>
         <span className="pua-row__body">
-          <span className="pua-row__title"><FontBadge font={item.font} /></span>
           <span className="pua-row__context">
             {item.context.before}
             <mark className="pua-row__target" style={glyphStyle(item)}>{item.character}</mark>
             {item.context.after}
           </span>
           <span className="pua-row__meta">
-            <span>{t(`第 ${item.page} 頁`)}</span>
+            <span>{t(`${item.page} 頁`)}</span>
             <span>{item.collection}</span>
           </span>
         </span>
@@ -85,28 +77,11 @@ function PuaDialog({ item, onClose }: { item: PuaOccurrence; onClose: () => void
           <Type aria-hidden="true" size={17} />
           <h2>{t('生僻字詳情')}</h2>
           <span className="pua-detail-codepoint">{item.codepoint}</span>
+          <span className="pua-detail-page">{t(`第 ${item.page} 頁`)}</span>
           <button type="button" aria-label={t('關閉生僻字詳情')} onClick={() => dialog.current?.close()}><X size={18} /></button>
         </header>
         <div className="proof-body">
-          <div className="pua-detail-hero">
-            <span className="pua-detail-glyph" style={glyphStyle(item)} aria-hidden="true">{item.character}</span>
-            <div className="pua-detail-context-wrap">
-              <div className="pua-detail-context">
-                {item.context.before}
-                <mark className="pua-detail-target" style={glyphStyle(item)}>{item.character}</mark>
-                {item.context.after}
-              </div>
-              <div className="pua-detail-caption">{t('本頁上下文（含目標字，最多七字）')}</div>
-            </div>
-          </div>
           <PuaCrops key={occurrenceKey(item)} item={item} />
-          <dl className="pua-detail-meta">
-            <div><dt>{t('字體')}</dt><dd><FontBadge font={item.font} /></dd></div>
-            <div><dt>{t('字體文件')}</dt><dd><code>{item.font_file}</code></dd></div>
-            <div><dt>{t('頁碼')}</dt><dd>{t(`第 ${item.page} 頁`)} · {item.collection}</dd></div>
-            <div><dt>{t('頁面 ID')}</dt><dd><code>{item.page_id}</code></dd></div>
-            <div><dt>{t('字形 ID')}</dt><dd><code>{item.glyph_id}</code></dd></div>
-          </dl>
           <div className="proof-controls">
             <Button asChild variant="outline" size="sm"><a href={puaReaderHref(item.page, item.glyph_id)}>{t('查看頁面')}</a></Button>
           </div>
@@ -134,14 +109,9 @@ export function PuaPage({ initialFilters, initialOccurrenceId }: {
   }
   const changeFilters = (patch: Partial<PuaFilters>, replace = false) => {
     const next = { ...filters, ...patch }
-    if (next.font === filters.font && next.q === filters.q && next.sort === filters.sort && next.order === filters.order) return
+    if (next.q === filters.q && next.sort === filters.sort && next.order === filters.order) return
     setFilters(next)
     writeUrl(next, replace)
-  }
-  const follow = (event: MouseEvent<HTMLAnchorElement>, patch: Partial<PuaFilters>) => {
-    if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-    event.preventDefault()
-    changeFilters(patch)
   }
   const sortLabel = SORTS.find(([sort]) => sort === filters.sort)?.[1] ?? SORTS[0][1]
   const chooseSort = (value: string) => {
@@ -162,8 +132,6 @@ export function PuaPage({ initialFilters, initialOccurrenceId }: {
     window.addEventListener('popstate', restore)
     return () => window.removeEventListener('popstate', restore)
   }, [])
-
-  const counts = { all: puaIndex.all.occurrences, large: puaIndex.large.occurrences, small: puaIndex.small.occurrences }
 
   return (
     <main className="pua-page">
@@ -194,14 +162,6 @@ export function PuaPage({ initialFilters, initialOccurrenceId }: {
               </DropdownMenuContent>
             </DropdownMenu>
           </ButtonGroup>
-          <nav className="pua-tabs" aria-label={t('按字體篩選')}>
-            {FONT_FILTERS.map(([font, label]) => (
-              <a key={font} className="pua-tab" aria-current={filters.font === font ? 'true' : undefined}
-                href={puaHref({ ...filters, font })} onClick={event => follow(event, { font })}>
-                {t(label)}<span className="pua-tab__count">{counts[font]}</span>
-              </a>
-            ))}
-          </nav>
         </div>
         {groups.length > 0 ? (
           <ul className="pua-list" aria-label={t('生僻字紀錄清單')}>
@@ -231,9 +191,9 @@ export function PuaPage({ initialFilters, initialOccurrenceId }: {
         ) : (
           <p className="pua-notice" role="status">
             {t('沒有符合條件的紀錄。')}
-            <a href={puaHref({ ...filters, font: 'all', q: '' })} onClick={event => {
+            <a href={puaHref({ ...filters, q: '' })} onClick={event => {
               event.preventDefault()
-              changeFilters({ font: 'all', q: '' })
+              changeFilters({ q: '' })
             }}>{t('清除篩選')}</a>
           </p>
         )}

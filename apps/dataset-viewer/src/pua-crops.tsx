@@ -33,7 +33,6 @@ export function PuaCropFigures({ item, page }: { item: PuaOccurrence; page: PuaC
   }
   return (
     <section className="pua-crop-page" data-page={item.page}>
-      <h3 className="pua-crop-page__title">{t(`第 ${item.page} 頁`)}</h3>
       <SelectionCrops
         {...slice}
         pageId={item.page_id}
