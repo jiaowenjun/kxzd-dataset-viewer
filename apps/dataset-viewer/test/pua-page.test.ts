@@ -58,8 +58,27 @@ test('one section per codepoint and one button per occurrence', () => {
   const shared = html.split('data-codepoint="U+E816"')[1].split('</section>')[0]
   equal(shared.match(/class="pua-row"/g)?.length, 3)
   equal(shared.match(/class="pua-row__glyph"/g)?.length, 2)
-  match(shared.split('</header>')[0], /GujiLarge.*GujiWuyingdianPlane0|GujiWuyingdianPlane0.*GujiLarge/s)
+  const glyphStyles = [...shared.split('</header>')[0].matchAll(/class="pua-row__glyph" style="([^"]*)"/g)].map(match => match[1])
+  equal(glyphStyles.length, 2)
+  ok(glyphStyles.some(style => style.includes('GujiLarge') && !style.includes('GujiWuyingdian')))
+  ok(glyphStyles.some(style => !style.includes('GujiLarge') && ['Plane0', 'Plane2', 'PlaneF'].every(plane => style.includes(`GujiWuyingdian${plane}`))))
   match(shared, /GujiWuyingdianPlane0.*766 頁.*1692 頁.*GujiLarge.*2406 頁/s)
+})
+
+test('large and small PUA rows use their own font families', () => {
+  const html = renderPage({ ...DEFAULT_PUA_FILTERS })
+  const row = (glyphId: string) => {
+    const after = html.split(`data-glyph-id="${glyphId}"`)[1]
+    if (!after) throw new Error(`missing row: ${glyphId}`)
+    return after.split('</button>')[0]
+  }
+  const small = row('p0348-b5-l1-run-0-g15')
+  const large = row('p2406-b6-l4-e0-g0')
+
+  doesNotMatch(small, /GujiLarge/)
+  match(small, /GujiWuyingdianPlane0.*GujiWuyingdianPlane2.*GujiWuyingdianPlaneF/s)
+  doesNotMatch(large, /GujiWuyingdian/)
+  match(large, /GujiLarge/)
 })
 
 test('the rare-character page keeps its navigation and locale switch', () => {

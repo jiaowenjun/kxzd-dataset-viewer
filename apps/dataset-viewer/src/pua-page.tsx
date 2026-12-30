@@ -25,16 +25,12 @@ function groupGlyphs(items: readonly PuaOccurrence[]) {
   return [...new Map(items.map(item => [item.font_file, item])).values()]
 }
 
-/** 每个码位用对应字体显示字形；上下文仍按刻本栈排，和勘误页一致。 */
-function glyphStyle(item: PuaOccurrence): CSSProperties {
-  const family = item.font === 'large'
-    ? 'GujiLarge'
-    : item.font_file.includes('planef')
-      ? 'GujiWuyingdianPlaneF'
-      : item.font_file.includes('plane2')
-        ? 'GujiWuyingdianPlane2'
-        : 'GujiWuyingdianPlane0'
-  return { fontFamily: `'${family}', 'GujiLarge', 'GujiWuyingdianPlane0', 'GujiWuyingdianPlane2', 'GujiWuyingdianPlaneF', 'Songti SC', serif` }
+const LARGE_FONT = "'GujiLarge', 'Songti SC', serif"
+const SMALL_FONT = "'GujiWuyingdianPlane0', 'GujiWuyingdianPlane2', 'GujiWuyingdianPlaneF', 'Songti SC', serif"
+
+/** 大字生僻字用大字字体，小字生僻字统一用武英殿小字字体。 */
+function fontStyle(item: PuaOccurrence): CSSProperties {
+  return { fontFamily: item.font === 'large' ? LARGE_FONT : SMALL_FONT }
 }
 
 function PuaRow({ item, onOpen }: { item: PuaOccurrence; onOpen: () => void }) {
@@ -43,9 +39,9 @@ function PuaRow({ item, onOpen }: { item: PuaOccurrence; onOpen: () => void }) {
     <li>
       <button type="button" className="pua-row" data-glyph-id={item.glyph_id} onClick={onOpen}>
         <span className="pua-row__body">
-          <span className="pua-row__context">
+          <span className="pua-row__context" style={fontStyle(item)}>
             {item.context.before}
-            <mark className="pua-row__target" style={glyphStyle(item)}>{item.character}</mark>
+            <mark className="pua-row__target" style={fontStyle(item)}>{item.character}</mark>
             {item.context.after}
           </span>
           <span className="pua-row__meta">
@@ -172,7 +168,7 @@ export function PuaPage({ initialFilters, initialOccurrenceId }: {
                     <div className="pua-group__identity">
                       <div className="pua-group__glyphs">
                         {groupGlyphs(group.items).map(item => (
-                          <span key={item.font_file} className="pua-row__glyph" style={glyphStyle(item)} aria-hidden="true">{item.character}</span>
+                          <span key={item.font_file} className="pua-row__glyph" style={fontStyle(item)} aria-hidden="true">{item.character}</span>
                         ))}
                       </div>
                       <h2>{group.codepoint}</h2>
