@@ -71,7 +71,7 @@
 「文件 › 检查应用更新…」和启动约 5 秒后的静默自检检查 App 自身的版本（`src/updater.rs`，tauri-plugin-updater）。它与数据集更新是两套互不相干的机制：应用更新只替换桌面程序和内嵌的查看器资源，不改动用户选择的数据集目录、下载记录和 ModelScope 数据文件。
 
 - 更新清单默认按序回退：Gitee 国内源 `https://gitee.com/jiaowenjun/kxzd-dataset-viewer/raw/app-latest/latest.json`（发布脚本把下载直链改写成 Gitee 附件后推 `app-latest` 孤儿分支）优先，GitHub Release 的 `latest/download/latest.json` 兜底。联调可用 `KXZD_UPDATER_URL` 覆盖为单端点。
-- 发现新版本先弹确认框，同意后才下载；minisign 签名校验（`updater.pubkey` 编入二进制；私钥在 `~/.tauri-keys/kxzd-dataset-updater.key`，丢失即无法再推送更新，务必备份）通过后安装并重启。检查或安装失败保留当前可运行版本，不影响数据集浏览和下载。
+- 发现新版本后自动后台下载，minisign 签名校验（`updater.pubkey` 编入二进制；私钥在 `~/.tauri-keys/kxzd-dataset-updater.key`，丢失即无法再推送更新，务必备份）通过后弹窗提示。选择「立即重启更新」后安装并重启；选择「稍后」可继续使用当前版本，本次运行中从菜单检查应用更新可直接安装已下载的更新包。自动检查或下载失败仅记录日志，手动操作失败会弹窗提示。
 - macOS 更新下载 `.app.tar.gz` 替换应用，Windows 静默重放 NSIS 安装包（对 `x64-setup.exe` 本体做 minisign 签名）。DMG 只用于首次安装，不进更新清单。
 
 ### 下载数据集
@@ -229,7 +229,7 @@ apps/dataset-desktop/
 │   └── smoke.mjs         # 启动检查，macOS 与 Windows 共用
 └── src/
     ├── main.rs           # Tauri 装配：窗口、菜单、单实例、启动参数；启动时接着上次没下完的下载
-    ├── updater.rs        # 应用自动更新：端点回退、确认安装与重启（与数据集更新分离）
+    ├── updater.rs        # 应用自动更新：端点回退、后台下载校验、确认安装与重启（与数据集更新分离）
     ├── server.rs         # 回环服务：路由、选目录、端口候选、页目摘要和线上资源回退
     ├── site.rs           # 数据集目录的定位、校验与路径安全
     ├── download.rs       # 分批下载、进度记录与恢复

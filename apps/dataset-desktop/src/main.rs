@@ -85,6 +85,7 @@ fn main() {
                 .pubkey(include_str!("../updater.pubkey").to_string())
                 .build(),
         )
+        .manage(updater::UpdateState::default())
         .on_menu_event(|app, event| match event.id().as_ref() {
             "download-dataset" => {
                 if let Some(window) = app.get_webview_window("main") {

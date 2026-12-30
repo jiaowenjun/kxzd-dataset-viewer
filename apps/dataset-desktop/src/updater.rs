@@ -2,14 +2,24 @@
 //! 换的是 ModelScope 数据文件）互不影响：这里只替换桌面程序和内嵌的查看器
 //! 资源，不碰用户选择的数据集目录、下载记录和数据文件。
 //!
-//! 更新清单默认 Gitee 国内源优先、GitHub Releases 回退，minisign 签名校验
-//! 通过才安装，下载完成后重启应用；检查或安装失败保留当前可运行版本。
+//! 更新清单默认 Gitee 国内源优先、GitHub Releases 回退。后台下载并校验
+//! minisign 签名后才提示重启更新，用户确认后安装并重启应用。
 
 use anyhow::Result;
-use std::time::Duration;
-use tauri::AppHandle;
+use std::{sync::Arc, time::Duration};
+use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-use tauri_plugin_updater::UpdaterExt;
+use tauri_plugin_updater::{Update, UpdaterExt};
+use tokio::sync::Mutex;
+
+struct DownloadedUpdate {
+    update: Update,
+    bytes: Vec<u8>,
+}
+
+/// 启动检查和手动检查共用一个更新任务；暂缓重启时保留本次运行已下载的包。
+#[derive(Default)]
+pub struct UpdateState(Mutex<Option<Arc<DownloadedUpdate>>>);
 
 /// 更新 manifest 默认端点（按序回退）：Gitee 国内源优先——主要用户群在
 /// 大陆，GitHub 直连常不可达；数据源 = 仓库 app-latest 分支的 latest.json
@@ -52,74 +62,105 @@ fn build_updater(handle: &AppHandle) -> Result<tauri_plugin_updater::Updater> {
     } else {
         vec![override_url.parse::<tauri::Url>()?]
     };
-    builder = builder.endpoints(endpoints)?;
+    // 与数据集下载一致，限制连接及读取停滞时间，避免后台任务一直占用更新入口。
+    builder = builder.endpoints(endpoints)?.configure_client(|client| {
+        client
+            .connect_timeout(Duration::from_secs(30))
+            .read_timeout(Duration::from_secs(30))
+    });
     Ok(builder.build()?)
 }
 
-/// 检查并（经确认）安装更新。manual=true 为菜单手动触发（无更新/失败均弹
-/// 窗告知）；启动自检静默失败。
+/// 检查并后台下载更新，校验完成后经确认安装。manual=true 为菜单手动触发
+/// （无更新/检查或下载失败均弹窗告知）；启动自检静默失败。
 pub async fn check_update(handle: AppHandle, manual: bool) {
-    let updater = match build_updater(&handle) {
+    let state = handle.state::<UpdateState>();
+    let Ok(mut pending) = state.0.try_lock() else {
+        if manual {
+            dialog_info(&handle, "应用更新正在处理，请稍候。");
+        }
+        return;
+    };
+    if pending.is_none() {
+        *pending = download_update(&handle, manual).await.map(Arc::new);
+    } else if !manual {
+        // 手动检查可能已经下载完成并选择稍后，启动自检无需再次提示。
+        return;
+    }
+    let Some(package) = pending.as_ref().cloned() else {
+        return;
+    };
+    let version = package.update.version.clone();
+    let go = dialog_ask(
+        &handle,
+        "应用更新已就绪",
+        &format!("v{version} 已下载并通过校验。\n\n是否立即安装更新并重启应用？"),
+    )
+    .await;
+    if !go {
+        return;
+    }
+
+    tracing::info!("开始安装更新 v{version}");
+    let result = tokio::task::spawn_blocking(move || package.update.install(&package.bytes))
+        .await
+        .map_err(anyhow::Error::from)
+        .and_then(|result| result.map_err(Into::into));
+    if let Err(error) = result {
+        tracing::error!("更新安装失败: {error}");
+        dialog_error(&handle, &format!("更新安装失败：{error}"));
+        return;
+    }
+    // Windows 安装器接管退出及重启；macOS 安装返回后由应用重启。
+    tracing::info!("已更新到 v{version}，重启生效");
+    handle.restart();
+}
+
+async fn download_update(handle: &AppHandle, manual: bool) -> Option<DownloadedUpdate> {
+    let updater = match build_updater(handle) {
         Ok(updater) => updater,
         Err(error) => {
             tracing::warn!("更新器初始化失败: {error:#}");
             if manual {
-                dialog_error(&handle, &format!("更新器初始化失败：{error:#}"));
+                dialog_error(handle, &format!("更新器初始化失败：{error:#}"));
             }
-            return;
+            return None;
         }
     };
     let update = match updater.check().await {
         Ok(Some(update)) => update,
         Ok(None) => {
             if manual {
-                dialog_info(&handle, "已是最新版本");
+                dialog_info(handle, "已是最新版本");
             }
-            return;
+            return None;
         }
         Err(error) => {
             tracing::warn!("检查更新失败: {error}");
             if manual {
-                dialog_error(&handle, &format!("检查更新失败：{error}"));
+                dialog_error(handle, &format!("检查更新失败：{error}"));
             }
-            return;
+            return None;
         }
     };
-    let version = update.version.clone();
-    tracing::info!("发现新版本 v{version}");
-    let go = dialog_ask(
-        &handle,
-        "发现新版本",
-        &format!("是否更新到 v{version}？\n\n下载完成后 App 将自动重启。"),
-    )
-    .await;
-    if !go {
-        return;
+    tracing::info!("发现新版本 v{}，开始后台下载", update.version);
+    match update.download(|_, _| {}, || {}).await {
+        Ok(bytes) => {
+            tracing::info!("更新包 v{} 已下载并通过签名校验", update.version);
+            Some(DownloadedUpdate { update, bytes })
+        }
+        Err(error) => {
+            tracing::warn!("下载或校验更新失败: {error}");
+            if manual {
+                dialog_error(handle, &format!("下载或校验更新失败：{error}"));
+            }
+            None
+        }
     }
-    if let Err(error) = update
-        .download_and_install(
-            |_, _| {},
-            || {
-                tracing::info!("更新包下载完成，开始安装");
-            },
-        )
-        .await
-    {
-        tracing::error!("更新安装失败: {error}");
-        dialog_error(&handle, &format!("更新安装失败：{error}"));
-        return;
-    }
-    tracing::info!("已更新到 v{version}，重启生效");
-    // 阻塞展示结果，用户知晓后再重启（show 是即发即忘，restart 会立刻杀掉它）
-    let _ = handle
-        .dialog()
-        .message(format!("已更新到 v{version}，即将重启"))
-        .blocking_show();
-    handle.restart();
 }
 
 // --------------------------------------------------------------------------- //
-// 原生对话框薄封装（blocking 版：均从后台任务线程调用，切勿在主线程用）
+// 原生对话框（异步等待用户确认）
 // --------------------------------------------------------------------------- //
 
 async fn dialog_ask(handle: &AppHandle, title: &str, message: &str) -> bool {
@@ -129,8 +170,8 @@ async fn dialog_ask(handle: &AppHandle, title: &str, message: &str) -> bool {
         .message(message)
         .title(title)
         .buttons(MessageDialogButtons::OkCancelCustom(
-            "确定".into(),
-            "取消".into(),
+            "立即重启更新".into(),
+            "稍后".into(),
         ))
         .show(move |ok| {
             let _ = send.send(ok);
