@@ -1,0 +1,24 @@
+[Unit]
+Description=Refresh KXZD correction fonts and scan crops
+After=kxzd-corrections-api.service
+ConditionPathIsDirectory=/var/www/guji-ocr/kxzd-dataset/list-assets
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/guji-ocr/kxzd-dataset
+Environment=PYTHONPATH=/opt/kxzd-list-assets/runtime-v1/python
+ExecStart=/bin/sh -ec 'release=$(basename "$(pwd -P)"); exec /opt/kxzd-list-assets/runtime-v1/node "/opt/kxzd-list-assets/workers/$$release/worker.mjs" corrections .'
+Nice=15
+MemoryMax=768M
+CPUQuota=75%
+TimeoutStartSec=15min
+NoNewPrivileges=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/www/guji-ocr/kxzd-dataset/list-assets
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost

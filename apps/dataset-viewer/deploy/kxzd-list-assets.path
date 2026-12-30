@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch the KXZD corrections snapshot for changes
+
+[Path]
+PathChanged=/var/lib/private/kxzd-corrections-api/corrections.json
+
+[Install]
+WantedBy=multi-user.target

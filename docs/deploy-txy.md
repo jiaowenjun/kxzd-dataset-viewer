@@ -67,7 +67,7 @@ env -u DATASET_GENERATED_DIR -u VIEWER_VERSION scripts/deploy-txy.sh --fast --re
 
 - **复用缓存。** 上述命令只对本次进程清除开发环境的生成目录和版本号。脚本默认复用 `$KXZD_WORK/var/generated/<数据提交前 8 位>/from-<阅读起始页>/` 下的 `search-data.json` 和 `toc-data.json`。任一文件缺失或为空时会重新生成。若改了索引生成逻辑，将 `DATASET_GENERATED_DIR` 显式设为该提交的缓存目录并去掉对应的 `-u`，让脚本刷新缓存。
 - **保留版本检查。** 脚本核对外置数据工作副本的提交与 [dataset.lock.json](../dataset.lock.json)，并比对线上清单的 `datasetVersion` 与锁定的发行版。锁文件未指定发行版时，使用提交号前 12 位。默认优先使用 `/Volumes/WD-2T/kxzd-workdir/checkouts/kxzd-ocr-dataset-<前 8 位>`，也可用 `--data-dir` 指定匹配的工作副本。
-- **切换入口。** 脚本从线上清单中选取阅读起始页及以后的页面生成页目分桶，在服务器上从上一版建立独立目录，仅同步 `index.html`、`assets/`、`catalog/`。清单、标注、预览、高清原图和逐页字体沿用线上资源。确认入口仍指向上一版后，原子切换 `/var/www/guji-ocr/kxzd-dataset`。两版可能共享硬链接，禁止直接覆盖发布目录中的文件。
+- **切换入口。** 脚本从线上清单中选取阅读起始页及以后的页面生成页目分桶，在服务器上从上一版建立独立目录，同步 `index.html`、`assets/`、`catalog/`，并在切换前生成或复用 `list-assets/` 下的列表字体子集与无损裁片。清单、标注、预览、高清原图和逐页字体沿用线上资源。确认入口仍指向上一版后，原子切换 `/var/www/guji-ocr/kxzd-dataset`。两版可能共享硬链接，禁止直接覆盖发布目录中的文件。
 - **页脚版本。** 查看器首页页脚在构建时写入应用版本号（`tauri.conf.json`）和数据集版本号（`dataset.lock.json`），各自点击可打开对应的更新日志，无需手工维护。
 
 ## 4. 验收并记录
@@ -104,3 +104,21 @@ REMOTE
 ```
 
 确认输出与回滚目标一致，重新访问受影响页面并验证恢复情况。保留两版目录供排查。
+
+
+## 勘误和生僻字列表资源
+
+快速和完整发布都使用服务器的原图、标注、Web 字体分片和本机勘误 API。列表资源生成失败会阻止切换。生成器按发布目录名放在 `/opt/kxzd-list-assets/workers/`，清理历史版本时保留所有可回滚版本的生成器。桌面端和没有资源标记的页面沿用原有加载方式。
+
+在新服务器首次配置时，将 Node 24 可执行文件安装到 `/opt/kxzd-list-assets/runtime-v1/node`，将适用于服务器 Python 3.11 的 Pillow 13.0.0、fonttools 4.69.1、Brotli 1.2.1 安装到同级 `python/` 目录。运行时与生成器由 root 管理，www-data 只需读取并执行。安装勘误文件监视服务时在仓库根目录执行以下命令。
+
+```bash
+rsync -r apps/dataset-viewer/deploy/kxzd-list-assets.{service,path} txy:/opt/kxzd-list-assets/
+ssh txy 'cd /opt/kxzd-list-assets && install -m644 kxzd-list-assets.{service,path} /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now kxzd-list-assets.path'
+```
+
+`kxzd-list-assets.path` 监听勘误快照变化。服务以 www-data 身份读取本机 API 的公开勘误，按原图摘要和选区坐标复用裁片，用字不变时复用字体，原子替换 CSS。缺少裁片时浏览器回退到整页扫描。切换后可用以下命令补齐发布期间的变更并核对日志，无需改写勘误。
+
+```bash
+ssh txy 'systemctl start kxzd-list-assets.service && systemctl is-active kxzd-list-assets.path && journalctl -u kxzd-list-assets.service -n 10 --no-pager'
+```

@@ -30,7 +30,7 @@
 }
 
 .m-large {
-  font-family: "GujiLarge", "GujiWuyingdianPlane0", "GujiWuyingdianPlane2", "GujiWuyingdianPlaneF", "康熙傳承版 KangXiZiDian.com", "HanaMinA", serif;
+  font-family: "GujiLarge", "GujiWuyingdianPlane0", "GujiWuyingdianPlane2", "GujiWuyingdianPlaneF", "GujiListLarge", "GujiListSmall", "康熙傳承版 KangXiZiDian.com", "HanaMinA", serif;
   font-size: calc(var(--guji-unit) * 2 * 0.9);
   line-height: calc(var(--guji-unit-v) * 2);
   text-align: center;
@@ -73,7 +73,7 @@
 }
 
 .m-large-radical {
-  font-family: "GujiLarge", "GujiWuyingdianPlane0", "GujiWuyingdianPlane2", "GujiWuyingdianPlaneF", "康熙傳承版 KangXiZiDian.com", "HanaMinA", serif;
+  font-family: "GujiLarge", "GujiWuyingdianPlane0", "GujiWuyingdianPlane2", "GujiWuyingdianPlaneF", "GujiListLarge", "GujiListSmall", "康熙傳承版 KangXiZiDian.com", "HanaMinA", serif;
 }
 
 .m-circle {
@@ -83,7 +83,7 @@
 }
 .m-ring {
   box-sizing: border-box;
-  font-family: "GujiLarge", "GujiWuyingdianPlane0", "GujiWuyingdianPlane2", "GujiWuyingdianPlaneF", "康熙傳承版 KangXiZiDian.com", "HanaMinA", serif;
+  font-family: "GujiLarge", "GujiWuyingdianPlane0", "GujiWuyingdianPlane2", "GujiWuyingdianPlaneF", "GujiListLarge", "GujiListSmall", "康熙傳承版 KangXiZiDian.com", "HanaMinA", serif;
   height: calc(var(--guji-unit) * 2 * 0.85);
   width: calc(var(--guji-unit) * 2 * 0.85);
   margin: auto;
@@ -102,7 +102,7 @@
 }
 
 .m-run {
-  font-family: "GujiWuyingdianPlane0", "GujiWuyingdianPlane2", "GujiWuyingdianPlaneF",
+  font-family: "GujiWuyingdianPlane0", "GujiWuyingdianPlane2", "GujiWuyingdianPlaneF", "GujiListSmall",
     "中华书局宋体00平面", "中华书局宋体02平面", "中华书局宋体15平面", "HanaMinA", serif;
   font-size: calc(var(--guji-unit) * 0.8);
 }

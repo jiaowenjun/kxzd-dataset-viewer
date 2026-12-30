@@ -124,7 +124,7 @@ fi
 manifest="$tmpdir/manifest.json"
 if [[ $mode == fast ]]; then
   echo "读取线上清单：$base_url/manifest.json"
-  curl --fail --silent --show-error --location --retry 3 --retry-all-errors --max-time 60 \
+  curl --compressed --fail --silent --show-error --location --retry 3 --retry-all-errors --max-time 60 \
     "$base_url/manifest.json?deploy=$(date +%s)" -o "$manifest"
   node - "$manifest" "$expected_data" "$viewer_version" <<'NODE'
 const fs = require('node:fs')
@@ -188,6 +188,16 @@ if [[ $mode == full ]]; then
   [[ -d $out/page-fonts ]] || { echo "完整发布缺少逐页字体目录" >&2; exit 1; }
 fi
 
+# Web-only list assets are derived from the deployed scans and WOFF2, not the reader font package.
+node "$root/apps/dataset-viewer/scripts/viewer/build-list-worker.ts" "$tmpdir/list-worker"
+node --input-type=module - "$stage/index.html" <<'NODE'
+import { readFileSync, writeFileSync } from 'node:fs'
+const file = process.argv[2]
+const html = readFileSync(file, 'utf8')
+if (!html.includes('</head>')) throw new Error('缺少查看器 head')
+writeFileSync(file, html.replace('</head>', '<meta name="kxzd-list-assets" content="1"></head>'))
+NODE
+
 # Save the previous release for an atomic rollback if an HTTP smoke check fails.
 previous_file="$tmpdir/previous-release.txt"
 ssh "$remote" bash -s -- "$remote_root" "$site_name" <<'REMOTE' > "$previous_file"
@@ -206,7 +216,7 @@ REMOTE
 previous=$(cat "$previous_file")
 [[ -n $previous ]] || { echo "无法读取当前发布入口" >&2; exit 1; }
 old_manifest="$tmpdir/old-manifest.json"
-curl --fail --silent --show-error --location --max-time 30 "$base_url/manifest.json?deploy=$(date +%s)" -o "$old_manifest"
+curl --compressed --fail --silent --show-error --location --max-time 30 "$base_url/manifest.json?deploy=$(date +%s)" -o "$old_manifest"
 # Fast deployment must reuse the same data. Full deployment may replace the
 # snapshot, but reuse the previous scans only when every page identity matches.
 scan_target=
@@ -335,6 +345,8 @@ done
 REMOTE
 fi
 
+bash "$root/scripts/stage-list-assets.sh" "$remote" "$remote_tmp" "$release_name" "$tmpdir/list-worker" "$scan_target"
+
 switched=1
 # SSH joins arguments into a command string. An empty fast-mode scan target
 # disappears on the remote shell, so keep it after all required arguments.
@@ -361,7 +373,7 @@ REMOTE
 
 expected_version=$(node -e "const m=require('$manifest');process.stdout.write(m.version)")
 check_manifest="$tmpdir/live-manifest.json"
-curl --fail --silent --show-error --location --retry 3 --retry-all-errors --max-time 60 \
+curl --compressed --fail --silent --show-error --location --retry 3 --retry-all-errors --max-time 60 \
   "$base_url/manifest.json?deploy=$(date +%s)" -o "$check_manifest"
 node - "$check_manifest" "$expected_version" "$expected_data" <<'NODE'
 const fs = require('node:fs')
@@ -373,10 +385,15 @@ console.log(`线上清单通过：${manifest.version}，数据 ${manifest.datase
 NODE
 curl --fail --silent --show-error --head --max-time 30 "$base_url/annotations/kwyd-07431.json.gz" >/dev/null
 curl --fail --silent --show-error --head --max-time 30 "$base_url/images/074/kwyd-07431.webp" >/dev/null
+for view in corrections pua; do
+  curl --fail --silent --show-error --max-time 30 "$base_url/list-assets/$view.css" -o "$tmpdir/$view.css"
+  test -s "$tmpdir/$view.css"
+done
+rg --fixed-strings 'GujiListSmall' "$tmpdir/pua.css" >/dev/null
 bundle=$(find "$stage/assets" -maxdepth 1 -type f -name 'index-*.js' -print -quit)
 [[ -n $bundle ]] || { echo "构建目录中缺少查看器 JS bundle" >&2; exit 1; }
 bundle_name=$(basename "$bundle")
-curl --fail --silent --show-error --location --max-time 30 "$base_url/assets/$bundle_name" |
+curl --compressed --fail --silent --show-error --location --max-time 30 "$base_url/assets/$bundle_name" |
   rg --fixed-strings 'book-title-fill' >/dev/null || { echo "线上查看器 JS 未包含书名底色修复" >&2; exit 1; }
 switched=0
 trap - EXIT INT TERM

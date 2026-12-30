@@ -25,8 +25,8 @@ function groupGlyphs(items: readonly PuaOccurrence[]) {
   return [...new Map(items.map(item => [item.font_file, item])).values()]
 }
 
-const LARGE_FONT = "'GujiLarge', 'Songti SC', serif"
-const SMALL_FONT = "'GujiWuyingdianPlane0', 'GujiWuyingdianPlane2', 'GujiWuyingdianPlaneF', 'Songti SC', serif"
+const LARGE_FONT = "'GujiListLarge', 'GujiLarge', 'Songti SC', serif"
+const SMALL_FONT = "'GujiListSmall', 'GujiWuyingdianPlane0', 'GujiWuyingdianPlane2', 'GujiWuyingdianPlaneF', 'Songti SC', serif"
 
 /** 大字生僻字用大字字体，小字生僻字统一用武英殿小字字体。 */
 function fontStyle(item: PuaOccurrence): CSSProperties {
@@ -92,7 +92,7 @@ export function PuaPage({ initialFilters, initialOccurrenceId }: {
   initialOccurrenceId?: string
 }) {
   useHomeTheme()
-  useGujiFonts()
+  useGujiFonts('pua')
   const t = useUiText()
   const [filters, setFilters] = useState<PuaFilters>(initialFilters ?? DEFAULT_PUA_FILTERS)
   const [selectedId, setSelectedId] = useState(initialOccurrenceId)

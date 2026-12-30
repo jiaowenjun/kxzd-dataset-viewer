@@ -31,8 +31,9 @@ function scanMask(polygons: Polygon[], bounds: CropBounds, unit: number) {
 }
 
 // 阅读器复用已解码的图像，高清图就绪后原位替换。独立裁片从页面清单的 URL 加载。
-export function ScanCrop({ source, page, bounds, polygons, focus }: {
+export function ScanCrop({ source, cropUrl, page, bounds, polygons, focus }: {
   source: string | RefObject<HTMLElement | null>
+  cropUrl?: string
   page: Size
   bounds: CropBounds
   polygons: Polygon[]
@@ -47,9 +48,9 @@ export function ScanCrop({ source, page, bounds, polygons, focus }: {
     ? scanMask(polygons, bounds, unit) : undefined, [polygons, bounds, unit, focus])
 
   useLayoutEffect(() => {
-    function draw(image: HTMLImageElement) {
-      const sx = image.naturalWidth / page.width
-      const sy = image.naturalHeight / page.height
+    function draw(image: HTMLImageElement, cropped = false) {
+      const sx = cropped ? 1 : image.naturalWidth / page.width
+      const sy = cropped ? 1 : image.naturalHeight / page.height
       const w = bounds.width * sx
       const h = bounds.height * sy
       for (const target of [canvas.current, blur.current]) {
@@ -58,7 +59,7 @@ export function ScanCrop({ source, page, bounds, polygons, focus }: {
         const scale = target === blur.current ? Math.min(1, 800 / Math.max(w, h)) : 1
         target.width = Math.ceil(w * scale)
         target.height = Math.ceil(h * scale)
-        target.getContext('2d')?.drawImage(image, bounds.x * sx, bounds.y * sy, w, h,
+        target.getContext('2d')?.drawImage(image, cropped ? 0 : bounds.x * sx, cropped ? 0 : bounds.y * sy, w, h,
           0, 0, target.width, target.height)
       }
     }
@@ -66,9 +67,20 @@ export function ScanCrop({ source, page, bounds, polygons, focus }: {
       setFailed(false)
       const image = new Image()
       image.decoding = 'async'
-      image.onload = () => draw(image)
-      image.onerror = () => setFailed(true)
-      image.src = source
+      // 新勘误在后台生成裁片前也可查看。缺图或尺寸不符时只回退一次。
+      const original = () => {
+        image.onload = () => draw(image)
+        image.onerror = () => setFailed(true)
+        image.src = source
+      }
+      if (cropUrl) {
+        image.onload = () => {
+          if (image.naturalWidth === bounds.width && image.naturalHeight === bounds.height) draw(image, true)
+          else original()
+        }
+        image.onerror = original
+        image.src = cropUrl
+      } else original()
       return () => { image.onload = image.onerror = null }
     }
     const pane = source.current
@@ -82,7 +94,7 @@ export function ScanCrop({ source, page, bounds, polygons, focus }: {
     const observer = new MutationObserver(refresh)
     observer.observe(pane, { subtree: true, attributes: true, attributeFilter: ['data-ready'] })
     return () => observer.disconnect()
-  }, [source, page, bounds])
+  }, [source, cropUrl, page, bounds])
 
   return <>
     <canvas ref={canvas} />

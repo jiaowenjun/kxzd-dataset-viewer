@@ -3,13 +3,14 @@ import { toc as bookToc } from 'virtual:kxzd/toc-data'
 import { pageId, type PageDirectory, type PageEntry } from './catalog'
 import { loadAnnotations } from './load-annotations'
 import { sheetScan } from './ocr-paper'
-import { projectSelection, type OcrRange } from './ocr-selection'
+import type { OcrRange } from './ocr-selection'
 import {
-  cropBounds, cropContext, cropLayout, proofreadSelection, renderBounds,
-  renderCellPolygons, replacedLayout, singleColumn, type CropBounds,
+  cropContext, renderBounds, selectionGeometry,
+  renderCellPolygons, replacedLayout, type CropBounds,
 } from './proofread'
 import { MatrixPage } from './renderer/MatrixPage'
 import type { PageLayout } from './renderer/page-layout'
+import { hasListAssets, scanCropName } from './list-assets'
 import { ScanCrop } from './scan-crop'
 import type { Polygon, ScanAnnotations } from './scan-annotations'
 import { tocForDirectory, tocPlace, type TocPlace } from './toc'
@@ -122,14 +123,10 @@ function prepareCrops(data: ScanAnnotations, range: OcrRange, mode: SelectionCro
     return '選區範圍無效'
   }
   if (expectedText !== undefined && ocr.text.slice(start, end) !== expectedText) return '保存的選區文本與當前頁面 OCR 不一致'
-  const selection = projectSelection(ocr, range)
-  if (!selection.cellIds.size) return '選區沒有可還原的字格'
-  const proof = proofreadSelection(ocr, layout, selection)
-  const selected = proof.layout && cropLayout(proof.layout, proof.cellIds)
-  // 单列紧贴字格裁切。跨列时两侧均保留十分之一格，并压暗选区外的内容。
-  const focus = !!selected && !singleColumn(selected)
-  const padding = focus ? 0.1 : 0
-  const scan = mode === 'rendered' ? null : cropBounds(proof.scanPolygons, data, data.width / 20 * padding)
+  const geometry = selectionGeometry(data, range)
+  if (!geometry) return '選區沒有可還原的字格'
+  const { proof, selected, focus, padding } = geometry
+  const scan = mode === 'rendered' ? null : geometry.scan
   if (mode !== 'rendered' && !scan) return '選區沒有可生成的原圖裁片'
   const bounds = mode === 'original' || !selected ? null : renderBounds(page, selected, padding)
   if (mode !== 'original' && !bounds) return '選區沒有可生成的排版裁片'
@@ -241,7 +238,10 @@ function CropView({ page, range, mode = 'both', showTitle = true, markedCellIds,
       </aside>}
       {scan && <CropFigure {...common} marked={marked} diff={scanDiff} bounds={scan} cells={proof.scanCells} label={t('原圖裁片')}
         caption={showCaptions ? t('原圖') : undefined}>
-        <ScanCrop source={source} page={data} bounds={scan} polygons={proof.scanPolygons} focus={focus} />
+        <ScanCrop source={source}
+          cropUrl={typeof source === 'string' && hasListAssets()
+            ? import.meta.env.BASE_URL + 'list-assets/' + scanCropName(data.sha256, scan) : undefined}
+          page={data} bounds={scan} polygons={proof.scanPolygons} focus={focus} />
       </CropFigure>}
       {/* 渲染图对比：给 originalText（修复前文本）时替换进当前排版当修复前、该页当前标注当修复后；
           没给时只有当前页一张，即修复前的样子。对比出变了的字格（diffCells）两张都描主题色；

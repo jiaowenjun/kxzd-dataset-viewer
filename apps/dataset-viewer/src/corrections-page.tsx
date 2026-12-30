@@ -283,7 +283,7 @@ export function CorrectionsPage({ initialRecordId, initialFilters, records: give
   records?: readonly CorrectionRecord[]
 }) {
   useHomeTheme()
-  useGujiFonts()
+  useGujiFonts('corrections')
   const t = useUiText()
   const { records: loaded, source, loadError } = useCorrectionRecords(given)
   const records = given ?? loaded

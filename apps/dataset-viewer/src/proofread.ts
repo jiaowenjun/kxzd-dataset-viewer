@@ -1,7 +1,7 @@
 import { ocrPaper, sheetScan } from './ocr-paper.ts'
-import { graphemes, type OcrRange, type OcrText } from './ocr-selection.ts'
+import { graphemes, projectSelection, type OcrRange, type OcrText } from './ocr-selection.ts'
 import { grid, type Item, type LayoutCell, type PageLayout } from './renderer/page-layout.ts'
-import type { Polygon } from './scan-annotations.ts'
+import type { Polygon, ScanAnnotations } from './scan-annotations.ts'
 import type { Size } from './scan-zoom.ts'
 
 export type CropBounds = Size & { x: number; y: number }
@@ -222,6 +222,21 @@ export function proofreadSelection(ocr: OcrText, layout: PageLayout | null, sele
     scanCells,
     scanPolygons: [...selection.polygons, ...spaces.flatMap(space => space.scanPolygon ? [space.scanPolygon] : [])],
   }
+}
+
+// 生成 Web 原图裁片和浏览器回放选区共用边界，含隐式空格和跨列留白。
+export function selectionGeometry(data: ScanAnnotations, range: OcrRange) {
+  const { ocr, layout } = data
+  if (!ocr) return null
+  const selection = projectSelection(ocr, range)
+  if (!selection.cellIds.size) return null
+  const proof = proofreadSelection(ocr, layout, selection)
+  const selected = proof.layout && cropLayout(proof.layout, proof.cellIds)
+  // 单列紧贴字格裁切。跨列时两侧均保留十分之一格，并压暗选区外的内容。
+  const focus = !!selected && !singleColumn(selected)
+  const padding = focus ? 0.1 : 0
+  const scan = cropBounds(proof.scanPolygons, data, data.width / 20 * padding)
+  return { proof, selected, focus, padding, scan }
 }
 
 // 以 MatrixPage 同一张原尺寸纸面为基准。细框占 1px，抬头从正文上沿往上数两格。padding 以字格计。
