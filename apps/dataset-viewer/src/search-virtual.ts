@@ -13,22 +13,25 @@ export interface VirtualLayout {
   viewport: number
 }
 
-export function virtualLayout(
-  count: number,
-  heights: ReadonlyMap<number, number>,
-  scrollTop: number,
-  viewportHeight: number,
-  overscan = SEARCH_ROW_OVERSCAN,
-  estimate = SEARCH_ROW_ESTIMATE,
-  minimumRows = 8,
-): VirtualLayout {
+export function rowOffsets(count: number, heights: ReadonlyMap<number, number>, estimate = SEARCH_ROW_ESTIMATE) {
   const offsets = [0]
   for (let index = 0; index < count; index++) {
     offsets.push(offsets[index] + (heights.get(index) ?? estimate))
   }
+  return offsets
+}
+
+export function virtualLayout(
+  offsets: number[],
+  scrollTop: number,
+  viewportHeight: number,
+  overscan = SEARCH_ROW_OVERSCAN,
+  minimumRows = 8,
+): VirtualLayout {
+  const count = offsets.length - 1
   const total = offsets[count]
   if (!count) return { offsets, total, start: 0, end: 0, top: 0, bottom: 0, viewport: viewportHeight }
-  const viewport = viewportHeight > 0 ? viewportHeight : estimate * 6
+  const viewport = viewportHeight > 0 ? viewportHeight : SEARCH_ROW_ESTIMATE * 6
   const top = Math.min(Math.max(0, scrollTop), Math.max(0, total - viewport))
   let low = 0
   let high = count

@@ -72,8 +72,11 @@ export interface SearchResult {
   total: number
 }
 
+// 列表与前后导航共享前 100 条，计数仍覆盖全书。
+export const SEARCH_RESULT_LIMIT = 100
+
 // 只在当前页目里有的页中查找；查找词须已去掉空白。
-export function searchBook(index: SearchIndex, query: string, available: ReadonlySet<number>, limit: number): SearchResult {
+export function searchBook(index: SearchIndex, query: string, available: ReadonlySet<number>, limit = SEARCH_RESULT_LIMIT): SearchResult {
   const hits: SearchHit[] = []
   let total = 0
   let counted = NaN
@@ -203,82 +206,21 @@ let pending: Promise<SearchIndex> | undefined
 type SearchDirectory = Pick<PageDirectory, 'pages' | 'readLeaves'>
 const localBooks = new WeakMap<SearchDirectory, Promise<SearchIndex>>()
 
-export type SearchIndexSource = 'reader' | 'static'
-export interface SearchIndexTiming {
-  source: SearchIndexSource
-  totalMs: number
-  readMs?: number
-  buildMs: number
-  rows?: number
-  docs: number
-  pages: number
-  textLength: number
-}
-export interface SearchIndexTrace {
-  start(source: SearchIndexSource): void
-  ready(timing: SearchIndexTiming): void
-  fail(source: SearchIndexSource, error: unknown): void
-}
-
-const traced = (report: () => void) => {
-  try { report() } catch { /* 诊断失败不影响搜索 */ }
-}
-
-export function loadSearchIndex(directory?: SearchDirectory | null, toc: TocNode[] = [], trace?: SearchIndexTrace): Promise<SearchIndex> {
+export function loadSearchIndex(directory?: SearchDirectory | null, toc: TocNode[] = []): Promise<SearchIndex> {
   if (directory?.readLeaves) {
     const cached = localBooks.get(directory)
     if (cached) return cached
     const available = new Set(directory.pages)
-    const startedAt = performance.now()
-    traced(() => trace?.start('reader'))
     const book = directory.readLeaves().then(rows => {
-      const readMs = performance.now() - startedAt
       const docs = rows.filter(([page]) => available.has(page)).map(([page, transcription]) => ({ page, transcription }))
-      const buildStartedAt = performance.now()
-      const index = searchIndex(searchLeaves(docs), tocStarts(toc))
-      const buildMs = performance.now() - buildStartedAt
-      traced(() => trace?.ready({
-        source: 'reader',
-        totalMs: performance.now() - startedAt,
-        readMs,
-        buildMs,
-        rows: rows.length,
-        docs: docs.length,
-        pages: index.pages.length,
-        textLength: index.text.length,
-      }))
-      return index
-    }).catch((error: unknown) => {
-      traced(() => trace?.fail('reader', error))
-      localBooks.delete(directory)
-      throw error
-    })
+      return searchIndex(searchLeaves(docs), tocStarts(toc))
+    }).catch((error: unknown) => { localBooks.delete(directory); throw error })
     localBooks.set(directory, book)
     return book
   }
-  if (pending) return pending
-  const source: SearchIndexSource = 'static'
-  const startedAt = performance.now()
-  traced(() => trace?.start(source))
-  return pending = Promise.all([
+  return pending ??= Promise.all([
     import('virtual:kxzd/search-data'),
     import('virtual:kxzd/toc-data'),
-  ]).then(([{ leaves }, { toc }]) => {
-    const buildStartedAt = performance.now()
-    const index = searchIndex(leaves, tocStarts(toc))
-    const buildMs = performance.now() - buildStartedAt
-    traced(() => trace?.ready({
-      source,
-      totalMs: performance.now() - startedAt,
-      buildMs,
-      docs: leaves.length,
-      pages: index.pages.length,
-      textLength: index.text.length,
-    }))
-    return index
-  }).catch((error: unknown) => {
-    traced(() => trace?.fail(source, error))
-    pending = undefined
-    throw error
-  })
+  ]).then(([{ leaves }, { toc }]) => searchIndex(leaves, tocStarts(toc)))
+    .catch((error: unknown) => { pending = undefined; throw error })
 }

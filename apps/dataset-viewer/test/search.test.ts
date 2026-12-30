@@ -1,4 +1,4 @@
-import { deepEqual, equal, ok, throws } from 'node:assert/strict'
+import { deepEqual, equal, ok, rejects, throws } from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -87,6 +87,17 @@ test('the hit list stops at the limit while the total still counts every page', 
 // 四叶各有一处「一」：前后按钮在第 10、20、30、40 页的四条命中之间走。
 const ones = searchBook(searchIndex([[10, '一甲'], [20, '一乙'], [30, '一丙'], [40, '一丁']], new Set()), '一', new Set([10, 20, 30, 40]), 10).hits
 const near = (page: number) => { const { previous, next } = neighborHits(ones, page); return [previous?.page, next?.page] }
+
+test('the first hundred hits are navigable immediately and the total includes later pages', () => {
+  const book = searchIndex(Array.from({ length: 104 }, (_, i) => [313 + i, '韻韻'] as const), new Set())
+  const { hits, total } = searchBook(book, '韻', new Set(book.pages))
+  equal(total, 104)
+  equal(hits.length, 100)
+  equal(neighborHits(hits, 322).next?.page, 323)
+  equal(currentHit(hits, 323), 10)
+  equal(currentHit(hits, 412), 99)
+  equal(neighborHits(hits, 412).next, undefined)
+})
 
 test('the previous and next buttons take the nearest hit before and after the page, skipping the one on it', () => {
   // 两页之间：之前是靠前的那一条，之后是靠后的一条。
@@ -300,30 +311,21 @@ test('desktop search uses updated text, visible pages and current section bounda
   equal(loads, 1)
 })
 
-test('desktop index loading reports read and build phases and is silent on a cache hit', async () => {
+test('concurrent searches share a load and a failed index can be retried', async () => {
   const { loadSearchIndex } = await import('../src/search.ts')
-  const events: Array<[string, unknown]> = []
+  let attempts = 0
   const directory = {
-    pages: [310, 311],
-    readLeaves: async () => [[310, '新 文'], [311, '字'], [999, '目录之外']] as const,
+    pages: [312],
+    readLeaves: async () => {
+      if (++attempts === 1) throw new Error('read failed')
+      return [[312, '唐韻']] as const
+    },
   }
-  const trace = {
-    start: (source: string) => events.push(['start', source]),
-    ready: (timing: unknown) => events.push(['ready', timing]),
-    fail: (source: string, error: unknown) => events.push(['fail', { source, error }]),
-  }
-  const index = await loadSearchIndex(directory, [], trace)
-  equal(index.text, '新文字\n')
-  deepEqual(events.map(event => event[0]), ['start', 'ready'])
-  equal(events[0][1], 'reader')
-  const timing = events[1][1] as Record<string, number | string>
-  equal(timing.source, 'reader')
-  equal(timing.rows, 3)
-  equal(timing.docs, 2)
-  equal(timing.pages, 2)
-  equal(timing.textLength, index.text.length)
-  ok(Number(timing.readMs) >= 0 && Number(timing.buildMs) >= 0 && Number(timing.totalMs) >= 0)
-
-  equal(await loadSearchIndex(directory, [], trace), index)
-  equal(events.length, 2, 'a cached index must not report another load')
+  const first = loadSearchIndex(directory)
+  equal(loadSearchIndex(directory), first)
+  await rejects(first, /read failed/)
+  const book = await loadSearchIndex(directory)
+  equal(book.text, '唐韻\n')
+  equal(await loadSearchIndex(directory), book)
+  equal(attempts, 2)
 })
