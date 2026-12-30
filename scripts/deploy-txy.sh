@@ -207,12 +207,42 @@ previous=$(cat "$previous_file")
 [[ -n $previous ]] || { echo "无法读取当前发布入口" >&2; exit 1; }
 old_manifest="$tmpdir/old-manifest.json"
 curl --fail --silent --show-error --location --max-time 30 "$base_url/manifest.json?deploy=$(date +%s)" -o "$old_manifest"
-node - "$old_manifest" "$expected_data" <<'NODE'
+# Fast deployment must reuse the same data. Full deployment may replace the
+# snapshot, but reuse the previous scans only when every page identity matches.
+scan_target=
+if [[ $mode == fast ]]; then
+  node - "$old_manifest" "$expected_data" <<'NODE'
 const fs = require('node:fs')
 const [file, expected] = process.argv.slice(2)
 const manifest = JSON.parse(fs.readFileSync(file, 'utf8'))
 if (manifest.datasetVersion !== expected) throw new Error('切换前线上数据版本发生变化')
 NODE
+else
+  scan_checks="$tmpdir/scan-sha256s"
+  reuse_file="$tmpdir/reuse-previous-scans.txt"
+  node "$root/scripts/deploy-scan-manifest.mjs" "$old_manifest" "$manifest" "$scan_checks" > "$reuse_file"
+  reuse_previous_scans=$(cat "$reuse_file")
+  scan_target_file="$tmpdir/scan-target.txt"
+  ssh "$remote" bash -s -- "$remote_root" "$scan_id" "$previous" "$reuse_previous_scans" <<'REMOTE' > "$scan_target_file"
+set -eu
+root=$1; scan_id=$2; previous=$3; reusable=$4
+if [[ -d "$root/scans/$scan_id" ]]; then
+  target=$(readlink -f "$root/scans/$scan_id")
+elif [[ $reusable == 1 && -d "$previous/images/original" ]]; then
+  target=$(readlink -f "$previous/images/original")
+else
+  echo "缺少与新清单匹配的原图目录：$root/scans/$scan_id" >&2
+  exit 1
+fi
+case "$target" in "$root"/scans/*) ;; *) exit 1 ;; esac
+test -d "$target"
+printf '%s' "$target"
+REMOTE
+  scan_target=$(cat "$scan_target_file")
+  [[ $scan_target =~ ^/[A-Za-z0-9._/-]+$ ]] || { echo "原图目录无效" >&2; exit 1; }
+  echo "校验原图目录：$scan_target"
+  ssh "$remote" "cd '$scan_target' && sha256sum --quiet -c -" < "$scan_checks"
+fi
 
 remote_release="$remote_root/releases/$release_name"
 remote_tmp="$remote_root/releases/.${release_name}.upload.$$"
@@ -285,17 +315,32 @@ fi
 REMOTE
 else
   ssh "$remote" "mkdir -p '$remote_tmp'"
-  rsync -a --delete "$stage/" "$remote:$remote_tmp/"
-  rsync -a --delete "$out/page-fonts/" "$remote:$remote_tmp/page-fonts/"
+  # The previous release lives on the same filesystem. Reuse identical files
+  # by content without changing timestamps or modes on its hard links.
+  rsync -r --checksum --link-dest="$previous" "$stage/" "$remote:$remote_tmp/"
+  rsync -r --checksum --link-dest="$previous/page-fonts" "$out/page-fonts/" "$remote:$remote_tmp/page-fonts/"
+  ssh "$remote" bash -s -- "$previous" "$remote_tmp" <<'REMOTE'
+set -eu
+previous=$1; tmp=$2
+# Retain old immutable JS and font URLs referenced by cached pages and CSS.
+for dir in assets fonts page-fonts; do
+  if [[ -d "$previous/$dir" ]]; then
+    mkdir -p "$tmp/$dir"
+    cp -aln -- "$previous/$dir/." "$tmp/$dir/"
+  fi
+done
+REMOTE
 fi
 
 switched=1
-ssh "$remote" bash -s -- "$remote_root" "$scan_id" "$remote_tmp" "$remote_release" "$remote_root/$site_name" "$previous" <<'REMOTE'
+ssh "$remote" bash -s -- "$remote_root" "$scan_target" "$remote_tmp" "$remote_release" "$remote_root/$site_name" "$previous" <<'REMOTE'
 set -eu
-root=$1; scan_id=$2; tmp=$3; release=$4; site=$5; previous=$6
+root=$1; scan_target=$2; tmp=$3; release=$4; site=$5; previous=$6
 if [[ ! -e "$tmp/images/original" && ! -L "$tmp/images/original" ]]; then
-  ln -s "$root/scans/$scan_id" "$tmp/images/original"
+  test -d "$scan_target"
+  ln -s "$scan_target" "$tmp/images/original"
 fi
+test -d "$tmp/images/original"
 test -f "$tmp/index.html"
 test -f "$tmp/manifest.json"
 test -f "$tmp/annotations/kwyd-07431.json.gz"

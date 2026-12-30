@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
+import { deploymentScans } from '../../../scripts/deploy-scan-manifest.mjs'
 
 const script = fileURLToPath(new URL('../../../scripts/deploy-txy.sh', import.meta.url))
 
@@ -45,4 +46,16 @@ test('default generated data cache follows the reading range and honors an expli
   assert.ok(source.includes('var/generated/$scan_id/from-$first_reading_page'))
   assert.match(source, /generated_override=\$\{DATASET_GENERATED_DIR:-\}/)
   assert.match(source, /if \[\[ -n \$generated_override \|\| ! -s \$generated_dir\/search-data\.json/)
+})
+
+test('full dataset upgrade can reuse identical scans and verifies their bytes', () => {
+  const scan = { page: 342, original: 'images/original/003/kwyd-00342.jpg', width: 1801, height: 3284, sha256: 'a'.repeat(64) }
+  const previous = { datasetVersion: 'v0.0.5', pages: [scan] }
+  const next = { datasetVersion: 'v0.0.6', pages: [{ ...scan }] }
+  assert.deepEqual(deploymentScans(previous, next), { reusable: true, checks: `${scan.sha256}  003/kwyd-00342.jpg\n` })
+  assert.equal(deploymentScans(previous, { pages: [{ ...scan, sha256: 'b'.repeat(64) }] }).reusable, false)
+  assert.throws(() => deploymentScans(previous, { pages: [{ ...scan, original: '../wrong.jpg' }] }))
+  const source = readFileSync(script, 'utf8')
+  assert.match(source, /sha256sum --quiet -c -/)
+  assert.match(source, /\[\[ \$mode == fast \]\]/)
 })

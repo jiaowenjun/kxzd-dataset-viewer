@@ -1,4 +1,4 @@
-"""Create the v0.0.1 release assets from a verified site tree."""
+"""Create release archives from a verified site tree for the TXY deployment."""
 import hashlib
 import json
 from pathlib import Path
@@ -21,8 +21,6 @@ parts['web'] = [f for f in files if not f.startswith(('annotations/', 'images/')
 if sorted(f for group in parts.values() for f in group) != files:
     raise ValueError('Unexpected or missing page files')
 size = sum((root / name).stat().st_size for name in files)
-if size >= 1_000_000_000:
-    raise ValueError(f'Pages size limit exceeded: {size}')
 page_fonts = base / 'page-fonts'
 font_files = sorted(
     p.relative_to(base).as_posix()

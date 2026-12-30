@@ -1,5 +1,7 @@
 """Subset scan fonts into CSS unicode-range chunks in order of first use."""
 from concurrent.futures import ProcessPoolExecutor
+from hashlib import sha256
+from io import BytesIO
 from pathlib import Path
 import sys
 from fontTools import subset
@@ -32,16 +34,19 @@ def make_family(args):
         eligible = [p for p in chars if p in cmap and p not in seen]
         for offset in range(0, len(eligible), 4000):
             part = eligible[offset:offset + 4000]
-            path = fonts / f'{file.stem}-{offset // 4000:02}.woff2'
-            if not path.exists():
-                options = subset.Options()
-                options.hinting = False
-                with TTFont(file, recalcTimestamp=False) as font:
-                    sub = subset.Subsetter(options=options)
-                    sub.populate(unicodes=part)
-                    sub.subset(font)
-                    font.flavor = 'woff2'
-                    font.save(path)
+            options = subset.Options()
+            options.hinting = False
+            with TTFont(file, recalcTimestamp=False) as font:
+                sub = subset.Subsetter(options=options)
+                sub.populate(unicodes=part)
+                sub.subset(font)
+                font.flavor = 'woff2'
+                buf = BytesIO()
+                font.save(buf)
+            data = buf.getvalue()
+            digest = sha256(data).hexdigest()[:12]
+            path = fonts / f'{file.stem}-{offset // 4000:02}-{digest}.woff2'
+            path.write_bytes(data)
             with TTFont(path) as font:
                 if set(part) != set(font.getBestCmap()):
                     raise ValueError(f'Unexpected coverage: {path}')
