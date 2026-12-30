@@ -299,3 +299,31 @@ test('desktop search uses updated text, visible pages and current section bounda
   equal(await loadSearchIndex(directory, sections), index)
   equal(loads, 1)
 })
+
+test('desktop index loading reports read and build phases and is silent on a cache hit', async () => {
+  const { loadSearchIndex } = await import('../src/search.ts')
+  const events: Array<[string, unknown]> = []
+  const directory = {
+    pages: [310, 311],
+    readLeaves: async () => [[310, '新 文'], [311, '字'], [999, '目录之外']] as const,
+  }
+  const trace = {
+    start: (source: string) => events.push(['start', source]),
+    ready: (timing: unknown) => events.push(['ready', timing]),
+    fail: (source: string, error: unknown) => events.push(['fail', { source, error }]),
+  }
+  const index = await loadSearchIndex(directory, [], trace)
+  equal(index.text, '新文字\n')
+  deepEqual(events.map(event => event[0]), ['start', 'ready'])
+  equal(events[0][1], 'reader')
+  const timing = events[1][1] as Record<string, number | string>
+  equal(timing.source, 'reader')
+  equal(timing.rows, 3)
+  equal(timing.docs, 2)
+  equal(timing.pages, 2)
+  equal(timing.textLength, index.text.length)
+  ok(Number(timing.readMs) >= 0 && Number(timing.buildMs) >= 0 && Number(timing.totalMs) >= 0)
+
+  equal(await loadSearchIndex(directory, [], trace), index)
+  equal(events.length, 2, 'a cached index must not report another load')
+})

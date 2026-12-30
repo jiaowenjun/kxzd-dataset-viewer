@@ -8,6 +8,7 @@ import { widePaneLimits } from './ocr-paper'
 import { OutlineControls, ScanView, SplitButton, useScanAnnotations, type ScanLocation } from './scan-layers'
 import { SearchMenu } from './search-menu'
 import { currentHit, hitLocation, neighborHits, type SearchHit } from './search'
+import { searchLimitPolicy } from './search-pagination'
 import { useBookSearch } from './use-book-search'
 import { toc as bookToc } from 'virtual:kxzd/toc-data'
 import { tocForDirectory, tocPlace } from './toc'
@@ -158,11 +159,12 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
   }, [skipBlankPages])
 
   const { toc, available } = useMemo(() => tocForDirectory(bookToc, index ?? { pages: [] }), [index])
+  const desktopHost = (window as Window & { __KXZD_DESKTOP__?: boolean }).__KXZD_DESKTOP__ === true
+  const searchLimit = searchLimitPolicy(desktopHost, typeof navigator === 'undefined' ? '' : navigator.userAgent)
   // 全书检索：搜索菜单与顶栏中间的前后按钮共用同一份命中。
-  const search = useBookSearch(openMenu === 'search', index, toc, available, searchQuery)
+  const search = useBookSearch(openMenu === 'search', index, toc, available, searchQuery, searchLimit)
   // 连续翻页从最新目标继续走，页码、目录和阅读进度只跟随已显示的页面。
   const indexAt = index?.pages.indexOf(targetPage) ?? -1
-  const desktopHost = (window as Window & { __KXZD_DESKTOP__?: boolean }).__KXZD_DESKTOP__ === true
   const { entry, prepared, fontEntry, error: pageError } = usePageEntry(
     index, targetPage, usesDesktopPageLoading(mode, desktopHost), setPageNo,
   )

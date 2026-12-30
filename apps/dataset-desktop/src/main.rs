@@ -157,6 +157,9 @@ fn main() {
                 downloader.clone(),
                 pick,
             ));
+            let diagnostics_log = config_dir.join("search-diagnostics.log");
+            server.set_diagnostics_log(diagnostics_log.clone());
+            tracing::info!("搜索诊断日志：{}", diagnostics_log.display());
 
             let menu = build_menu(&handle)?;
             app.set_menu(menu)?;

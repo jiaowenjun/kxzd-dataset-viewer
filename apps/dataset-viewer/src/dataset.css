@@ -284,12 +284,13 @@ button { color: inherit; }
 .search-menu {
   /* 命中字词的底色：与 OCR 文本的选区同一抹黄，深色主题下换成半透明的。 */
   --search-mark: #ffdf78;
-  /* 结果行悬停时的底色：高亮行的底色（--accent）掺这么多，其余透明，比高亮淡一档。 */
+  /* 悬停行是中性 --accent 的淡底；选中行用页面主题色实底，浅色下标文字反白。 */
   --search-hover: 60%;
+  --search-selected-ink: #fff;
   width: 20rem; max-width: calc(100vw - 24px); max-height: min(var(--radix-dropdown-menu-content-available-height), 70vh);
   display: flex; flex-direction: column; overflow: hidden;
 }
-.dark .search-menu { --search-mark: rgb(255 208 96 / 34%); }
+.dark .search-menu { --search-mark: rgb(255 208 96 / 34%); --search-selected-ink: #10241d; }
 .search-field {
   flex: none; display: flex; align-items: center; gap: 8px; height: 36px; margin: 4px; padding-inline: 12px;
   border: 1px solid transparent; border-radius: 999px; background: var(--muted); color: var(--muted-foreground);
@@ -305,11 +306,14 @@ button { color: inherit; }
 }
 .search-clear > svg { width: 12px; height: 12px; stroke-width: 3; }
 .search-results { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.search-hit { padding: 8px 12px 9px; cursor: pointer; font-size: 16px; }
-.search-hit + .search-hit { border-top: 1px solid var(--border); }
-/* 悬停规则在前、高亮规则在后，两者优先级相同：高亮的行被悬停时仍是高亮的底色。 */
+.search-hit { padding: 8px 12px 9px; border-top: 1px solid var(--border); cursor: pointer; font-size: 16px; }
+.search-hit[data-first="true"] { border-top: none; }
+/* 悬停规则在前、选中规则在后，两者优先级相同：选中行被悬停时仍是主题色实底。 */
 .search-hit:hover { background: color-mix(in oklab, var(--accent) var(--search-hover), transparent); }
-.search-hit[aria-selected="true"] { background: var(--accent); }
+.search-hit[aria-selected="true"] { background: var(--float-accent); color: var(--search-selected-ink); }
+.search-hit[aria-selected="true"] .search-hit-page { color: color-mix(in srgb, var(--search-selected-ink) 78%, transparent); }
+.search-hit[aria-selected="true"] .search-break { background: color-mix(in srgb, var(--search-selected-ink) 20%, transparent); color: inherit; }
+.search-hit[aria-selected="true"] mark { color: #10241d; }
 .search-hit-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-weight: 600; }
 .search-hit-page { color: var(--muted-foreground); font-size: var(--menu-small); font-weight: 400; font-variant-numeric: tabular-nums; }
 .search-hit-text {
@@ -328,6 +332,8 @@ button { color: inherit; }
   font-size: 11px; line-height: 1.5; vertical-align: 1px; font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .search-note { padding: 8px 12px 10px; color: var(--muted-foreground); font-size: var(--menu-small); }
+.search-more { padding: 0 12px 12px; }
+.search-more > button { width: 100%; }
 .search-retry { padding: 0; border: none; background: none; color: var(--popover-foreground); font-weight: 600; text-decoration: underline; cursor: pointer; }
 
 /* 缩放按钮组跟在页码后面（zoom-controls.tsx）：缩小 / 当前比例 / 放大，比例段向上展开适配方式的单选菜单。

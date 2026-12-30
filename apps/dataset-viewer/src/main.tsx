@@ -10,6 +10,7 @@ import { PUA_ID_PARAM, PUA_VIEW, readPuaFilters } from './pua-query'
 import { CORRECTION_ID_PARAM, readCorrectionFilters } from './reader-selection'
 import { resolveViewerMode } from './preview-bridge'
 import { FIRST_READING_PAGE } from './catalog'
+import { startSearchDiagnostics } from './search-diagnostics'
 
 const PAGE_KEY = 'kangxi-dataset-page'
 // 生僻字数据随按需加载的页面单独分包，不拖慢首页和阅读器首屏。
@@ -46,6 +47,8 @@ function App() {
   const preview = window.self !== window.top && params.get('view') === 'preview'
   return <DatasetApp mode={resolveViewerMode(desktop, preview)} />
 }
+
+startSearchDiagnostics()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

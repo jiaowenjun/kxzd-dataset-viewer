@@ -1,12 +1,14 @@
-import { Fragment, useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { highlight, searchSnippet, type SearchHit } from './search'
+import { highlight, searchSnippet, type SearchHit, type SearchIndex } from './search'
+import { scrollForRow, virtualLayout } from './search-virtual'
 import { tocPath, type TocNode } from './toc'
 import type { BookSearch } from './use-book-search'
 import { useToolbarMenu } from './use-toolbar-menu'
 import { useUiText } from './ui-locale'
+import { SEARCH_SCROLL_GAP_MS, searchDiagnostics } from './search-diagnostics'
 
 // 片段取命中前后各这么多字，放不下的在两行里截去。
 const BEFORE = 22
@@ -15,6 +17,258 @@ const AFTER = 34
 // 结果所在的卷与部（如「子集上 · 一部」）；總目、補遺各卷只到卷名，目录最前面的页算卷首。
 const heading = (path: TocNode[]) =>
   path.length > 2 ? `${path.at(-2)!.title} · ${path.at(-1)!.title}` : path.at(-1)?.title ?? '卷首'
+
+// 结果列表只挂载视口及上下缓冲行。真实行高由 ResizeObserver 回写；
+// 滚动条总高度和方向键定位都按同一份偏移表计算，避免只渲染一部分后跳页。
+function SearchResultList({ hits, active, toc, book, needle, id, label, note, center, onChoose, onLoadMore, loadMoreLabel }: {
+  hits: readonly SearchHit[]
+  active: number
+  toc: TocNode[]
+  book: SearchIndex
+  needle: string
+  id: string
+  label: string
+  note?: string
+  center: boolean
+  onChoose: (hit: SearchHit) => void
+  onLoadMore?: () => void
+  loadMoreLabel?: string
+}) {
+  const [scrollTop, setScrollTop] = useState(0)
+  const [viewportHeight, setViewportHeight] = useState(0)
+  const [heights, setHeights] = useState<ReadonlyMap<number, number>>(() => new Map())
+  const layout = useMemo(
+    () => virtualLayout(hits.length, heights, scrollTop, viewportHeight),
+    [hits.length, heights, scrollTop, viewportHeight],
+  )
+  const layoutRef = useRef(layout)
+  layoutRef.current = layout
+  const heightsRef = useRef(heights)
+  heightsRef.current = heights
+  const scrollTopRef = useRef(0)
+  const previousWindow = useRef({ start: layout.start, end: layout.end })
+  const scroller = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+
+  const partsOf = (hit: SearchHit) => searchSnippet(book, hit, needle.length, BEFORE, AFTER)
+  const gloss = (text: string) => highlight(text, needle).map((part, i) => part.hit ? <mark key={i}>{part.text}</mark> : part.text)
+
+  useEffect(() => {
+    const element = scroller.current
+    if (!element) return
+    let frame = 0
+    let traceFrame = 0
+    let traceId = 0
+    let idleTimer = 0
+    let lastFrameAt = 0
+    let traceStartedAt = 0
+    let traceFrames = 0
+    let lastFrameWindowStart = layoutRef.current.start
+    let lastFrameWindowEnd = layoutRef.current.end
+    let lastScrollTop = element.scrollTop
+    const fontsStatus = () => typeof document === 'undefined' ? undefined : document.fonts?.status
+    const frameState = () => {
+      const current = layoutRef.current
+      return {
+        windowStart: current.start,
+        windowEnd: current.end,
+        domRows: current.end - current.start,
+        scrollTop: lastScrollTop,
+      }
+    }
+    const windowState = () => ({ ...frameState(), fontsStatus: fontsStatus() })
+    const stopTrace = (reason: string) => {
+      if (!traceId) return
+      const now = performance.now()
+      if (reason === 'idle' && now - lastFrameAt >= SEARCH_SCROLL_GAP_MS) {
+        searchDiagnostics.scrollGap({
+          ...windowState(),
+          fromWindowStart: lastFrameWindowStart,
+          fromWindowEnd: lastFrameWindowEnd,
+          gapMs: now - lastFrameAt,
+          sinceStartMs: now - traceStartedAt,
+          framesObserved: traceFrames,
+          reason: 'idle-pending-frame',
+        })
+      }
+      cancelAnimationFrame(traceFrame)
+      clearTimeout(idleTimer)
+      searchDiagnostics.scrollEnded({ ...windowState(), reason })
+      traceId = 0
+    }
+    const idleStop = () => {
+      clearTimeout(idleTimer)
+      idleTimer = window.setTimeout(() => stopTrace('idle'), 180)
+    }
+    const trace = (now: number) => {
+      if (!traceId) return
+      const frameMs = Math.max(0, now - lastFrameAt)
+      lastFrameAt = now
+      traceFrames++
+      lastFrameWindowStart = layoutRef.current.start
+      lastFrameWindowEnd = layoutRef.current.end
+      searchDiagnostics.scrollFrame({ ...frameState(), frameMs })
+      traceFrame = requestAnimationFrame(trace)
+    }
+    const read = () => {
+      setViewportHeight(element.clientHeight)
+      const top = element.scrollTop
+      lastScrollTop = top
+      scrollTopRef.current = top
+      setScrollTop(top)
+    }
+    const onScroll = () => {
+      lastScrollTop = element.scrollTop
+      scrollTopRef.current = lastScrollTop
+      if (!traceId) {
+        traceId = searchDiagnostics.scrollStarted(windowState())
+        if (traceId) {
+          traceStartedAt = performance.now()
+          lastFrameAt = traceStartedAt
+          traceFrames = 0
+          lastFrameWindowStart = layoutRef.current.start
+          lastFrameWindowEnd = layoutRef.current.end
+          traceFrame = requestAnimationFrame(trace)
+        }
+      }
+      if (traceId) idleStop()
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        setScrollTop(scrollTopRef.current)
+      })
+    }
+    read()
+    element.addEventListener('scroll', onScroll, { passive: true })
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(read)
+    observer?.observe(element)
+    return () => {
+      if (frame) cancelAnimationFrame(frame)
+      stopTrace('unmount')
+      element.removeEventListener('scroll', onScroll)
+      observer?.disconnect()
+    }
+  }, [])
+
+  useEffect(() => {
+    const element = list.current
+    if (!element) return
+    const rows = Array.from(element.querySelectorAll<HTMLElement>('.search-hit'))
+    if (!rows.length) return
+    const measure = (reason: 'mount' | 'resize') => {
+      const startedAt = performance.now()
+      const sizes = rows.flatMap(row => {
+        const index = Number(row.dataset.index)
+        const height = row.getBoundingClientRect().height
+        return Number.isInteger(index) && height > 0 ? [[index, height] as const] : []
+      })
+      const previous = heightsRef.current
+      const next = new Map(previous)
+      let changed = 0
+      for (const [index, height] of sizes) {
+        if (next.get(index) === undefined || Math.abs(next.get(index)! - height) > 0.5) {
+          next.set(index, height)
+          changed++
+        }
+      }
+      if (changed) {
+        heightsRef.current = next
+        setHeights(next)
+      }
+      searchDiagnostics.rowsMeasured({
+        measureMs: performance.now() - startedAt,
+        rows: rows.length,
+        changed,
+        reason,
+        windowStart: layout.start,
+        windowEnd: layout.end,
+        domRows: layout.end - layout.start,
+        scrollTop: scrollTopRef.current,
+      })
+    }
+    measure('mount')
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => measure('resize'))
+    rows.forEach(row => observer.observe(row))
+    return () => observer.disconnect()
+  }, [layout.start, layout.end])
+
+  useEffect(() => {
+    const previous = previousWindow.current
+    if (previous.start === layout.start && previous.end === layout.end) return
+    previousWindow.current = { start: layout.start, end: layout.end }
+    searchDiagnostics.windowChanged({
+      fromStart: previous.start,
+      fromEnd: previous.end,
+      windowStart: layout.start,
+      windowEnd: layout.end,
+      domRows: layout.end - layout.start,
+      scrollTop: scrollTopRef.current,
+      fontsStatus: typeof document === 'undefined' ? undefined : document.fonts?.status,
+    })
+  }, [layout.start, layout.end])
+
+  useLayoutEffect(() => {
+    const element = scroller.current
+    if (!element || active < 0) return
+    const reveal = () => {
+      const target = scrollForRow(layoutRef.current, active, element.scrollTop, element.clientHeight, center)
+      if (Math.abs(target - element.scrollTop) > 0.5) element.scrollTop = target
+    }
+    if (element.scrollHeight > element.clientHeight) {
+      reveal()
+      return
+    }
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => {
+      if (element.scrollHeight <= element.clientHeight) return
+      reveal()
+      observer.disconnect()
+    })
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [active, center])
+
+  return (
+    <div className="search-results" ref={scroller}>
+      <div ref={list} role="listbox" id={`${id}-hits`} aria-label={label}
+        data-window-start={layout.start} data-window-end={layout.end}
+        style={{ paddingTop: layout.top, paddingBottom: layout.bottom }}>
+        {hits.slice(layout.start, layout.end).map((hit, offset) => {
+          const at = layout.start + offset
+          const parts = partsOf(hit)
+          // 跨叶的命中页码写作「312–313」：从起始叶到收尾叶。
+          const last = parts.at(-1)!.page
+          return (
+            <div key={hit.page} id={`${id}-${at}`} role="option" aria-selected={at === active}
+              aria-posinset={at + 1} aria-setsize={hits.length} data-index={at} data-first={at === 0 ? 'true' : undefined}
+              className="search-hit" onClick={() => onChoose(hit)}>
+              <span className="search-hit-head">
+                <span className="search-hit-heading">{heading(tocPath(toc, hit.page))}</span>
+                <span className="search-hit-page">{hit.page}{last !== hit.page && `–${last}`}</span>
+              </span>
+              <span className="search-hit-text">
+                {parts.map((part, i) => <Fragment key={part.page}>
+                  {/* 跨叶的命中在这里翻页：灰底的小块是接下去的那一叶。 */}
+                  {i > 0 && <span className="search-break">{part.page}</span>}
+                  {part.lead && '…'}
+                  {gloss(part.before)}
+                  <mark>{part.match}</mark>
+                  {gloss(part.after)}
+                  {part.tail && '…'}
+                </Fragment>)}
+              </span>
+            </div>
+          )
+        })}
+      </div>
+      {note && <p className="search-note">{note}</p>}
+      {onLoadMore && <div className="search-more">
+        <Button type="button" variant="outline" size="sm" onClick={onLoadMore}>{loadMoreLabel}</Button>
+      </div>}
+    </div>
+  )
+}
 
 // 顶栏的「搜索」：下拉菜单里是搜索框，命中跟在下面列成一张表。
 // 焦点留在搜索框里：上下方向键在结果间移动，回车打开当前结果；点一条同样跳页并收起。
@@ -43,21 +297,16 @@ export function SearchMenu({ search, toc, open, onOpenChange, query, onQueryChan
   const chosen = useRef(false)
   const input = useRef<HTMLInputElement>(null)
   const clear = useRef<HTMLButtonElement>(null)
-  // 结果列表按容器元素本身记（Radix 的 Portal 晚几轮才把内容挂到 body 下）：挂上就滚高亮行，见下。
-  const [list, setList] = useState<HTMLDivElement | null>(null)
   const id = useId()
-  const { needle, book, failed, retry, found } = search
+  const { needle, book, failed, retry, found, computation, canLoadMore, loadMore } = search
 
-  // 一条命中在各叶上的摘要：叶内的只有一段；跨叶的从起始叶起每叶一段，记在起始叶的名下。
-  const partsOf = (hit: SearchHit) => searchSnippet(book!, hit, needle.length, BEFORE, AFTER)
-  // 上下文里别处的同一字词也衬上底色；列出的命中本身（跨叶时是它落在这一叶上的那一截）必定衬上。
-  const gloss = (text: string) => highlight(text, needle).map((part, i) => part.hit ? <mark key={i}>{part.text}</mark> : part.text)
   const choose = (hit: SearchHit) => {
     chosen.current = true
     onSelect(hit)
     onOpenChange(false)
   }
-  const edit = (value: string) => {
+  const edit = (value: string, details: { inputType?: string; composing?: boolean; data?: string } = {}) => {
+    searchDiagnostics.input(value, details)
     onQueryChange(value)
     setActive(-1)
   }
@@ -70,6 +319,13 @@ export function SearchMenu({ search, toc, open, onOpenChange, query, onQueryChan
   const keyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     // 搜索框里的按键不交给菜单：字符键会触发它给菜单项用的逐字跳转。
     event.stopPropagation()
+    searchDiagnostics.key({
+      key: event.key,
+      code: event.code,
+      keyCode: event.keyCode,
+      repeat: event.repeat,
+      composing: event.nativeEvent.isComposing,
+    })
     if (event.key === 'Tab') return tabBetween(event, clear)
     // 输入法组字时的方向键、回车是给候选窗的。
     if (event.nativeEvent.isComposing || event.keyCode === 229) return
@@ -85,30 +341,44 @@ export function SearchMenu({ search, toc, open, onOpenChange, query, onQueryChan
       choose(hits[Math.max(active, 0)])
     }
   }
-  // 高亮的结果行滚进可视范围，已在可视范围内的不动。结果在外层 .search-results 里滚动，位置取布局值，不受打开动画缩放的影响（同目录菜单）。
-  // 菜单刚打开时结果列表还没限高：高度上限要等 Radix 定位之后才定下来，那之前整份结果都看得见、不用滚，限高落定了再滚，只滚这一次。
-  useEffect(() => {
-    if (!list || active < 0) return
-    const row = list.children[active] as HTMLElement | undefined
-    if (!row) return
-    const scroller = list.parentElement!
-    const reveal = () => {
-      const top = row.offsetTop - (list.firstElementChild as HTMLElement).offsetTop
-      const { scrollTop, clientHeight } = scroller
-      const bottom = top + row.offsetHeight
-      if (top >= scrollTop && bottom <= scrollTop + clientHeight) return
-      scroller.scrollTop = restored.current ? top - (clientHeight - row.offsetHeight) / 2
-        : top < scrollTop ? top : bottom - clientHeight
+  // 记录新查询从输入到 React 提交、再到 WebKit 完成一帧的整段时间；同一 computation 只记一次。
+  useLayoutEffect(() => {
+    if (!open || !needle || !found || !computation) return
+    const snapshot = () => {
+      const results = document.querySelector('.search-menu .search-results') as HTMLElement | null
+      const listbox = results?.querySelector('[role="listbox"]') as HTMLElement | null
+      return {
+        domRows: document.querySelectorAll('.search-menu .search-hit').length,
+        windowStart: listbox?.dataset.windowStart === undefined ? undefined : Number(listbox.dataset.windowStart),
+        windowEnd: listbox?.dataset.windowEnd === undefined ? undefined : Number(listbox.dataset.windowEnd),
+        totalPages: found.total,
+        shownPages: found.hits.length,
+        fontsStatus: typeof document === 'undefined' ? undefined : document.fonts?.status,
+        resultsScrollHeight: results?.scrollHeight,
+        resultsClientHeight: results?.clientHeight,
+      }
     }
-    if (scroller.scrollHeight > scroller.clientHeight) { reveal(); return }
-    const observer = new ResizeObserver(() => {
-      if (scroller.scrollHeight <= scroller.clientHeight) return
-      reveal()
-      observer.disconnect()
+    searchDiagnostics.searchComputed(needle, computation.id, {
+      computeMs: computation.computeMs,
+      indexedPages: computation.bookPages,
+      textLength: computation.textLength,
+      availablePages: computation.availablePages,
+      totalPages: found.total,
+      shownPages: found.hits.length,
     })
-    observer.observe(scroller)
-    return () => observer.disconnect()
-  }, [list, active])
+    searchDiagnostics.resultsCommit(needle, computation.id, snapshot())
+    let first = 0
+    let second = 0
+    first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        searchDiagnostics.resultsPaint(needle, computation.id, snapshot())
+      })
+    })
+    return () => {
+      cancelAnimationFrame(first)
+      cancelAnimationFrame(second)
+    }
+  }, [open, needle, found, computation])
   // 菜单每次打开都重新挂上输入框，比 open 晚一拍：在挂上的那一刻把焦点落进去，原有字词全选，
   // 直接输入就是新的查找。焦点已在菜单里，Radix 就不再把它挪到菜单容器上。
   // 回调须保持稳定：每次渲染都换一个的话，重渲染时 React 会重新挂引用，把正在输入的字词又全选一遍。
@@ -153,7 +423,24 @@ export function SearchMenu({ search, toc, open, onOpenChange, query, onQueryChan
           <input ref={mountInput} type="text" role="combobox" aria-label={t('搜尋本書內容')} placeholder={t('搜尋本書內容')}
             aria-autocomplete="list" aria-expanded={!!found?.hits.length} aria-controls={found?.hits.length ? `${id}-hits` : undefined}
             aria-activedescendant={active >= 0 ? `${id}-${active}` : undefined}
-            value={query} onChange={event => edit(event.target.value)} onKeyDown={keyDown} />
+            value={query} onKeyDown={keyDown}
+            onChange={event => {
+              const native = event.nativeEvent as InputEvent
+              edit(event.target.value, {
+                inputType: native.inputType,
+                composing: native.isComposing,
+                data: typeof native.data === 'string' ? native.data.slice(0, 32) : undefined,
+              })
+            }}
+            onCompositionStart={event => searchDiagnostics.composition('start', {
+              data: event.data?.slice(0, 32), valueLength: event.currentTarget.value.length,
+            })}
+            onCompositionUpdate={event => searchDiagnostics.composition('update', {
+              data: event.data?.slice(0, 32), valueLength: event.currentTarget.value.length,
+            })}
+            onCompositionEnd={event => searchDiagnostics.composition('end', {
+              data: event.data?.slice(0, 32), valueLength: event.currentTarget.value.length,
+            })} />
           {query && <button ref={clear} type="button" className="search-clear" aria-label={t('清除')}
             onKeyDown={event => { if (event.key === 'Tab') tabBetween(event, input) }}
             onClick={() => { edit(''); input.current?.focus() }}>
@@ -167,37 +454,15 @@ export function SearchMenu({ search, toc, open, onOpenChange, query, onQueryChan
         ) : !found?.total ? (
           <p className="search-note" role="status">{t(`沒有找到「${needle}」`)}</p>
         ) : (
-          <div className="search-results">
-            <div ref={setList} role="listbox" id={`${id}-hits`} aria-label={t('搜尋結果')}>
-              {found.hits.map((hit, at) => {
-                const parts = partsOf(hit)
-                // 跨叶的命中页码写作「312–313」：从起始叶到收尾叶。
-                const last = parts.at(-1)!.page
-                return (
-                  <div key={hit.page} id={`${id}-${at}`} role="option" aria-selected={at === active} className="search-hit"
-                    onClick={() => choose(hit)}>
-                    <span className="search-hit-head">
-                      <span className="search-hit-heading">{heading(tocPath(toc, hit.page))}</span>
-                      <span className="search-hit-page">{hit.page}{last !== hit.page && `–${last}`}</span>
-                    </span>
-                    <span className="search-hit-text">
-                      {parts.map((part, i) => <Fragment key={part.page}>
-                        {/* 跨叶的命中在这里翻页：灰底的小块是接下去的那一叶。 */}
-                        {i > 0 && <span className="search-break">{part.page}</span>}
-                        {part.lead && '…'}
-                        {gloss(part.before)}
-                        <mark>{part.match}</mark>
-                        {gloss(part.after)}
-                        {part.tail && '…'}
-                      </Fragment>)}
-                    </span>
-                  </div>
-                )
-              })}
-            </div>
-            {found.total > found.hits.length &&
-              <p className="search-note">{t(`共 ${found.total} 頁命中，列出前 ${found.hits.length} 頁`)}</p>}
-          </div>
+          <SearchResultList key={needle} hits={found.hits} active={active} toc={toc} book={book!}
+            needle={needle} id={id} label={t('搜尋結果')} center={restored.current}
+            note={found.total > found.hits.length ? t(`共 ${found.total} 頁命中，列出前 ${found.hits.length} 頁`) : undefined}
+            onLoadMore={canLoadMore ? () => {
+              loadMore()
+              input.current?.focus({ preventScroll: true })
+            } : undefined}
+            loadMoreLabel={t('載入更多')}
+            onChoose={choose} />
         )}
       </DropdownMenuContent>
     </DropdownMenu>

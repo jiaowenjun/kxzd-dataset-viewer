@@ -26,7 +26,9 @@ use std::{
     path::PathBuf,
     pin::Pin,
     sync::{Arc, RwLock},
+    time::{SystemTime, UNIX_EPOCH},
 };
+use tokio::io::AsyncWriteExt;
 use tokio_util::io::ReaderStream;
 
 use crate::download::{reader, Downloader};
@@ -43,6 +45,10 @@ const APP_HEADER: &str = "x-kxzd-app";
 /// Web 端唯一的勘误服务。桌面端保持同源路径，由回环服务代理到这里。
 const CORRECTIONS_ENDPOINT: &str = "https://weimo.ink/kxzd-dataset/__app/corrections";
 const CORRECTIONS_BODY_LIMIT: usize = 64 * 1024;
+/// 浏览器搜索诊断一次最多接收这么多事件，响应体也有限，避免本地接口被滥用。
+const DIAGNOSTICS_BODY_LIMIT: usize = 64 * 1024;
+const DIAGNOSTICS_MAX_EVENTS: usize = 200;
+const DIAGNOSTICS_LOG_LIMIT: u64 = 4 * 1024 * 1024;
 
 /// 回环服务端口候选（按序尝试，全部被占才回退随机端口）。
 ///
@@ -81,6 +87,9 @@ pub struct Server {
     pick_folder: PickFolder,
     /// 当前选中的数据集目录（启动时可以原样记下一个暂不可用的路径）。
     dataset: RwLock<(Option<PathBuf>, String)>,
+    /// 搜索诊断日志路径；未配置时不写文件，只接受请求。
+    diagnostics_log: RwLock<Option<PathBuf>>,
+    diagnostics_lock: tokio::sync::Mutex<()>,
     /// 勘误记录集中保存在 Web 服务端，桌面端只做代理。
     corrections_client: reqwest::Client,
     corrections_url: reqwest::Url,
@@ -116,6 +125,8 @@ impl Server {
             downloader,
             pick_folder,
             dataset: RwLock::new((dataset, new_dataset_id())),
+            diagnostics_log: RwLock::new(None),
+            diagnostics_lock: tokio::sync::Mutex::new(()),
             corrections_client: reqwest::Client::new(),
             corrections_url: reqwest::Url::parse(CORRECTIONS_ENDPOINT)
                 .expect("勘误 API 地址必须是有效 URL"),
@@ -125,6 +136,10 @@ impl Server {
 
     pub fn set_listener(&self, listener: impl Fn(&Snapshot) + Send + Sync + 'static) {
         *self.changed.write().expect("监听者锁中毒") = Some(Arc::new(listener));
+    }
+
+    pub fn set_diagnostics_log(&self, path: PathBuf) {
+        *self.diagnostics_log.write().expect("诊断日志锁中毒") = Some(path);
     }
 
     pub fn download_router(self: &Arc<Self>) -> Router {
@@ -154,6 +169,7 @@ impl Server {
             .route("/__app/download/check", post(check_update))
             .route("/__app/download/update", post(apply_update))
             .route("/__app/download/place", post(place_download))
+            .route("/__app/diagnostics", post(record_diagnostics))
             .route(
                 "/__app/corrections",
                 get(proxy_corrections_get).post(proxy_corrections_post),
@@ -867,6 +883,82 @@ async fn place_download(State(server): State<Arc<Server>>, headers: HeaderMap) -
     };
     server.set_dataset_dir(path.clone());
     Json(serde_json::json!({ "dir": path.display().to_string() })).into_response()
+}
+
+fn unix_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+async fn append_diagnostics(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+    if tokio::fs::metadata(path)
+        .await
+        .is_ok_and(|metadata| metadata.len() > DIAGNOSTICS_LOG_LIMIT)
+    {
+        let previous = path.with_extension("log.1");
+        let _ = tokio::fs::remove_file(&previous).await;
+        let _ = tokio::fs::rename(path, &previous).await;
+    }
+    if let Some(parent) = path.parent() {
+        tokio::fs::create_dir_all(parent).await?;
+    }
+    let mut file = tokio::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .await?;
+    file.write_all(text.as_bytes()).await?;
+    file.flush().await
+}
+
+/// 查看器在桌面端把搜索耗时送给本机服务，按事件追加成 JSON Lines 文件。
+/// 只接受 App 页面请求；诊断写盘失败绝不会反向影响搜索界面。
+async fn record_diagnostics(
+    State(server): State<Arc<Server>>,
+    headers: HeaderMap,
+    request: Request,
+) -> Response {
+    if !from_app_page(&headers, server.port) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let body = match to_bytes(request.into_body(), DIAGNOSTICS_BODY_LIMIT).await {
+        Ok(body) => body,
+        Err(_) => return StatusCode::PAYLOAD_TOO_LARGE.into_response(),
+    };
+    let Ok(events) = serde_json::from_slice::<Vec<serde_json::Value>>(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    if events.len() > DIAGNOSTICS_MAX_EVENTS || events.iter().any(|event| !event.is_object()) {
+        return StatusCode::BAD_REQUEST.into_response();
+    }
+    let path = server
+        .diagnostics_log
+        .read()
+        .expect("诊断日志锁中毒")
+        .clone();
+    let Some(path) = path else {
+        return StatusCode::NO_CONTENT.into_response();
+    };
+    let received_at = unix_ms();
+    let mut lines = String::new();
+    for mut event in events {
+        if let serde_json::Value::Object(map) = &mut event {
+            map.insert(
+                "serverReceivedAtMs".into(),
+                serde_json::Value::from(received_at),
+            );
+        }
+        lines.push_str(&event.to_string());
+        lines.push('\n');
+    }
+    let _guard = server.diagnostics_lock.lock().await;
+    if let Err(error) = append_diagnostics(&path, &lines).await {
+        tracing::warn!(%error, path = %path.display(), "写入搜索诊断日志失败");
+        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    StatusCode::NO_CONTENT.into_response()
 }
 
 async fn log_requests(request: Request, next: Next) -> Response {
@@ -1866,6 +1958,80 @@ mod tests {
             router.oneshot(request).await.unwrap().status(),
             StatusCode::FORBIDDEN
         );
+    }
+
+    #[tokio::test]
+    async fn search_diagnostics_from_the_app_are_appended_to_the_configured_log() {
+        let home = tempfile::tempdir().unwrap();
+        let log = home.path().join("logs/search-diagnostics.log");
+        let server = server(None);
+        server.set_diagnostics_log(log.clone());
+        let router = server.router();
+
+        // 别的网页即使猜到端口也不能向本地日志写内容。
+        assert_eq!(
+            send(&router, "POST", "/__app/diagnostics").await.status(),
+            StatusCode::FORBIDDEN
+        );
+
+        let first = router
+            .clone()
+            .oneshot(app_request(
+                "POST",
+                "/__app/diagnostics",
+                Some(serde_json::json!([
+                    {"event":"query-input","query":"韻","seq":1},
+                    {"event":"results-paint","seq":2}
+                ])),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(first.status(), StatusCode::NO_CONTENT);
+        let text = std::fs::read_to_string(&log).unwrap();
+        let lines: Vec<_> = text.lines().collect();
+        assert_eq!(lines.len(), 2);
+        let record: serde_json::Value = serde_json::from_str(lines[0]).unwrap();
+        assert_eq!(record["event"], "query-input");
+        assert_eq!(record["query"], "韻");
+        assert!(record["serverReceivedAtMs"].is_u64());
+
+        let second = router
+            .clone()
+            .oneshot(app_request(
+                "POST",
+                "/__app/diagnostics",
+                Some(serde_json::json!([{"event":"results-commit","seq":3}])),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(second.status(), StatusCode::NO_CONTENT);
+        assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), 3);
+
+        let invalid = router
+            .clone()
+            .oneshot(app_request(
+                "POST",
+                "/__app/diagnostics",
+                Some(serde_json::json!({"event":"not-an-array"})),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(std::fs::read_to_string(&log).unwrap().lines().count(), 3);
+    }
+
+    #[tokio::test]
+    async fn search_diagnostics_without_a_configured_log_are_accepted_without_creating_files() {
+        let router = server(None).router();
+        let response = router
+            .oneshot(app_request(
+                "POST",
+                "/__app/diagnostics",
+                Some(serde_json::json!([{"event":"session"}])),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NO_CONTENT);
     }
 
     #[tokio::test]

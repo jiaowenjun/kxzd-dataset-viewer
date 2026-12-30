@@ -255,3 +255,34 @@ sequenceDiagram
 - **线上**　检查首页和资源响应状态、类型与缓存头。验证第 8 页旧链接回到 310，目录从「子集」开始，上一页禁用。双向翻阅 328 ↔ 330，抽查 312、7731 页。顺翻 1801 → 1802 → 1803 → 1804，核对组内 link 对象不变及下一组预热次数，跨集 776 → 792，跳页后快速回翻。确认预热未污染本页样式，旧请求不覆盖新页，标注与高清图对齐。
 - **App**　分别使用分集目录和组装站点。切换目录后核对同页不同资源是否更新，断开外置盘后重开首页检查线上数据回退。
 - **故障演练**　在隔离测试环境模拟分组 CSS 404、缺少单个字体、预览失败、JPEG 摘要不匹配和缺少标注，核对各自的回退及重试行为。测试缓存复用时保持浏览器缓存开启。
+
+### 搜索诊断日志
+
+桌面端搜索默认把时间线写入应用配置目录的 `search-diagnostics.log`（macOS：`~/Library/Application Support/ink.weimo.kxzd-dataset/search-diagnostics.log`；`KXZD_CONFIG_DIR` 可改根目录）。Web 端在地址后加 `?searchdiag=1`，在浏览器控制台查看同一批 `[kxzd-search]` 记录。日志按 JSON Lines 追加，单个文件超过 4 MiB 时滚动为 `search-diagnostics.log.1`。
+
+搜索结果上限按平台区分：macOS 桌面端首屏列出前 10 条，滚动到底部可用「載入更多」每次再列 10 条，最多 100 条；Web 与 Windows 桌面端维持首屏 100 条。总数始终取全书命中页数，查询字词变化或清空重输都回到首屏数量；加载更多不重置结果列表的滚动位置，并会像新查询一样留下 `search-compute`、`results-commit`、`results-paint` 记录。
+
+每条记录带 `session`、`seq`、`event`、`at`（`performance.now()` 毫秒）、`wallTime`，桌面服务落盘时补 `serverReceivedAtMs`。`queryId` 关联一次输入，`computeId` 关联一次搜索结果计算，`loadId` 关联一次索引加载。
+
+| 事件 | 关键字段 | 用途 |
+| --- | --- | --- |
+| `session` | `desktop`、`page`、`viewport`、`dpr`、`userAgent`、`fontsStatus` | 固定环境；Web 调试模式也走同一记录格式 |
+| `keydown`、`composition-start/update/end`、`query-input` | `queryId`、`inputType`、`composing`、`data`、`valueLength` | 区分键盘、粘贴、输入法组字与每次受控值更新 |
+| `index-load-start` | `loadId`、`source`（`reader` / `static`） | 实际开始构建索引；命中内存缓存时不出现 |
+| `index-load-ready` | `totalMs`、`readMs`、`buildMs`、`rows`、`docs`、`pages`、`textLength`、`resources` | 拆分读分集、过滤、正文去空白与建索引；桌面端 `resources` 含各 `/__app/reader/` 的等待和传输时间 |
+| `index-load-error` | `loadId`、`source`、`error` | 索引读取或构建失败 |
+| `search-compute` | `queryId`、`computeId`、`computeMs`、`sinceInputMs`、`totalPages`、`shownPages` | 从输入到搜索计算结束的等待，以及 `searchBook` 本身耗时 |
+| `results-commit` | `computeId`、`sinceInputMs`、`domRows`、`windowStart`、`windowEnd`、`fontsStatus`、`resultsScrollHeight` | React 已把结果挂进 DOM 的时刻；`domRows` 是实际挂载行数，`shownPages` 是结果总数 |
+| `results-paint` | `computeId`、`sinceInputMs`、`sinceCommitMs`、`domRows`、`windowStart`、`windowEnd`、`fontsStatus` | 提交后经过两帧回调；`sinceCommitMs` 大指向排版、字体或绘制 |
+| `long-task` | `startTime`、`duration`、`queryId`、`query` | 大于 50ms 的主线程长任务，观察是否与换字后的结果渲染重叠 |
+| `scroll-start` | `scrollId`、`scrollTop`、`windowStart`、`windowEnd`、`domRows`、`fontsStatus` | 一次滚动交互（连续滚动事件）开始 |
+| `scroll-end` | `scrollId`、`durationMs`、`frames`、`frameTimesMs`、`slowFrames`、`droppedFrames`、`averageFrameMs`、`p95FrameMs`、`maxFrameMs`、`windowChanges`、`slowFrameDetails`、`scrollGaps` | 停止滚动约 180ms 后汇总整段交互；`frameTimesMs` 保存逐帧间隔，`droppedFrames` 为超过 33.4ms 的帧数，`slowFrameDetails` 保存 ≥25ms 帧的窗口位置 |
+| `scroll-gap` | `scrollId`、`gapMs`、`sinceStartMs`、`framesObserved`、`fromWindowStart/End`、`windowStart/End`、`domRows`、`reason` | 滚动结束或长帧回调时发现超过 100ms 的帧间隔，记录停顿和前后窗口；空闲结束时尚未执行的帧也会在此记录，不再被定时器静默取消 |
+| `virtual-window-change` | `scrollId`、`fromStart`、`fromEnd`、`windowStart`、`windowEnd`、`domRows`、`scrollTop` | 虚拟窗口实际切换；与 `scroll-end` 的帧数组对照可看换窗发生在哪一帧 |
+| `row-measure` | `scrollId`、`measureMs`、`rows`、`changed`、`reason`、虚拟窗口、`scrollTop` | `getBoundingClientRect` 测量已挂载行高的耗时；大值表示触发了昂贵的同步布局 |
+
+先看 `sinceInputMs` 落在哪个事件：若主要耗在 `index-load-ready`，是首次索引装配；若 `computeMs` 很小而 `sinceInputMs` 到 `results-commit` 才变大，是 React 渲染或布局；若主要耗在 `sinceCommitMs`，是 WebKit 绘制、字形回退或字体加载。`long-task` 与 `results-commit`～`results-paint` 重叠时，可进一步确认主线程被结果列表阻塞。
+
+搜索结果使用虚拟列表：只挂载视口及上下各两行缓冲，窗口不足 8 行时补到 8 行；已挂载行的真实高度由 `ResizeObserver` 回写，其余行按估算高度支撑滚动条。`results-commit` 的 `windowStart`/`windowEnd` 是当前挂载的半开区间，`domRows` 应与区间长度一致；翻页、方向键选择或滚动后窗口会随之移动。
+
+滚动日志用 `scrollId` 把一次连续滚动事件串起来。桌面端帧数据只留在内存，等滚动结束时在 `scroll-end` 一次性写入，避免每帧写日志反过来拖慢滚动；慢帧的明细在 `slowFrameDetails`。`scroll-gap` 专门记录超过 100ms 的帧间隔；如果主线程在空闲定时器触发时仍卡住，会按 `idle-pending-frame` 记录，防止长停顿从帧数组里消失。结合同一 `scrollId` 的 `scroll-gap`、`virtual-window-change` 和 `row-measure`，可以判断停顿是否紧随换窗或字形排版。`scroll-end` 在停止滚动约 180ms 后写入，所以 `durationMs` 与帧数组包含这段静止尾部。
