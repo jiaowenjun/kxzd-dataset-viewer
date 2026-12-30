@@ -42,10 +42,11 @@ test('310 is inclusive', () => {
 
 test('count only readable occurrences', () => {
   deepEqual([index.pages, index.all, index.large, index.small, index.shared],
-    [194, { distinct: 191, occurrences: 238 }, { distinct: 2, occurrences: 2 }, { distinct: 190, occurrences: 236 }, ['U+E816']])
+    [193, { distinct: 191, occurrences: 237 }, { distinct: 2, occurrences: 2 }, { distinct: 190, occurrences: 235 }, ['U+E816']])
   equal(groups.length, 191)
   deepEqual(groups.find(g => g.codepoint === 'U+F1F64')?.items.map(x => x.page), [1623])
-  deepEqual(groups.find(g => g.codepoint === 'U+E816')?.items.map(x => x.page), [766, 1692, 2406])
+  deepEqual(groups.find(g => g.codepoint === 'U+E816')?.items.map(x => x.page), [766, 2406])
+  deepEqual(groups.some(g => g.items.some(x => x.page === 1692)), false)
 })
 
 test('group after filtering and sorting', () => {
@@ -53,6 +54,6 @@ test('group after filtering and sorting', () => {
   equal(view({ sort: 'codepoint' }).length, 191)
   equal(view({ sort: 'codepoint' })[0].codepoint, 'U+E701')
   equal(view({ sort: 'codepoint', order: 'desc' })[0].codepoint, 'U+FC50E')
-  deepEqual(view({ order: 'desc' }).find(g => g.codepoint === 'U+E816')?.items.map(x => x.page), [2406, 1692, 766])
+  deepEqual(view({ order: 'desc' }).find(g => g.codepoint === 'U+E816')?.items.map(x => x.page), [2406, 766])
   deepEqual(view({ q: 'kwyd-00062' }), [])
 })

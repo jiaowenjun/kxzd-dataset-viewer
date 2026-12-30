@@ -81,7 +81,7 @@ test('reject an obsolete occurrence', () => {
 })
 
 test('every readable occurrence produces a single verified context on its own page', () => {
-  equal(puaIndex.records.length, 238)
+  equal(puaIndex.records.length, 237)
   for (const item of puaIndex.records) {
     const result = resolvePuaContext(item, annotation(item.page))
     equal(result.markedCellIds.length, 1)

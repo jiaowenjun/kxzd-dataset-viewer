@@ -52,17 +52,18 @@ const record = (id: string, patch: Partial<PuaOccurrence> = {}): PuaOccurrence =
 test('one section per codepoint and one button per occurrence', () => {
   const html = renderPage({ ...DEFAULT_PUA_FILTERS })
   equal(html.match(/class="pua-group"/g)?.length, 191)
-  equal(html.match(/class="pua-row"/g)?.length, 238)
+  equal(html.match(/class="pua-row"/g)?.length, 237)
   doesNotMatch(html, /p0062-|U\+E815|U\+20086|<dialog\b|<canvas\b/)
   equal(html.match(/class="pua-row__glyph"/g)?.length, 192)
   const shared = html.split('data-codepoint="U+E816"')[1].split('</section>')[0]
-  equal(shared.match(/class="pua-row"/g)?.length, 3)
+  equal(shared.match(/class="pua-row"/g)?.length, 2)
   equal(shared.match(/class="pua-row__glyph"/g)?.length, 2)
   const glyphStyles = [...shared.split('</header>')[0].matchAll(/class="pua-row__glyph" style="([^"]*)"/g)].map(match => match[1])
   equal(glyphStyles.length, 2)
   ok(glyphStyles.some(style => style.includes('GujiLarge') && !style.includes('GujiWuyingdian')))
   ok(glyphStyles.some(style => !style.includes('GujiLarge') && ['Plane0', 'Plane2', 'PlaneF'].every(plane => style.includes(`GujiWuyingdian${plane}`))))
-  match(shared, /GujiWuyingdianPlane0.*766 頁.*1692 頁.*GujiLarge.*2406 頁/s)
+  match(shared, /GujiWuyingdianPlane0.*766 頁.*GujiLarge.*2406 頁/s)
+  doesNotMatch(shared, /1692 頁/)
 })
 
 test('large and small PUA rows use their own font families', () => {

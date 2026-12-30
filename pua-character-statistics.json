@@ -1,10 +1,10 @@
 {
   "schema_version": "kxzd-pua-character-statistics/1.0",
-  "generated_at": "2026-12-29T12:27:37+08:00",
+  "generated_at": "2026-12-30T15:48:41+08:00",
   "source": {
     "dataset_path": "../kxzd-ocr-dataset",
     "dataset_version": "v0.0.5",
-    "dataset_commit": "62e33e5502c5ca1422e5b90f2a88b5acf531dcf3",
+    "dataset_commit": "e7b9468f6843d4e988b03b25e06dd6596505d5cd",
     "annotation_schema_version": "kangxi-page-annotation/2.0",
     "annotation_files_scanned": 6824,
     "collections": [
@@ -50,9 +50,9 @@
     "note": "按数据集 README 口径，私用区码位是项目自定义编码；这并不等于该字一定没有 Unicode 正式编码。"
   },
   "summary": {
-    "annotated_pages_with_pua": 195,
+    "annotated_pages_with_pua": 194,
     "total_distinct_codepoints": 191,
-    "total_occurrences": 239,
+    "total_occurrences": 238,
     "by_font": {
       "large_font": {
         "distinct_codepoints": 2,
@@ -60,7 +60,7 @@
       },
       "small_wuyingdian_font": {
         "distinct_codepoints": 190,
-        "occurrences": 236
+        "occurrences": 235
       }
     },
     "shared_codepoints_across_fonts": [
@@ -157,11 +157,11 @@
       "guji-wuyingdian-planef.ttf"
     ],
     "distinct_codepoints": 190,
-    "occurrences": 236,
+    "occurrences": 235,
     "pua_range_breakdown": {
       "U+E000–U+F8FF": {
         "distinct_codepoints": 167,
-        "occurrences": 203
+        "occurrences": 202
       },
       "U+F0000–U+FFFFD": {
         "distinct_codepoints": 23,
@@ -1627,26 +1627,6 @@
             1520
           ],
           "with_target_marker": "或譌作[U+E72A]字彙作"
-        }
-      },
-      {
-        "codepoint": "U+E816",
-        "codepoint_int": 59414,
-        "character": "",
-        "page": 1692,
-        "page_id": "kwyd-01692",
-        "collection": "寅集",
-        "glyph_id": "p1692-b1-l1-run-0-g13",
-        "font_file": "guji-wuyingdian-plane0.ttf",
-        "context": {
-          "before": "手也从",
-          "after": "从又今",
-          "complete": true,
-          "crosses_page_boundary": false,
-          "source_pages": [
-            1692
-          ],
-          "with_target_marker": "手也从[U+E816]从又今"
         }
       },
       {
