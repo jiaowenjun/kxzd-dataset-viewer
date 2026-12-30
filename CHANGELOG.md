@@ -4,6 +4,15 @@ kxzd-dataset-viewer 的版本历史。应用版本与数据版本相互独立：
 
 安装包说明适用于所有版本：macOS 安装包面向 Apple Silicon（最低 macOS 13.3），ad-hoc 签名、未经 Apple 公证；Windows x64 NSIS 安装包未签名，首次运行可能出现 SmartScreen 提示。下载后请用随包 `SHA256SUMS` 核对摘要。安装包与各版本发布说明见 [GitHub Releases](https://github.com/jiaowenjun/kxzd-dataset-viewer/releases)（[Gitee 镜像](https://gitee.com/jiaowenjun/kxzd-dataset-viewer/releases)）。
 
+## v0.2.1（2026-12-30）
+
+数据快照沿用 `v0.0.6`，源仓库提交 `d7ba21c941732234c5bc968fc603cbf8e7224669`。
+
+- 改善 macOS 桌面端首次搜索和滚动时的卡顿。三端共用同一套搜索功能，可直接浏览前 100 个命中页，无需分批加载。
+- 改善生僻字输入和摘要显示。输入法组字时保留原结果，选定候选字后再检索。修复滚动后读屏器可能引用已卸载结果的问题。
+- 移除临时搜索诊断，停止记录搜索输入。升级时保留已有日志文件。
+- 桌面端在后台下载并校验应用更新，准备就绪后提示重启。应用更新不改动已下载的数据集。
+
 ## v0.2.0（2026-12-30）
 
 数据快照升级为 `v0.0.6`，源仓库提交 `d7ba21c941732234c5bc968fc603cbf8e7224669`。
