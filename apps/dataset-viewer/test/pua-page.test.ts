@@ -60,9 +60,9 @@ test('one section per codepoint and one button per occurrence', () => {
   equal(shared.match(/class="pua-row__glyph"/g)?.length, 2)
   const glyphStyles = [...shared.split('</header>')[0].matchAll(/class="pua-row__glyph" style="([^"]*)"/g)].map(match => match[1])
   equal(glyphStyles.length, 2)
-  ok(glyphStyles.some(style => style.includes('GujiLarge') && !style.includes('--guji-small')))
-  ok(glyphStyles.some(style => !style.includes('GujiLarge') && style.includes('var(--guji-small)')))
-  match(shared, /--guji-small.*766 頁.*GujiLarge.*2406 頁/s)
+  ok(glyphStyles.some(style => style.includes('--kxzd-wyd-large') && !style.includes('--kxzd-wyd-small')))
+  ok(glyphStyles.some(style => !style.includes('--kxzd-wyd-large') && style.includes('var(--kxzd-wyd-small)')))
+  match(shared, /--kxzd-wyd-small.*766 頁.*--kxzd-wyd-large.*2406 頁/s)
   doesNotMatch(shared, /1692 頁/)
 })
 
@@ -76,10 +76,10 @@ test('large and small PUA rows use their own font families', () => {
   const small = row('p0348-b5-l1-run-0-g15')
   const large = row('p2406-b6-l4-e0-g0')
 
-  doesNotMatch(small, /GujiLarge/)
-  match(small, /--guji-small/)
-  doesNotMatch(large, /--guji-small/)
-  match(large, /GujiLarge/)
+  doesNotMatch(small, /--kxzd-wyd-large/)
+  match(small, /--kxzd-wyd-small/)
+  doesNotMatch(large, /--kxzd-wyd-small/)
+  match(large, /--kxzd-wyd-large/)
 })
 
 test('the rare-character page keeps its navigation and locale switch', () => {

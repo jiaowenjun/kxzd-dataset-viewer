@@ -1,5 +1,6 @@
 import rawStatistics from '../../../pua-character-statistics.json' with { type: 'json' }
 import { FIRST_READING_PAGE } from './catalog.ts'
+import { fontFiles } from './font-files.ts'
 import type { PuaOccurrence } from './pua-query.ts'
 
 export type PuaCounts = { distinct: number; occurrences: number }
@@ -19,9 +20,11 @@ type PuaStatistics = {
 }
 
 const statistics = rawStatistics as PuaStatistics
+// 统计快照记录的是 v0.0.6 的分平面文件名，检索和字形分组按当前字号映射。
+const [largeFile, smallFile] = fontFiles
 const sourceRecords: PuaOccurrence[] = [
-  ...statistics.large_font.items.map(item => ({ ...item, font: 'large' as const, order: 0 })),
-  ...statistics.small_wuyingdian_font.items.map(item => ({ ...item, font: 'small' as const, order: 0 })),
+  ...statistics.large_font.items.map(item => ({ ...item, font: 'large' as const, font_file: largeFile, order: 0 })),
+  ...statistics.small_wuyingdian_font.items.map(item => ({ ...item, font: 'small' as const, font_file: smallFile, order: 0 })),
 ].sort((a, b) => a.page - b.page).map((item, order) => ({ ...item, order }))
 
 export function buildPuaIndex(rows: readonly PuaOccurrence[]): PuaIndex {

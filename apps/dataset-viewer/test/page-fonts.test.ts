@@ -17,11 +17,12 @@ const pages = [398, 400, 401, 404].map(page => ({
 
 test('groups cross catalog buckets and keep the CSS destination of the first reading page', () => {
   const base = 'https://example.org/viewer/'
-  const remote = viewerCatalog({ pages }, { fonts: base })
+  const remote = viewerCatalog({ pages, smallFontFamily: 'KxzdWydSmall' }, { fonts: base })
   equal(remote.buckets.get(3)![0].fontCss, base + shared)
   equal(remote.buckets.get(4)![0].fontCss, base + shared)
   equal(pages[1].fontCss, shared)
   equal(remote.inject('<head></head>').includes('data-grouped-fonts'), true)
+  equal(remote.inject('<head></head>').includes('"smallFontFamily":"KxzdWydSmall"'), true)
   const offline = viewerCatalog({ pages }, {})
   equal(offline.buckets.get(4)![0].fontCss, undefined)
   equal(offline.inject('<head></head>').includes('data-grouped-fonts'), false)
@@ -32,8 +33,9 @@ test('groups cross catalog buckets and keep the CSS destination of the first rea
 
 test('local preview matching reuses its group and preserves the editable annotation', () => {
   const original = scan(400)
-  const preview = { pages }
+  const preview = { pages, smallFontFamily: 'KxzdWydSmall' as const }
   const local = viewerCatalog({ pages: [original] }, { fonts: './', previews: preview })
+  equal(local.inject('<head></head>').includes('"smallFontFamily":"KxzdWydSmall"'), true)
   const entry = local.buckets.get(4)![0]
   equal(entry.fontCss, './' + shared)
   equal(entry.annotation, original.annotation)
@@ -50,16 +52,18 @@ test('font lookahead skips gaps and returns one target on both sides of the penu
   equal(await nextFontGroup(directory, scan(400)), undefined)
 })
 
-test('warm GujiLarge and GujiSmall, including legacy split fonts, without duplicate URLs', () => {
-  const css = ['GujiLarge', 'GujiSmall', 'GujiPlane0', 'GujiPlane2', 'GujiWuyingdianPlane0', 'GujiWuyingdianPlaneF', 'GujiLarge']
+test('warm KxzdWydLarge and KxzdWydSmall, including legacy split fonts, without duplicate URLs', () => {
+  const css = ['KxzdWydLarge', 'KxzdWydSmall', 'GujiLarge', 'GujiSmall', 'GujiPlane0', 'GujiPlane2',
+    'GujiWuyingdianPlane0', 'GujiWuyingdianPlaneF', 'KxzdWydLarge']
     .map(f => `@font-face{font-family:${f};src:url("${f}.woff2") format("woff2");font-display:swap}`).join('\n')
-  deepEqual(fontUrls(css), ['GujiLarge.woff2', 'GujiSmall.woff2', 'GujiWuyingdianPlane0.woff2', 'GujiWuyingdianPlaneF.woff2'])
+  deepEqual(fontUrls(css), ['KxzdWydLarge.woff2', 'KxzdWydSmall.woff2', 'GujiLarge.woff2', 'GujiSmall.woff2',
+    'GujiWuyingdianPlane0.woff2', 'GujiWuyingdianPlaneF.woff2'])
   deepEqual(fontUrls('<html>missing</html>'), [])
 })
 
 test('no-store responses on the App loopback skip speculative WOFF2 reads', async t => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(
-    '@font-face{font-family:GujiLarge;src:url("large.woff2")}',
+    '@font-face{font-family:KxzdWydLarge;src:url("large.woff2")}',
     { headers: { 'Cache-Control': 'private, no-store' } },
   ))
   await warmFonts(shared, new AbortController().signal)

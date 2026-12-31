@@ -1,6 +1,7 @@
 :root {
   /* 旧版逐页 WOFF2 和已发布的分平面字体仍沿用原族名。 */
-  --guji-small: "GujiSmall", "GujiWuyingdianPlane0", "GujiWuyingdianPlane2", "GujiWuyingdianPlaneF";
+  --kxzd-wyd-large: "KxzdWydLarge", "GujiLarge";
+  --kxzd-wyd-small: "KxzdWydSmall", "GujiSmall", "GujiWuyingdianPlane0", "GujiWuyingdianPlane2", "GujiWuyingdianPlaneF";
   color-scheme: light;
   --dataset-bg: #f5f5f4;
   --dataset-ink: #191919;
@@ -324,7 +325,7 @@ button { color: inherit; }
 }
 /* 输入和摘要复用正文的武英殿小字。 */
 .search-menu :is(.search-hit-text, .search-field input:not(:placeholder-shown), .search-note) {
-  font-family: var(--guji-small), "Songti SC", serif;
+  font-family: var(--kxzd-wyd-small), "Songti SC", serif;
 }
 /* 行内盒子上下各多衬 1px，底色盖住整个字面又不撑高行距；折行断开的每一截各自成圆角。 */
 .search-hit-text mark {
@@ -448,7 +449,7 @@ textarea.ocr-text { max-width: var(--ocr-text-max, none); }
 .ocr-text {
   display: block; width: 100%; height: 100%; margin-inline: auto; resize: none; outline: none; cursor: text;
   padding: 20px 24px; border: 1px solid var(--dataset-glass-border); border-radius: 18px; background: var(--dataset-glass); color: var(--dataset-ink); caret-color: transparent;
-  font-family: 'GujiLarge', var(--guji-small), 'Songti SC', serif;
+  font-family: var(--kxzd-wyd-large), var(--kxzd-wyd-small), 'Songti SC', serif;
   font-size: clamp(18px, 1.45vw, 23px); line-height: 1.7; letter-spacing: .04em;
   white-space: pre-wrap; overflow-wrap: anywhere; overscroll-behavior: contain;
 }

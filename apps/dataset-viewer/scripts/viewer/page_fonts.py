@@ -65,10 +65,10 @@ def initialize(destination, fonts):
     output = destination
     families = {}
     large, small = [fonts / 'kxzd-wyd-large.ttf'], [fonts / 'kxzd-wyd-small.ttf']
-    if not large[0].exists() and not small[0].exists():
+    if not (large[0].is_file() and small[0].is_file()):
         large = [fonts / 'guji-large.ttf']
         small = [fonts / f'guji-wuyingdian-plane{p}.ttf' for p in '02f']
-    for family, paths in [('GujiLarge', large), ('GujiSmall', small)]:
+    for family, paths in [('KxzdWydLarge', large), ('KxzdWydSmall', small)]:
         families[family] = []
         for path in paths:
             face = hb.Face(hb.Blob.from_file_path(str(path)))
@@ -119,9 +119,11 @@ def process(group):
     found = set()
     digest = sha256()
     for family, planes in families.items():
-        data, points = subset(planes, large if family == 'GujiLarge' else chars)
+        data, points = subset(planes, large if family == 'KxzdWydLarge' else chars)
         if data:
             files[family] = data
+            # 族名决定 CSS 内容和 WOFF2 路径，改名时也要更新缓存地址。
+            digest.update(family.encode())
             digest.update(sha256(data).digest())
             found.update(points)
     if chars - found:
@@ -161,6 +163,7 @@ def build(source, destination, fonts, size, read_bytes, workers=3):
     for group, css in zip(groups, paths, strict=True):
         for entry in group:
             entries[entry['page']]['fontCss'] = css
+    index['smallFontFamily'] = 'KxzdWydSmall'
     manifest.write_text(json.dumps(index, ensure_ascii=False, separators=(',', ':')) + '\n')
 
 

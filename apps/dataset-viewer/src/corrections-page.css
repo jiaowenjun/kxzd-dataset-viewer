@@ -43,12 +43,12 @@
 .correction-row:hover { background: color-mix(in srgb, var(--correction-accent) 6%, transparent); }
 .correction-row:focus-visible { outline: 2px solid var(--correction-accent); outline-offset: -2px; }
 .correction-row__title { display: flex; align-items: flex-start; gap: 10px; }
-/* 疑误文本：刻本字体（GujiLarge）在前，武英殿小字兜住它缺的生僻字；不加粗，伪粗体会糊住笔画密的字。最多两行。
+/* 疑误文本：刻本字体（KxzdWydLarge）在前，武英殿小字兜住它缺的生僻字；不加粗，伪粗体会糊住笔画密的字。最多两行。
    可调旋钮：font-size（字号）、-webkit-line-clamp（行数）。
    已修订的第二行（修订后文本，correction-row__revised）用 <br> 换行接在原文后，随原文排布、不加样式，两行合计仍受 clamp 约束。
    两行截断要靠 overflow: hidden，它会把下沿的波浪线裁掉一截：用 padding-bottom 把裁剪边界下移，
    再用等量的负 margin-bottom 抵消，行高不变。旋钮：这对 padding/margin 的数值（留出波浪线的空间）。 */
-.correction-row__text { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; padding-bottom: 6px; margin-bottom: -6px; color: var(--dataset-ink); font-family: 'GujiListLarge', 'GujiListSmall', 'GujiLarge', var(--guji-small), 'Songti SC', serif; font-size: 17px; font-weight: 400; line-height: 1.6; transition: color 120ms ease; }
+.correction-row__text { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; padding-bottom: 6px; margin-bottom: -6px; color: var(--dataset-ink); font-family: 'GujiListLarge', 'GujiListSmall', var(--kxzd-wyd-large), var(--kxzd-wyd-small), 'Songti SC', serif; font-size: 17px; font-weight: 400; line-height: 1.6; transition: color 120ms ease; }
 .correction-row:hover .correction-row__text { color: var(--correction-accent); }
 /* 被标记的字：细波浪线，与详情弹窗里标记字格的红色描边同调。
    可调旋钮：text-decoration-color（颜色）、text-decoration-thickness（线粗）、text-underline-offset（线与字的距离）。 */

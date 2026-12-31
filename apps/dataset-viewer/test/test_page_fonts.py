@@ -3,11 +3,12 @@ from io import BytesIO
 import json
 import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
 
 from fontTools.ttLib import TTFont
 
-from scripts.viewer import page_fonts
+from scripts.viewer import list_assets, page_fonts
 
 
 class ReadingGroups(unittest.TestCase):
@@ -47,15 +48,36 @@ class ReadingGroups(unittest.TestCase):
                          [[310, 311], [312, 313], [328], [330, 331], [333, 334], [335], [336], [337]])
         self.assertEqual(list(page_fonts.reading_groups(pages[:3], 3, {})), [pages[:3]])
 
+    def test_grouped_fonts_use_the_same_names_for_preload_and_detail_subsets(self):
+        fonts = Path(os.environ.get('DATASET_DIR', '../../../kxzd-ocr-dataset')) / 'fonts'
+        with TemporaryDirectory() as folder:
+            site = Path(folder)
+            manifest = site / 'manifest.json'
+            entry = {'page': 312, 'annotation': 'data/子集/labels/annotations/kwyd-00312.json'}
+            manifest.write_text(json.dumps({'pages': [entry]}))
+            doc = {'page_id': 'kwyd-00312', 'transcription': '一康', 'layout_detection': {'fish_tail_column': None},
+                   'glyphs': [{'size_class': 'large', 'text': '一'}]}
+            page_fonts.build(site, site / 'page-fonts', fonts, 1, lambda _: json.dumps(doc).encode())
+            index = json.loads(manifest.read_text())
+            css = site / index['pages'][0]['fontCss']
+            self.assertEqual(index['smallFontFamily'], 'KxzdWydSmall')
+            sources = list(list_assets.compact_sources(css))
+            self.assertEqual([(kind, path.name) for kind, path, _ in sources], [
+                ('large', css.stem + '-KxzdWydLarge.woff2'),
+                ('small', css.stem + '-KxzdWydSmall.woff2'),
+            ])
+            self.assertNotIn(ord('康'), sources[0][2])
+            self.assertIn(ord('康'), sources[1][2])
+
     def test_merged_woff2_preserves_glyphs_and_advance(self):
         fonts = Path(os.environ.get('DATASET_DIR', '../../../kxzd-ocr-dataset')) / 'fonts'
         page_fonts.initialize(None, fonts)
-        planes = page_fonts.families['GujiSmall']
+        planes = page_fonts.families['KxzdWydSmall']
         files = [fonts / 'kxzd-wyd-small.ttf']
-        if not files[0].exists():
+        if not (files[0].is_file() and (fonts / 'kxzd-wyd-large.ttf').is_file()):
             files = [fonts / f'guji-wuyingdian-plane{plane}.ttf' for plane in '02f']
         self.assertEqual(len(planes), len(files))
-        chars = {32, ord('康'), ord('字'), 0xE7B5, 0x20086, 0x313BC, 0xFC50E}
+        chars = {32, ord('康'), ord('字'), 0x2E9D, 0xE7B5, 0xE816, 0x20086, 0x313BC, 0xFC50E}
         raw, covered = page_fonts.subset(planes, chars)
         self.assertEqual(covered, chars)
         self.assertEqual(raw, page_fonts.subset(planes, chars)[0])

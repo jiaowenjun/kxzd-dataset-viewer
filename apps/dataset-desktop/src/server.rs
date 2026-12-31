@@ -382,13 +382,13 @@ async fn serve_file(
             if let Some(file) = resolve(root, &path).filter(|file| file.is_file()) {
                 return send_file(Some(file), head, Cache::None).await;
             }
-            if !root.join("fonts/kxzd-wyd-small.ttf").is_file()
-                && root.join("fonts/guji-wuyingdian-plane0.ttf").is_file()
-            {
-                return respond(LEGACY_FONT_CSS, "text/css; charset=utf-8");
-            }
         }
-        return respond(FONT_CSS, "text/css; charset=utf-8");
+        let css = if server.downloader.use_legacy_fonts(dataset.as_deref()) {
+            LEGACY_FONT_CSS
+        } else {
+            FONT_CSS
+        };
+        return respond(css, "text/css; charset=utf-8");
     }
     if path.starts_with("__app/reader/") {
         if let Some(root) = dataset.as_ref() {
@@ -1330,6 +1330,43 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn font_styles_follow_complete_local_sets_and_the_pinned_online_manifest() {
+        let manifest = crate::download::Manifest::parse(include_str!("modelscope.json")).unwrap();
+        let (downloader, _home) = testing::downloader(manifest);
+        let app = Arc::new(Server::new(
+            39312,
+            None,
+            Arc::new(TestAssets),
+            downloader,
+            picker(None),
+        ));
+        let router = app.router();
+        let css = || async { text(send(&router, "GET", "/fonts.css").await).await };
+        assert_eq!(css().await.as_bytes(), LEGACY_FONT_CSS);
+
+        let dir = dataset(false);
+        app.set_dataset_dir(dir.path().to_owned());
+        let fonts = dir.path().join("fonts");
+        std::fs::create_dir(&fonts).unwrap();
+        for file in [
+            "guji-large.ttf",
+            "guji-wuyingdian-plane0.ttf",
+            "guji-wuyingdian-plane2.ttf",
+            "guji-wuyingdian-planef.ttf",
+        ] {
+            std::fs::write(fonts.join(file), "old").unwrap();
+        }
+        std::fs::write(fonts.join("kxzd-wyd-small.ttf"), "small").unwrap();
+        assert_eq!(css().await.as_bytes(), LEGACY_FONT_CSS);
+        std::fs::write(fonts.join("kxzd-wyd-large.ttf"), "large").unwrap();
+        assert_eq!(css().await.as_bytes(), FONT_CSS);
+        for name in ["large", "small"] {
+            let url = format!("/fonts/kxzd-wyd-{name}.ttf");
+            assert_eq!(text(send(&router, "GET", &url).await).await, name);
+        }
+    }
+
+    #[tokio::test]
     async fn cache_validators_do_not_cross_datasets_or_validate_on_date_alone() {
         let a = dataset(false);
         let b = dataset(false);
@@ -1830,7 +1867,7 @@ mod tests {
             .contains("丑集"));
         assert!(text(send(&router, "GET", "/fonts.css").await)
             .await
-            .contains("GujiLarge"));
+            .contains("KxzdWydLarge"));
         let scan = send(&router, "GET", "/data/%E5%AD%90%E9%9B%86/images/1.jpg").await;
         assert_eq!(text(scan).await, "scan");
         downloader
@@ -1960,7 +1997,7 @@ mod tests {
         );
         assert!(text(send(&host.router(), "GET", "/fonts.css").await)
             .await
-            .contains("GujiLarge"));
+            .contains("KxzdWydLarge"));
         assert_eq!(
             send(&host.router(), "GET", "/fonts/font.ttf.part")
                 .await

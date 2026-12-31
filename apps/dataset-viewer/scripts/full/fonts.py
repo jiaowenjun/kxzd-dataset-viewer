@@ -60,10 +60,10 @@ def make_family(args):
 if __name__ == '__main__':
     fonts.mkdir(parents=True, exist_ok=True)
     large, small = [source / 'kxzd-wyd-large.ttf'], [source / 'kxzd-wyd-small.ttf']
-    if not large[0].exists() and not small[0].exists():
+    if not (large[0].is_file() and small[0].is_file()):
         large = [source / 'guji-large.ttf']
         small = [source / f'guji-wuyingdian-plane{p}.ttf' for p in '02f']
-    families = [('GujiLarge', large, 'large'), ('GujiSmall', small, 'small')]
+    families = [('KxzdWydLarge', large, 'large'), ('KxzdWydSmall', small, 'small')]
     with ProcessPoolExecutor(3) as pool:
         rules = [rule for group in pool.map(make_family, families) for rule in group]
     (output / 'site/fonts.css').write_text('\n'.join(rules) + '\n')

@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { loadEnv } from 'vite'
 import { fontFiles, legacyFontFiles } from '../src/font-files.ts'
@@ -24,8 +24,8 @@ export function assetDirs(mode: string) {
 }
 
 export function fontAssets(directory: string) {
-  const legacy = !fontFiles.some(file => existsSync(resolve(directory, file))) &&
-    legacyFontFiles.every(file => existsSync(resolve(directory, file)))
+  const present = (file: string) => statSync(resolve(directory, file), { throwIfNoEntry: false })?.isFile()
+  const legacy = !fontFiles.every(present) && legacyFontFiles.every(present)
   return {
     files: legacy ? legacyFontFiles : fontFiles,
     stylesheet: resolve(import.meta.dirname, 'viewer', legacy ? 'legacy-fonts.css' : 'fonts.css'),

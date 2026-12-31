@@ -563,6 +563,19 @@ impl Downloader {
             .map(|file| file.sha256.as_str())
     }
 
+    /// 优先使用本地齐全的一套字体。缺少文件时，样式表只能引用固定线上清单能补齐的文件。
+    pub fn use_legacy_fonts(&self, dir: Option<&Path>) -> bool {
+        let local = |path: &&str| dir.is_some_and(|root| root.join(path).is_file());
+        if release::WYD.iter().all(local) {
+            return false;
+        }
+        if release::LEGACY_WYD.iter().all(local) {
+            return true;
+        }
+        let available = |path: &&str| local(path) || self.remote_digest(path).is_some();
+        !release::WYD.iter().all(available) && release::LEGACY_WYD.iter().all(available)
+    }
+
     pub fn remote_revision_id(&self) -> String {
         format!("modelscope-{}", &self.manifest.revision[..8])
     }

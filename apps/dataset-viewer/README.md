@@ -16,7 +16,7 @@ pnpm dev
 
 默认地址为 <http://127.0.0.1:5176>。数据仓库使用 `data/catalog.json` 登记分集，再由 `data/<集名>/manifest.json`、`images/`、`labels/coverage.json` 和 `labels/annotations/` 描述分集内容。查看器直接读取这些分集清单与资源路径。
 
-开发和本地预览默认从数据仓库的 `fonts/` 读取 TTF。没有逐页字体时，查看器用[内置样式表](scripts/viewer/fonts.css)按需加载大字和武英殿小字。如果数据仓库根目录已有 `fonts.css`，则优先使用该文件。
+开发和本地预览默认从数据仓库的 `fonts/` 读取 TTF。没有逐页字体时，[内置样式表](scripts/viewer/fonts.css)使用 `kxzd-wyd-large.ttf` 和 `kxzd-wyd-small.ttf`。新旧字体并存时优先使用新的一对。新文件尚未配齐时，可继续使用旧版大字和三份分平面小字。如果数据仓库根目录已有 `fonts.css`，则优先使用该文件。
 
 - `DATASET_FONT_DIR` 可覆盖字体目录。
 - `DATASET_RELEASE_DIR` 可指定已有站点数据，供本地预览和逐页字体复用。
@@ -54,9 +54,9 @@ make release-web OUT="$KXZD_WORK/var/releases/$VIEWER_VERSION"
 
 发布输出目录必须是新目录。构建过程先核对锁定提交和清单摘要，再执行数据检查、站点构建和附件打包。页面时序、txy 部署和回滚步骤见[页面加载流程与时序规范](../../docs/page-load-sequence.md)。
 
-完整 Web 发布默认按同一版心的上、下半叶配对（`PAGE_FONT_GROUP_SIZE=2`）。例如第 312、313 页共用一份 CSS，大字和武英殿小字最多各一份 WOFF2。缺少另一半时单独成组。设置 `PAGE_FONT_GROUP_SIZE=3` 可切换到每集按阅读顺序每三页一组，`PAGE_FONT_GROUP_SIZE=1` 则逐页生成。三种规模都会合并小字平面。设置 `WITH_PAGE_FONTS=0` 可只使用全书分块。生成规则和实测数据见[分组实验](../../docs/page-font-groups.md)。
+完整 Web 发布默认按同一版心的上、下半叶配对（`PAGE_FONT_GROUP_SIZE=2`）。例如第 312、313 页共用一份 CSS，大字和武英殿小字最多各一份 WOFF2。缺少另一半时单独成组。设置 `PAGE_FONT_GROUP_SIZE=3` 可切换到每集按阅读顺序每三页一组，`PAGE_FONT_GROUP_SIZE=1` 则逐页生成。设置 `WITH_PAGE_FONTS=0` 可只使用全书分块。生成规则和实测数据见[分组实验](../../docs/page-font-groups.md)。
 
-[分组脚本](scripts/viewer/page_fonts.py)读取四份源 TTF，将相对路径写入输出站点的 `manifest.json`。安装时生成分桶并加上资源前缀。字体和样式表单独放入 `kxzd-<版本>-page-fonts.zip`，解压后 `page-fonts/` 与 `catalog/` 同级。用本地开发站验证时，将 `DATASET_RELEASE_DIR` 指向包含 `site/` 和 `page-fonts/` 的构建目录。
+[分组脚本](scripts/viewer/page_fonts.py)从大小字两份 TTF 提取子集，使用旧版数据时会合并小字平面。脚本将样式表相对路径写入输出站点的 `manifest.json`。安装时生成分桶并加上资源前缀。字体和样式表单独放入 `kxzd-<版本>-page-fonts.zip`，解压后 `page-fonts/` 与 `catalog/` 同级。用本地开发站验证时，将 `DATASET_RELEASE_DIR` 指向包含 `site/` 和 `page-fonts/` 的构建目录。
 
 在本目录执行 `node --test test/page-fonts.test.ts test/viewer.test.ts` 验证目录与预热逻辑。使用上述环境执行 `"$FONT_PYTHON" -B -m unittest test.test_page_fonts` 验证分组边界、真实字体合并后的码位、轮廓、字宽及生成结果的稳定性。
 

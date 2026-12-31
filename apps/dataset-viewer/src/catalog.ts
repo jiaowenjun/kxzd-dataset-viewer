@@ -17,6 +17,7 @@ export type DatasetIndex = {
   pages: PageEntry[]
   version?: string
   fontFormat?: 'woff2'
+  smallFontFamily?: 'KxzdWydSmall'
   /** Pages confirmed to be physically blank and therefore hidden by default. */
   blank?: number[]
   /** Pages without a formal annotation whose paper has not been confirmed blank. */

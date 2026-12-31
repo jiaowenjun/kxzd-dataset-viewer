@@ -49,6 +49,15 @@ test('count only readable occurrences', () => {
   deepEqual(groups.some(g => g.items.some(x => x.page === 1692)), false)
 })
 
+test('filename searches use the current large and small fonts across all Unicode planes', () => {
+  for (const font of ['large', 'small'] as const) {
+    const q = `kxzd-wyd-${font}.ttf`
+    const matches = visiblePuaGroups(index.records, { ...base, q }).flatMap(group => group.items)
+    equal(matches.length, index[font].occurrences)
+    equal(matches.every(item => item.font === font && item.font_file === q), true)
+  }
+})
+
 test('group after filtering and sorting', () => {
   const view = (patch: Partial<PuaFilters>) => visiblePuaGroups(index.records, { ...base, ...patch })
   equal(view({ sort: 'codepoint' }).length, 191)

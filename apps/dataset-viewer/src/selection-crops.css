@@ -18,7 +18,7 @@ p.proof-crop-message[role="alert"] { color: #a34c4c; }
   flex: none; align-self: stretch; display: flex; align-items: center; justify-content: center;
   padding: 2px 0;
   writing-mode: vertical-rl; text-orientation: upright; white-space: nowrap;
-  font-family: "GujiDetailLarge", "GujiDetailSmall", "GujiLarge", var(--guji-small), "康熙傳承版 KangXiZiDian.com", "HanaMinA", serif;
+  font-family: "GujiDetailLarge", "GujiDetailSmall", var(--kxzd-wyd-large), var(--kxzd-wyd-small), "康熙傳承版 KangXiZiDian.com", "HanaMinA", serif;
   font-size: 20px; font-weight: 500; line-height: 1.4; letter-spacing: 0.06em;
 }
 .proof-location-sep { color: var(--muted-foreground); }

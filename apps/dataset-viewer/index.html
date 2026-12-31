@@ -51,7 +51,9 @@
           font.rel = "preload";
           font.as = "font";
           font.crossOrigin = "anonymous";
-          font.href = href.replace(/\.css$/, "-GujiSmall.woff2");
+          // 旧版清单没有记录小字族名，分组文件仍使用原后缀。
+          const suffix = info.smallFontFamily === "KxzdWydSmall" ? "-KxzdWydSmall.woff2" : "-GujiSmall.woff2";
+          font.href = href.replace(/\.css$/, suffix);
           document.head.append(style, font);
         });
       })();

@@ -27,13 +27,13 @@ def publish(path, data):
 
 def font_sources(site):
     css = (site / 'fonts.css').read_text()
-    pattern = r'font-family:(Guji\w+);src:url\("\./(fonts/[\w-]+\.woff2)"\)[^}]*?unicode-range:([^;}]+)'
+    pattern = r'font-family:((?:KxzdWyd|Guji)\w+);src:url\("\./(fonts/[\w-]+\.woff2)"\)[^}]*?unicode-range:([^;}]+)'
     for family, path, ranges in re.findall(pattern, css):
         points = set()
         for part in ranges.split(','):
             codes = [int(v, 16) for v in part.removeprefix('U+').split('-')]
             points.update(range(codes[0], codes[-1] + 1))
-        yield 'large' if family == 'GujiLarge' else 'small', site / path, points
+        yield 'large' if family.endswith('Large') else 'small', site / path, points
 
 
 def list_face(sources, kind, chars):
@@ -109,11 +109,11 @@ def build_fonts(dest, sources, view, job):
 
 def compact_sources(css):
     # 分组和列表字体都已做过子集化，直接读取 cmap 可保留同码位的大小字区别。
-    pattern = r'font-family:(Guji\w+);src:url\("([\w-]+\.woff2)"\)'
+    pattern = r'font-family:((?:KxzdWyd|Guji)\w+);src:url\("([\w-]+\.woff2)"\)'
     for family, name in re.findall(pattern, css.read_text()):
         path = css.parent / name
         with TTFont(path, lazy=True) as font:
-            yield 'large' if family in ('GujiLarge', 'GujiListLarge') else 'small', path, set(font.getBestCmap())
+            yield 'large' if family.endswith('Large') else 'small', path, set(font.getBestCmap())
 
 
 def build_details(site, dest, view, job):
