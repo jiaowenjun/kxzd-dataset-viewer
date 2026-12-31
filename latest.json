@@ -1,0 +1,15 @@
+{
+  "version": "0.2.2",
+  "notes": "适配数据集 v0.0.8 和合并版武英殿小字字体，改善旧版离线数据识别。请在升级应用后检查数据集更新。",
+  "pub_date": "2026-12-31T03:58:35Z",
+  "platforms": {
+    "darwin-aarch64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUdWE4UHVoYkVGY0UvTWYra2dvNmV5OFdCQ0dEN3FWc0k2RXhLZjJjNXRINnNKa3dFOVE4UlVTZnVCcnFuUURtUmhOcEtKZk5jcE5aU0pJK0ZLY293MWQwSXVYeFh3RUFFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Njg5MDc0CWZpbGU65bq354aZ5a2X5YW4LmFwcC50YXIuZ3oJdmVyc2lvbjowLjIuMgovNjZUZnpXR0NLRmlDN3JzUkNXUmk3QlpUQTE0ZXdGM0h3ZkF6dmlqbFdsK1Y1Qms2VDJycHJxYnlWUGhnekhrR0VnNW9vb1I5SklTR0h3WDFsZmtDQT09Cg==",
+      "url": "https://gitee.com/jiaowenjun/kxzd-dataset-viewer/releases/download/v0.2.2/kxzd-dataset-viewer.app.tar.gz"
+    },
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUdWE4UHVoYkVGY1BxMEVZVktuUW9ydWlGK1NLdVM4ZkgrL3hhT1Rnd2FRZFVnRzZBdzVYVmY0cVhDaE5pN2M5WDdKS0x6QmZ4TDFKQkFwZWNXYnorZFErQ0FveFZ2alFjPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Njg5NDMxCWZpbGU65bq354aZ5a2X5YW4XzAuMi4yX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjIuMgpxbTZDd3l2SU5sQ093VGxsdmpHZklVMytYWEVlNHdlenYzTWZ2c2ZzeDMycE1ZeXRzcEluZjdEK1NmTEQ5MWRUei8yTGRJUGtzbWtCRVRTWEdPalZCdz09Cg==",
+      "url": "https://gitee.com/jiaowenjun/kxzd-dataset-viewer/releases/download/v0.2.2/kxzd-dataset-viewer_0.2.2_x64-setup.exe"
+    }
+  }
+}
