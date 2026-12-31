@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 from fontTools import subset
@@ -124,9 +125,14 @@ def build_details(site, dest, view, job):
         css = spec['fontCss']
         if not re.fullmatch(r'page-fonts/\d{3}/kwyd-\d{5}-g\d+-[a-f0-9]+\.css', css):
             raise ValueError('Unexpected group CSS path')
-        key = json.dumps([spec, [p.name for _, p, _ in extra]], sort_keys=True).encode()
+        fonts = {k: v for k, v in spec.items() if k != 'slice'}
+        key = json.dumps([fonts, [p.name for _, p, _ in extra]], sort_keys=True).encode()
         stamp = sha256(b'detail-v1' + key).hexdigest()
-        if path.exists() and json.loads(path.read_bytes()).get('stamp') == stamp:
+        current = json.loads(path.read_bytes()) if path.exists() else {}
+        if current.get('stamp') == stamp:
+            if current.get('slice') != spec['slice']:
+                current['slice'] = spec['slice']
+                publish(path, json.dumps(current, ensure_ascii=False, separators=(',', ':')).encode())
             continue
         if css not in groups:
             groups[css] = list(compact_sources(site / css))
@@ -149,32 +155,58 @@ def build_details(site, dest, view, job):
                 continue
             raise ValueError(f"Missing glyphs {path.name}: {sorted(missing)}")
         # 两种字号共用一次 HTTP 请求，客户端核对分组版本后再挂载字体。
-        bundle = {'stamp': stamp, 'fontCss': css}
+        bundle = {'stamp': stamp, 'fontCss': css, 'slice': spec['slice']}
         for kind, data in [('large', large), ('small', small)]:
             if data:
                 bundle[kind] = b64encode(data).decode('ascii')
-        publish(path, json.dumps(bundle, separators=(',', ':')).encode())
+        publish(path, json.dumps(bundle, ensure_ascii=False, separators=(',', ':')).encode())
     print(view, len(job['details']), 'detail fonts', flush=True)
 
 
 def build_crop(site, dest, spec):
-    path = dest / spec['file']
-    if path.is_file():
-        return
+    webp = dest / spec['file']
+    jpeg = webp.with_suffix('.jpg')
+    x, y, w, h = (spec[key] for key in ('x', 'y', 'width', 'height'))
+    # 4:2:0 的 iMCU 为 16×16。四边均留出色度插值用的邻居，浏览器只画原选区。
+    left = max(0, (x - 2) // 16 * 16)
+    top = max(0, (y - 2) // 16 * 16)
+    if webp.is_file() and jpeg.is_file():
+        with Image.open(jpeg) as cached:
+            return dict(x=left, y=top, width=cached.width, height=cached.height)
     raw = (site / spec['source']).read_bytes()
     if sha256(raw).hexdigest() != spec['sha256']:
         raise ValueError('Scan digest mismatch ' + spec['source'])
-    x, y, w, h = (spec[key] for key in ('x', 'y', 'width', 'height'))
     with Image.open(BytesIO(raw)) as image:
         if not (0 <= x < x + w <= image.width and 0 <= y < y + h <= image.height):
             raise ValueError('Invalid crop bounds')
         pixels = image.crop((x, y, x + w, y + h)).convert('RGB')
-    buf = BytesIO()
-    pixels.save(buf, 'WEBP', lossless=True, method=2)
-    with Image.open(BytesIO(buf.getvalue())) as check:
-        if check.size != pixels.size or check.convert('RGB').tobytes() != pixels.tobytes():
-            raise ValueError('Lossy crop')
-    publish(path, buf.getvalue())
+        width = min(image.width, x + w + 2) - left
+        height = min(image.height, y + h + 2) - top
+    if not webp.is_file():
+        buf = BytesIO()
+        pixels.save(buf, 'WEBP', lossless=True, method=2)
+        with Image.open(BytesIO(buf.getvalue())) as check:
+            if check.size != pixels.size or check.convert('RGB').tobytes() != pixels.tobytes():
+                raise ValueError('Lossy crop')
+        publish(webp, buf.getvalue())
+
+    # 直接复制 JPEG 系数，不做二次有损编码。只使用更小且中心像素逐字节相同的版本。
+    box = f'{width}x{height}+{left}+{top}'
+    try:
+        data = subprocess.run(['jpegtran', '-copy', 'none', '-optimize', '-crop', box],
+                              input=raw, stdout=subprocess.PIPE, check=True, timeout=20).stdout
+    except (FileNotFoundError, subprocess.SubprocessError):
+        return None
+    if len(data) >= webp.stat().st_size:
+        return None
+    with Image.open(BytesIO(data)) as check:
+        if check.size != (width, height):
+            return None
+        inner = check.crop((x - left, y - top, x + w - left, y + h - top))
+        if inner.convert('RGB').tobytes() != pixels.tobytes():
+            return None
+    publish(jpeg, data)
+    return dict(x=left, y=top, width=width, height=height)
 
 
 if __name__ == '__main__':
@@ -186,7 +218,11 @@ if __name__ == '__main__':
         raise ValueError('Missing Web font sources')
     for view, job in json.load(sys.stdin).items():
         build_fonts(dest, sources, view, job)
+        crops = {spec['file']: build_crop(root, dest, spec) for spec in job['crops']}
+        for detail in job['details']:
+            jpeg = crops[detail['slice']['crop']]
+            if jpeg:
+                detail['slice']['jpeg'] = jpeg
+        print(view, sum(bool(box) for box in crops.values()), 'pixel-matched JPEG crops', flush=True)
         build_details(root, dest, view, job)
-        for spec in job['crops']:
-            build_crop(root, dest, spec)
         print(view, len(job['crops']), 'selections', flush=True)

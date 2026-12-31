@@ -31,9 +31,10 @@ function scanMask(polygons: Polygon[], bounds: CropBounds, unit: number) {
 }
 
 // 阅读器复用已解码的图像，高清图就绪后原位替换。独立裁片从页面清单的 URL 加载。
-export function ScanCrop({ source, cropUrl, page, bounds, polygons, focus }: {
+export function ScanCrop({ source, cropUrl, jpeg, page, bounds, polygons, focus }: {
   source: string | RefObject<HTMLElement | null>
   cropUrl?: string
+  jpeg?: CropBounds
   page: Size
   bounds: CropBounds
   polygons: Polygon[]
@@ -48,7 +49,7 @@ export function ScanCrop({ source, cropUrl, page, bounds, polygons, focus }: {
     ? scanMask(polygons, bounds, unit) : undefined, [polygons, bounds, unit, focus])
 
   useLayoutEffect(() => {
-    function draw(image: HTMLImageElement, cropped = false) {
+    function draw(image: HTMLImageElement, cropped?: CropBounds) {
       const sx = cropped ? 1 : image.naturalWidth / page.width
       const sy = cropped ? 1 : image.naturalHeight / page.height
       const w = bounds.width * sx
@@ -59,7 +60,7 @@ export function ScanCrop({ source, cropUrl, page, bounds, polygons, focus }: {
         const scale = target === blur.current ? Math.min(1, 800 / Math.max(w, h)) : 1
         target.width = Math.ceil(w * scale)
         target.height = Math.ceil(h * scale)
-        target.getContext('2d')?.drawImage(image, cropped ? 0 : bounds.x * sx, cropped ? 0 : bounds.y * sy, w, h,
+        target.getContext('2d')?.drawImage(image, cropped ? bounds.x - cropped.x : bounds.x * sx, cropped ? bounds.y - cropped.y : bounds.y * sy, w, h,
           0, 0, target.width, target.height)
       }
     }
@@ -73,13 +74,19 @@ export function ScanCrop({ source, cropUrl, page, bounds, polygons, focus }: {
         image.onerror = () => setFailed(true)
         image.src = source
       }
-      if (cropUrl) {
+      function request(url: string, box: CropBounds, fallback: () => void) {
         image.onload = () => {
-          if (image.naturalWidth === bounds.width && image.naturalHeight === bounds.height) draw(image, true)
-          else original()
+          if (image.naturalWidth === box.width && image.naturalHeight === box.height) draw(image, box)
+          else fallback()
         }
-        image.onerror = original
-        image.src = cropUrl
+        image.onerror = fallback
+        image.src = url
+      }
+      if (cropUrl) {
+        image.fetchPriority = 'high'
+        const webp = () => request(cropUrl, bounds, original)
+        if (jpeg) request(cropUrl.replace(/\.webp$/, '.jpg'), jpeg, webp)
+        else webp()
       } else original()
       return () => { image.onload = image.onerror = null }
     }
@@ -94,7 +101,7 @@ export function ScanCrop({ source, cropUrl, page, bounds, polygons, focus }: {
     const observer = new MutationObserver(refresh)
     observer.observe(pane, { subtree: true, attributes: true, attributeFilter: ['data-ready'] })
     return () => observer.disconnect()
-  }, [source, cropUrl, page, bounds])
+  }, [source, cropUrl, jpeg, page, bounds])
 
   return <>
     <canvas ref={canvas} />

@@ -12,7 +12,7 @@ export function hasListAssets() {
   return typeof document !== 'undefined' && !!document.querySelector('meta[name="kxzd-list-assets"]')
 }
 
-// 使用勘误记录或生僻字的稳定 ID，点击时即可与目录并行读取。
+// 使用勘误记录或生僻字的稳定 ID，点击时一次读取目录项、选区标注和字体。
 export function detailFontName(id: string) {
   if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,160}$/.test(id)) return
   return `detail-${id}.json`

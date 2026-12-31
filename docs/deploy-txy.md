@@ -123,8 +123,12 @@ ssh txy 'cd /opt/kxzd-list-assets && install -m644 kxzd-list-assets.{service,pat
 ssh txy 'systemctl start kxzd-list-assets.service && systemctl is-active kxzd-list-assets.path && journalctl -u kxzd-list-assets.service -n 10 --no-pager'
 ```
 
-### 详情选区字体
+### 详情选区、字体和原图裁片
 
 每个生僻字或公开勘误对应一个 `list-assets/detail-<ID>.json` 文件。发布时从逐页字体中取出渲染字格、跨列上下文和位置文字所需的字形，勘误还会从列表字体补齐旧字形。源字体、字号、用字或生成规则变化时重新发布对应文件，调整生成规则要同步更新 `list_assets.py` 中的摘要版本。详情文件使用稳定的记录 ID 命名，服务器应允许浏览器重新验证缓存。
 
-打开详情时，页面会同时读取目录和详情字体包。只有分组路径与目录一致时才挂载字体，面板关闭时卸载。字体包不存在、版本不匹配、解码失败或请求超时都会回退到该页分组字体。验收时检查详情请求和实际字格字体，特别是勘误修订前的旧字和大小字共用的私用区码位。正常路径不会再加载 `page-fonts/`，阅读器仍使用逐页字体。
+详情包还包含本页的目录项、正文、选区坐标及可见栏的完整排版。发布前生成器会用这些数据还原选区，与完整标注比对字格、排版和遮罩。浏览器核对数据版本、记录、选区和裁片后挂载字体，关闭面板时卸载。详情包缺失、版本不匹配、解码失败或请求超时时，会回退到目录、整页标注与逐页分组字体。
+
+为缩小原图裁片，在服务器上安装 Debian 的 `libjpeg-turbo-progs`，也可以将该包的 `jpegtran` 安装到 `/opt/kxzd-list-assets/runtime-v1/jpegtran` 并确保依赖库可用。生成器直接复制原图 JPEG 系数，保留边缘插值所需的像素。只有可见区域 RGB 逐字节一致、且文件更小时才选用 JPEG。缺少工具或校验未通过时继续用无损 WebP。浏览器加载 JPEG 失败时依次尝试 WebP 和整页原图。
+
+验收时查看发布日志中的 `pixel-matched JPEG crops` 数量。两个列表的首条详情通常只需一份 `detail-*.json` 和一张 `.jpg`，无需单独请求 `catalog/`、`annotations/` 或 `page-fonts/`。检查勘误旧字、大小字共用的私用区码位、原图裁片和标题边框。阅读器仍使用完整标注和逐页字体。

@@ -15,13 +15,14 @@ import { ScanCrop } from './scan-crop'
 import type { Polygon, ScanAnnotations } from './scan-annotations'
 import { tocForDirectory, tocPlace, type TocPlace } from './toc'
 import { useUiText } from './ui-locale'
-import { loadDirectory } from './use-page-directory'
+import { loadDirectory, usePageFonts } from './use-page-directory'
 import { useDetailFonts } from './use-detail-fonts'
 import { useSelectionHeadword } from './use-selection-headword'
 import './selection-crops.css'
 
 type CropPage = {
   data: ScanAnnotations
+  jpeg?: CropBounds
   scan: RefObject<HTMLElement | null> | string
   location: TocPlace & { headword?: string }
 }
@@ -70,14 +71,20 @@ export function SelectionCrops(props: SelectionCropsProps) {
   }
   return reader
     ? <CropView {...props} page={reader} />
-    : <PageSelection key={id} {...props} />
+    : <PageSelection key={props.detailId ?? id} {...props} />
 }
 
 function PageSelection(props: SelectionCropsProps) {
   const { pageId, range, showTitle = true, mode } = props
   const t = useUiText()
+  const detail = useDetailFonts(props.detailId, packet =>
+    packet.entry.page === Number(pageId.slice(5)) && packet.range.start === range.start && packet.range.end === range.end
+    && packet.data.ocr?.text.slice(range.start, range.end) === props.expectedText
+    && (props.originalText === undefined || props.originalText === packet.original))
+  const fallback = detail === null
   const [result, setResult] = useState<LoadedPage | string>()
   useEffect(() => {
+    if (!fallback) return
     const controller = new AbortController()
     const { signal } = controller
     void loadCropPage(Number(pageId.slice(5)), signal).then(page => {
@@ -86,14 +93,18 @@ function PageSelection(props: SelectionCropsProps) {
       if (!signal.aborted) setResult(error instanceof Error ? error.message : String(error))
     })
     return () => controller.abort()
-  }, [pageId])
+  }, [pageId, fallback])
 
   const loaded = typeof result === 'string' ? undefined : result
-  useDetailFonts(props.detailId, mode !== 'original' || showTitle ? loaded?.entry : undefined)
+  usePageFonts(fallback && (mode !== 'original' || showTitle) ? loaded?.entry : undefined)
   const directory = loaded?.directory
   const place = useMemo(() => directory && showTitle
     ? tocPlace(tocForDirectory(bookToc, directory).toc, loaded.data.page) : {}, [directory, loaded, showTitle])
   const headword = useSelectionHeadword(showTitle ? loaded?.data : undefined, range.start, directory)
+  if (detail) return <CropView {...props} page={{
+    data: detail.data, scan: import.meta.env.BASE_URL + detail.entry.original,
+    jpeg: detail.jpeg, location: detail.location ?? {},
+  }} />
   if (typeof result === 'string') return <CropError message={result} />
   if (!loaded) return <p className="proof-crop-message" role="status">{t('正在載入對照圖…')}</p>
   const { data, entry } = loaded
@@ -239,7 +250,7 @@ function CropView({ page, range, mode = 'both', showTitle = true, markedCellIds,
       </aside>}
       {scan && <CropFigure {...common} marked={marked} diff={scanDiff} bounds={scan} cells={proof.scanCells} label={t('原圖裁片')}
         caption={showCaptions ? t('原圖') : undefined}>
-        <ScanCrop source={source}
+        <ScanCrop source={source} jpeg={page.jpeg}
           cropUrl={typeof source === 'string' && hasListAssets()
             ? import.meta.env.BASE_URL + 'list-assets/' + scanCropName(data.sha256, scan) : undefined}
           page={data} bounds={scan} polygons={proof.scanPolygons} focus={focus} />

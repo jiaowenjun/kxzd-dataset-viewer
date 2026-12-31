@@ -4,6 +4,9 @@ import { detailCharacters, selectionCrop } from '../scripts/viewer/list-assets.t
 import { detailFontName, scanCropName, hasListAssets } from '../src/list-assets.ts'
 import { resolvePuaContext } from '../src/pua-context.ts'
 import { puaIndex } from '../src/pua-data.ts'
+import { pageId } from '../src/catalog.ts'
+import { makeDetailSlice, readDetailSlice } from '../src/detail-data.ts'
+import { selectionGeometry, selectionRendering } from '../src/proofread.ts'
 import { annotations } from './examples.ts'
 
 test('list assets remain opt-in and rectangles have immutable URLs tied to the exact scan', () => {
@@ -44,6 +47,30 @@ test('the first PUA and correction on page 348 share a scan but require distinct
   equal(selectionCrop(data, { start: -1, end: 0 }, ''), undefined)
 })
 
+function entryFor(data: ReturnType<typeof annotations>) {
+  const { page, width, height, sha256 } = data
+  const folder = String(Math.floor(page / 100)).padStart(3, '0')
+  return { page, width, height, sha256, image: null, annotation: 'annotations/' + pageId(page) + '.json.gz',
+    original: `images/original/${folder}/${pageId(page)}.jpg`, fontCss: 'group.css' }
+}
+
+test('the packed selection rejects stale or displaced data before drawing', () => {
+  const data = annotations(348)
+  const item = puaIndex.records.find(r => r.glyph_id === 'p0348-b5-l1-run-0-g10')!
+  const { range } = resolvePuaContext(item, data)
+  const slice = makeDetailSlice(item.glyph_id, 'v1', entryFor(data), data, range)
+  const load = (patch: Partial<typeof slice>) =>
+    readDetailSlice({ ...slice, ...patch }, item.glyph_id, 'v1', 'group.css')
+  deepEqual(resolvePuaContext(item, load({}).data), resolvePuaContext(item, data))
+  throws(() => load({ id: 'other' }))
+  throws(() => load({ dataset: 'v0' }))
+  throws(() => load({ crop: 'other.webp' }))
+  throws(() => load({ cells: [] }))
+  throws(() => load({ entry: { ...slice.entry, fontCss: 'other.css' } }))
+  throws(() => load({ jpeg: { x: 0, y: 0, width: 96, height: 645 } }))
+  ok(load({ jpeg: { x: 464, y: 1328, width: 100, height: 650 } }))
+})
+
 test('every published PUA selection has valid scan bounds, including multi-column contexts', () => {
   let wide = false
   let background = false
@@ -56,6 +83,14 @@ test('every published PUA selection has valid scan bounds, including multi-colum
     const file = detailFontName(item.glyph_id)
     ok(file && !files.has(file))
     files.add(file)
+    const slice = makeDetailSlice(item.glyph_id, 'v1', entryFor(data), data, range)
+    const compact = readDetailSlice(JSON.parse(JSON.stringify(slice)), item.glyph_id, 'v1', 'group.css').data
+    deepEqual(resolvePuaContext(item, compact), resolvePuaContext(item, data))
+    const prior = selectionGeometry(data, range)!
+    const restored = selectionGeometry(compact, range)!
+    deepEqual(restored.proof.scanCells, prior.proof.scanCells)
+    deepEqual(restored.proof.scanPolygons, prior.proof.scanPolygons)
+    deepEqual(selectionRendering(item.page, restored), selectionRendering(item.page, prior))
     const chars = detailCharacters(data, range)!
     ok(chars[item.font].includes(item.character), item.glyph_id)
     for (const ch of expectedText.replace(/\s/g, '')) ok((chars.large + chars.small).includes(ch))

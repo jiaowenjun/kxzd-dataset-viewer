@@ -1,9 +1,10 @@
 // 在未切换的 Web 发布目录生成列表资源。增量更新只读公开勘误，不修改标注和原图。
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { delimiter, dirname, join, resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { pageId, type PageEntry } from '../../src/catalog.ts'
+import { makeDetailSlice, readDetailSlice, type DetailSlice } from '../../src/detail-data.ts'
 import { detailFontName, scanCropName } from '../../src/list-assets.ts'
 import { parseAnnotations } from '../../src/page-document.ts'
 import { replacedLayout, selectionGeometry, selectionRendering, type CropBounds } from '../../src/proofread.ts'
@@ -21,7 +22,7 @@ type Correction = {
   original: string
 }
 type Crop = CropBounds & { file: string; source: string; sha256: string }
-type Detail = { file: string; fontCss: string; large: string; small: string }
+type Detail = { slice: DetailSlice; file: string; fontCss: string; large: string; small: string }
 type Job = { large: string; small: string; crops: Crop[]; details: Detail[] }
 
 export function detailCharacters(data: ScanAnnotations, range: PuaSlice['range'], original?: string) {
@@ -51,7 +52,7 @@ export function selectionCrop(data: ScanAnnotations, range: PuaSlice['range'], t
 }
 
 function buildJobs(site: string, records: Correction[], full: boolean) {
-  const index: { pages: PageEntry[] } = JSON.parse(readFileSync(join(site, 'manifest.json'), 'utf8'))
+  const index: { datasetVersion: string; pages: PageEntry[] } = JSON.parse(readFileSync(join(site, 'manifest.json'), 'utf8'))
   const pages = new Map(index.pages.map(entry => [entry.page, entry]))
   const jobs: Record<string, Job> = { corrections: { large: '', small: '', crops: [], details: [] } }
 
@@ -73,7 +74,20 @@ function buildJobs(site: string, records: Correction[], full: boolean) {
     if (!file || !chars || !entry.fontCss) return false
     const place = correction?.location
     const title = [place?.volume, place?.radical, place?.headword].join('')
-    job.details.push({ file, fontCss: entry.fontCss, large: chars.large + title, small: chars.small })
+    const slice = makeDetailSlice(detailId, index.datasetVersion, entry, data, range)
+    slice.original = correction?.original
+    slice.location = place
+    // 发布前按浏览器的还原路径复核字格与上下文，避免隐式空格、跨列和标题裁切发生变化。
+    const restored = readDetailSlice(slice, detailId, index.datasetVersion, entry.fontCss)
+    const replay = select(restored.data)
+    const projection = (source: ScanAnnotations) => {
+      const geometry = selectionGeometry(source, range)!
+      const { cellIds, scanCells, scanPolygons } = geometry.proof
+      return JSON.stringify([selectionRendering(page, geometry), geometry.focus, [...cellIds], [...scanCells], scanPolygons])
+    }
+    if (replay.expectedText !== expectedText || projection(restored.data) !== projection(data))
+      throw new Error('详情排版不一致 ' + detailId)
+    job.details.push({ file, slice, fontCss: entry.fontCss, large: chars.large + title, small: chars.small })
     return true
   }
 
@@ -108,6 +122,7 @@ export async function generateLists(site: string, full: boolean, snapshot?: stri
     || !Array.isArray(collection.records)) throw new Error('勘误格式不匹配')
   const jobs = buildJobs(site, collection.records, full)
   execFileSync(process.env.FONT_PYTHON || 'python3', ['-B', join(import.meta.dirname, 'list_assets.py'), resolve(site)], {
+    env: { ...process.env, PATH: dirname(process.execPath) + delimiter + process.env.PATH },
     input: JSON.stringify(jobs), stdio: ['pipe', 'inherit', 'inherit'],
   })
 }

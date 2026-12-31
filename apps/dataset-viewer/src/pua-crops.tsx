@@ -6,12 +6,14 @@ import type { PuaOccurrence } from './pua-query'
 import type { ScanAnnotations } from './scan-annotations'
 import { SelectionCrops } from './selection-crops'
 import { useUiText } from './ui-locale'
-import { loadDirectory } from './use-page-directory'
+import type { CropBounds } from './proofread'
+import { loadDirectory, usePageFonts } from './use-page-directory'
 import { useDetailFonts } from './use-detail-fonts'
 
 type PuaCropPage = {
   data: ScanAnnotations
   entry: PageEntry
+  jpeg?: CropBounds
 }
 
 function PuaCropAlert() {
@@ -40,7 +42,7 @@ export function PuaCropFigures({ item, page }: { item: PuaOccurrence; page: PuaC
         showTitle={false}
         showCaptions
         renderedCaption={t('渲染圖')}
-        reader={{ data, scan: import.meta.env.BASE_URL + path, location: {} }}
+        reader={{ data, jpeg: page.jpeg, scan: import.meta.env.BASE_URL + path, location: {} }}
       />
     </section>
   )
@@ -48,9 +50,17 @@ export function PuaCropFigures({ item, page }: { item: PuaOccurrence; page: PuaC
 
 export function PuaCrops({ item }: { item: PuaOccurrence }) {
   const t = useUiText()
+  const detail = useDetailFonts(item.glyph_id, packet => {
+    try {
+      const { range } = resolvePuaContext(item, packet.data)
+      return range.start === packet.range.start && range.end === packet.range.end
+    } catch { return false }
+  })
+  const fallback = detail === null
   const [result, setResult] = useState<PuaCropPage | 'error'>()
 
   useEffect(() => {
+    if (!fallback) return
     const controller = new AbortController()
     const { signal } = controller
     const load = async () => {
@@ -68,9 +78,10 @@ export function PuaCrops({ item }: { item: PuaOccurrence }) {
       if (!signal.aborted) setResult('error')
     })
     return () => controller.abort()
-  }, [item.page])
+  }, [item.page, fallback])
 
-  useDetailFonts(item.glyph_id, result && result !== 'error' ? result.entry : undefined)
+  usePageFonts(fallback && result && result !== 'error' ? result.entry : undefined)
+  if (detail) return <PuaCropFigures item={item} page={detail} />
   if (!result) return <p className="pua-crop-message" role="status">{t('正在載入對照圖…')}</p>
   if (result === 'error') return <PuaCropAlert />
   return <PuaCropFigures item={item} page={result} />
