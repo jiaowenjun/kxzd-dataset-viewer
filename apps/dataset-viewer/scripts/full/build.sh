@@ -34,7 +34,10 @@ pnpm --dir "$root/apps/dataset-viewer" exec tsc -b
 mkdir -p "$out/site"
 node "$scripts/annotations.ts" "$out"
 "$python" "$scripts/previews.py" "$dataset" "$out"
-font_files=(guji-large.ttf guji-wuyingdian-plane0.ttf guji-wuyingdian-plane2.ttf guji-wuyingdian-planef.ttf)
+font_files=(kxzd-wyd-large.ttf kxzd-wyd-small.ttf)
+if [[ ! -f "$dataset/fonts/kxzd-wyd-large.ttf" && ! -f "$dataset/fonts/kxzd-wyd-small.ttf" ]]; then
+  font_files=(guji-large.ttf guji-wuyingdian-plane0.ttf guji-wuyingdian-plane2.ttf guji-wuyingdian-planef.ttf)
+fi
 has_fonts=1
 for file in "${font_files[@]}"; do [[ -f "$dataset/fonts/$file" ]] || has_fonts=0; done
 if [[ $has_fonts == 1 ]]; then

@@ -50,10 +50,10 @@ test('font lookahead skips gaps and returns one target on both sides of the penu
   equal(await nextFontGroup(directory, scan(400)), undefined)
 })
 
-test('warm GujiLarge and the Wuyingdian planes, including legacy split fonts, without duplicate URLs', () => {
-  const css = ['GujiLarge', 'GujiPlane0', 'GujiPlane2', 'GujiWuyingdianPlane0', 'GujiWuyingdianPlaneF', 'GujiLarge']
+test('warm GujiLarge and GujiSmall, including legacy split fonts, without duplicate URLs', () => {
+  const css = ['GujiLarge', 'GujiSmall', 'GujiPlane0', 'GujiPlane2', 'GujiWuyingdianPlane0', 'GujiWuyingdianPlaneF', 'GujiLarge']
     .map(f => `@font-face{font-family:${f};src:url("${f}.woff2") format("woff2");font-display:swap}`).join('\n')
-  deepEqual(fontUrls(css), ['GujiLarge.woff2', 'GujiWuyingdianPlane0.woff2', 'GujiWuyingdianPlaneF.woff2'])
+  deepEqual(fontUrls(css), ['GujiLarge.woff2', 'GujiSmall.woff2', 'GujiWuyingdianPlane0.woff2', 'GujiWuyingdianPlaneF.woff2'])
   deepEqual(fontUrls('<html>missing</html>'), [])
 })
 

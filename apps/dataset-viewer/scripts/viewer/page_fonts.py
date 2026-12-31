@@ -1,4 +1,4 @@
-"""Build one stylesheet and up to three WOFF2 files per reading group."""
+"""Build one stylesheet and up to two WOFF2 files per reading group."""
 import gzip
 from hashlib import sha256
 from io import BytesIO
@@ -64,13 +64,14 @@ def initialize(destination, fonts):
     global output, families
     output = destination
     families = {}
-    # Keep the CSS fallback order. The merged small family uses the first
-    # existing CSS name, including characters from planes 2 and F.
-    for family, stem in [('GujiLarge', 'guji-large'),
-                         ('GujiWuyingdianPlane0', 'guji-wuyingdian')]:
+    large, small = [fonts / 'kxzd-wyd-large.ttf'], [fonts / 'kxzd-wyd-small.ttf']
+    if not large[0].exists() and not small[0].exists():
+        large = [fonts / 'guji-large.ttf']
+        small = [fonts / f'guji-wuyingdian-plane{p}.ttf' for p in '02f']
+    for family, paths in [('GujiLarge', large), ('GujiSmall', small)]:
         families[family] = []
-        for plane in ([''] if family == 'GujiLarge' else ['-plane0', '-plane2', '-planef']):
-            face = hb.Face(hb.Blob.from_file_path(str(fonts / (stem + plane + '.ttf'))))
+        for path in paths:
+            face = hb.Face(hb.Blob.from_file_path(str(path)))
             families[family].append((hb.subset_preprocess(face), set(face.unicodes)))
 
 

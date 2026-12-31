@@ -1,20 +1,10 @@
 @font-face {
   font-family: "GujiLarge";
-  src: url("./fonts/guji-large.ttf") format("truetype");
+  src: url("./fonts/kxzd-wyd-large.ttf") format("truetype");
   font-display: swap;
 }
 @font-face {
-  font-family: "GujiWuyingdianPlane0";
-  src: url("./fonts/guji-wuyingdian-plane0.ttf") format("truetype");
-  font-display: swap;
-}
-@font-face {
-  font-family: "GujiWuyingdianPlane2";
-  src: url("./fonts/guji-wuyingdian-plane2.ttf") format("truetype");
-  font-display: swap;
-}
-@font-face {
-  font-family: "GujiWuyingdianPlaneF";
-  src: url("./fonts/guji-wuyingdian-planef.ttf") format("truetype");
+  font-family: "GujiSmall";
+  src: url("./fonts/kxzd-wyd-small.ttf") format("truetype");
   font-display: swap;
 }

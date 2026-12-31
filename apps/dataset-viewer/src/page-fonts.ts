@@ -18,8 +18,8 @@ export function fontUrls(css: string) {
   for (const [, rule] of css.matchAll(/@font-face\s*\{([^}]*)\}/g)) {
     const family = rule.match(/font-family:\s*['"]?(\w+)/)?.[1]
     if (!family) continue
-    // 小字统一武英殿体：排版与纯文本预热同一组（GujiLarge + 武英殿平面）。
-    const wanted = family === 'GujiLarge' || family.startsWith('GujiWuyingdian')
+    // 小字统一武英殿体：排版与纯文本预热同一组（GujiLarge + GujiSmall，兼容旧平面）。
+    const wanted = family === 'GujiLarge' || family === 'GujiSmall' || family.startsWith('GujiWuyingdian')
     const path = rule.match(/url\((['"]?)(.*?)\1\)/)?.[2]
     if (wanted && path) urls.add(path)
   }

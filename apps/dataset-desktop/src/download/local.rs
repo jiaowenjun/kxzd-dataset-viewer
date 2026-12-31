@@ -12,6 +12,7 @@ pub(super) fn fingerprint(dir: &Path, manifest: &Manifest) -> String {
         dir.join("fonts"),
         dir.join("fonts/SHA256SUMS"),
     ];
+    paths.extend(release::WYD.map(|file| dir.join(file)));
     for group in &manifest.groups[1..] {
         let root = dir.join("data").join(&group.name);
         paths.extend([
@@ -166,22 +167,30 @@ fn fonts(dir: &Path, manifest: &Manifest) -> bool {
     } else {
         String::new()
     };
-    manifest.groups[0].indices.iter().all(|&i| {
-        let f = &manifest.files[i];
-        if !f.path.ends_with(".ttf") {
-            return true;
-        }
-        let path = dir.join(&f.path);
+    let valid = |file: &str, fallback: &str| {
+        let path = dir.join(file);
         if !regular(&path) {
             return false;
         }
-        let name = &f.path["fonts/".len()..];
+        let name = &file["fonts/".len()..];
         let expected = sums
             .lines()
             .filter_map(|s| s.split_once(char::is_whitespace))
             .find_map(|(hash, file)| (file.trim() == name).then_some(hash))
-            .unwrap_or(&f.sha256);
+            .unwrap_or(fallback);
         transfer::sha256_file(&path).is_ok_and(|hash| hash.eq_ignore_ascii_case(expected))
+    };
+    // A manually supplied working tree may be newer than the bundled release.
+    let merged = manifest
+        .files
+        .iter()
+        .any(|f| f.path == release::LEGACY_WYD[0])
+        && release::WYD.iter().all(|file| valid(file, ""));
+    manifest.groups[0].indices.iter().all(|&i| {
+        let f = &manifest.files[i];
+        !f.path.ends_with(".ttf")
+            || (merged && release::LEGACY_WYD.contains(&f.path.as_str()))
+            || valid(&f.path, &f.sha256)
     })
 }
 

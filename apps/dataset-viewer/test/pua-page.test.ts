@@ -45,7 +45,7 @@ const context = {
 }
 const record = (id: string, patch: Partial<PuaOccurrence> = {}): PuaOccurrence => ({
   codepoint: 'U+E7B3', codepoint_int: 0xe7b3, character: '\ue7b3', page: 348,
-  page_id: 'kwyd-00348', collection: '子集', glyph_id: `p0348-${id}`, font_file: 'guji-wuyingdian-plane0.ttf',
+  page_id: 'kwyd-00348', collection: '子集', glyph_id: `p0348-${id}`, font_file: 'kxzd-wyd-small.ttf',
   context, font: 'small', order: 0, ...patch,
 })
 
@@ -60,9 +60,9 @@ test('one section per codepoint and one button per occurrence', () => {
   equal(shared.match(/class="pua-row__glyph"/g)?.length, 2)
   const glyphStyles = [...shared.split('</header>')[0].matchAll(/class="pua-row__glyph" style="([^"]*)"/g)].map(match => match[1])
   equal(glyphStyles.length, 2)
-  ok(glyphStyles.some(style => style.includes('GujiLarge') && !style.includes('GujiWuyingdian')))
-  ok(glyphStyles.some(style => !style.includes('GujiLarge') && ['Plane0', 'Plane2', 'PlaneF'].every(plane => style.includes(`GujiWuyingdian${plane}`))))
-  match(shared, /GujiWuyingdianPlane0.*766 頁.*GujiLarge.*2406 頁/s)
+  ok(glyphStyles.some(style => style.includes('GujiLarge') && !style.includes('--guji-small')))
+  ok(glyphStyles.some(style => !style.includes('GujiLarge') && style.includes('var(--guji-small)')))
+  match(shared, /--guji-small.*766 頁.*GujiLarge.*2406 頁/s)
   doesNotMatch(shared, /1692 頁/)
 })
 
@@ -77,8 +77,8 @@ test('large and small PUA rows use their own font families', () => {
   const large = row('p2406-b6-l4-e0-g0')
 
   doesNotMatch(small, /GujiLarge/)
-  match(small, /GujiWuyingdianPlane0.*GujiWuyingdianPlane2.*GujiWuyingdianPlaneF/s)
-  doesNotMatch(large, /GujiWuyingdian/)
+  match(small, /--guji-small/)
+  doesNotMatch(large, /--guji-small/)
   match(large, /GujiLarge/)
 })
 
@@ -162,7 +162,7 @@ test('crops start with a loading status before annotations arrive', () => {
 test('occurrences filter by page, codepoint and context, then sort stably', () => {
   const a = record('a', { order: 1 })
   const b = record('b', { codepoint: 'U+F1F64', codepoint_int: 0xf1f64, character: '\u{F1F64}', page: 2406,
-    page_id: 'kwyd-02406', collection: '辰集', font: 'large', font_file: 'guji-large.ttf',
+    page_id: 'kwyd-02406', collection: '辰集', font: 'large', font_file: 'kxzd-wyd-large.ttf',
     context: { ...context, before: '有古文', after: '唐韻云', with_target_marker: '有古文[U+F1F64]唐韻云' } })
   const c = record('c', { codepoint: 'U+E7B4', codepoint_int: 0xe7b4, character: '\ue7b4', page: 6385,
     page_id: 'kwyd-06385', collection: '戌集', order: 2,

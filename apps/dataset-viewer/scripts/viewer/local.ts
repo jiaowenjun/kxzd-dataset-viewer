@@ -3,7 +3,7 @@ import { basename, dirname, join, resolve, sep } from 'node:path'
 import { loadEnv } from 'vite'
 import type { DatasetIndex } from '../../src/catalog.ts'
 import { datasetIndex, readViewerDataset } from '../dataset.ts'
-import { dataDir, datasetRoot } from '../paths.ts'
+import { assetDirs, dataDir, datasetRoot, fontAssets } from '../paths.ts'
 import { installViewer, readIndex, viewerCatalog } from './prepare.ts'
 
 const root = resolve(import.meta.dirname, '../..')
@@ -17,7 +17,7 @@ export function localResources(index: DatasetIndex, mode: string) {
   const catalog = viewerCatalog(index, sources)
   const files = new Map<string, string>()
   const stylesheet = join(dataDir(mode), 'fonts.css')
-  files.set('fonts.css', existsSync(stylesheet) ? stylesheet : join(import.meta.dirname, 'fonts.css'))
+  files.set('fonts.css', existsSync(stylesheet) ? stylesheet : fontAssets(assetDirs(mode).fonts).stylesheet)
   const fontNames = new Map<string, string[]>()
   for (const entries of catalog.buckets.values()) {
     for (const entry of entries) {

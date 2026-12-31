@@ -5,8 +5,7 @@ import { dirname, join, resolve } from 'node:path'
 import { installViewer, readIndex } from './viewer/prepare.ts'
 import { build } from 'vite'
 import { datasetIndex, readDataset, sourceFile } from './dataset.ts'
-import { assetDirs, datasetRoot } from './paths.ts'
-import { fontFiles } from '../src/font-files.ts'
+import { assetDirs, datasetRoot, fontAssets } from './paths.ts'
 import { parseAnnotations, type PageDocument } from '../src/page-document.ts'
 import { matchesScan } from '../src/scan-annotations.ts'
 import { searchLeaves } from '../src/search.ts'
@@ -37,8 +36,9 @@ await build({
   build: { outDir, copyPublicDir: false },
 })
 copyFileSync(join(root, 'node_modules/@fontsource-variable/geist/LICENSE'), join(outDir, 'LICENSE-Geist.txt'))
-const hasFonts = existsSync(join(datasetRoot, 'fonts.css')) && fontFiles.every(name => existsSync(join(fonts, name)))
-if (hasFonts) copyFileSync(join(datasetRoot, 'fonts.css'), join(outDir, 'fonts.css'))
+const { files: fontFiles, stylesheet } = fontAssets(fonts)
+const hasFonts = fontFiles.every(name => existsSync(join(fonts, name)))
+if (hasFonts) copyFileSync(stylesheet, join(outDir, 'fonts.css'))
 else writeFileSync(join(outDir, 'fonts.css'), '')
 const pages = []
 let text = '康熙字典 \u3000'
@@ -73,7 +73,7 @@ for (let page = FIRST; page <= LAST; page++) {
 if (hasFonts) {
   mkdirSync(join(outDir, 'fonts'), { recursive: true })
   for (const name of fontFiles) {
-    const chars = [...new Set(name === 'guji-large.ttf' ? largeText : text)].join('')
+    const chars = [...new Set(name === fontFiles[0] ? largeText : text)].join('')
     execFileSync(python, ['-m', 'fontTools.subset',
       join(fonts, name), `--text=${chars}`, `--output-file=${join(outDir, 'fonts', name)}`,
     ], { stdio: 'inherit' })

@@ -34,6 +34,8 @@ use crate::site::{annotation_file, dataset_problem, resolve};
 
 /// 桌面端独有的数据集下载面板，由首页按钮和原生 App 菜单打开。
 const DOWNLOAD_UI: &str = include_str!("download-ui.html");
+const LEGACY_FONT_CSS: &[u8] =
+    include_bytes!("../../dataset-viewer/scripts/viewer/legacy-fonts.css");
 const FONT_CSS: &[u8] = include_bytes!("../../dataset-viewer/scripts/viewer/fonts.css");
 
 /// 桌面特有操作发起请求时带的请求头。跨站页面发不出带自定义头的请求
@@ -379,6 +381,11 @@ async fn serve_file(
         if let Some(root) = dataset.as_ref() {
             if let Some(file) = resolve(root, &path).filter(|file| file.is_file()) {
                 return send_file(Some(file), head, Cache::None).await;
+            }
+            if !root.join("fonts/kxzd-wyd-small.ttf").is_file()
+                && root.join("fonts/guji-wuyingdian-plane0.ttf").is_file()
+            {
+                return respond(LEGACY_FONT_CSS, "text/css; charset=utf-8");
             }
         }
         return respond(FONT_CSS, "text/css; charset=utf-8");
@@ -1331,7 +1338,7 @@ mod tests {
         for path in [
             "annotations/test.json.gz",
             "data/book/labels/annotations/test.json",
-            "fonts/guji-large.ttf",
+            "fonts/kxzd-wyd-large.ttf",
         ] {
             for (root, bytes) in [(&a, "old"), (&b, "new")] {
                 let file = root.path().join(path);

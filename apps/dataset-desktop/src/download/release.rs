@@ -168,13 +168,28 @@ impl Downloader {
     }
 }
 
+pub(super) const LEGACY_WYD: [&str; 4] = [
+    "fonts/guji-large.ttf",
+    "fonts/guji-wuyingdian-plane0.ttf",
+    "fonts/guji-wuyingdian-plane2.ttf",
+    "fonts/guji-wuyingdian-planef.ttf",
+];
+pub(super) const WYD: [&str; 2] = ["fonts/kxzd-wyd-large.ttf", "fonts/kxzd-wyd-small.ttf"];
+
 fn check_assets(current: &Manifest, target: &Manifest) -> Result<()> {
     // v0.0.5 起不再分发小字宋体。只在跨过该版本时允许缺少这三份旧文件。
     const REMOVED_AT: [u32; 3] = [0, 0, 5];
     let retires_song_fonts = !current.version.is_empty()
         && number(&current.version)? < REMOVED_AT
         && number(&target.version)? >= REMOVED_AT;
+    // Only a complete replacement pair can retire the four legacy paths.
+    let merged = WYD
+        .iter()
+        .all(|path| target.files.iter().any(|f| f.path == *path));
     for file in &current.files {
+        if merged && LEGACY_WYD.contains(&file.path.as_str()) {
+            continue;
+        }
         if retires_song_fonts
             && matches!(
                 file.path.as_str(),
@@ -245,6 +260,30 @@ mod tests {
         }
         current.version = "v0.0.5".into();
         assert!(check_assets(&current, &other).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn replacing_wuyingdian_requires_both_new_fonts() -> Result<()> {
+        let current = Manifest::parse(include_str!("../modelscope.json"))?;
+        let mut target = current.clone();
+        target
+            .files
+            .retain(|f| !LEGACY_WYD.contains(&f.path.as_str()));
+        for path in WYD {
+            target.files.push(RemoteFile {
+                path: path.into(),
+                size: 1,
+                sha256: "a".repeat(64),
+            });
+        }
+        target.files.sort_by(|a, b| a.path.cmp(&b.path));
+        check_assets(&current, &target)?;
+        for path in [WYD[0], WYD[1], "fonts/SHA256SUMS"] {
+            let mut incomplete = target.clone();
+            incomplete.files.retain(|f| f.path != path);
+            assert!(check_assets(&current, &incomplete).is_err());
+        }
         Ok(())
     }
 

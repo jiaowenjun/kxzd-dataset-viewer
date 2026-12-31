@@ -3,10 +3,9 @@ import path from 'node:path'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, type Connect, type Plugin } from 'vite'
-import { fontFiles } from './src/font-files.ts'
 import { FIRST_READING_PAGE, type DatasetIndex } from './src/catalog.ts'
 import { datasetIndex, readViewerDataset, sourceFile } from './scripts/dataset.ts'
-import { assetDirs, dataDir, generatedDataDir } from './scripts/paths.ts'
+import { assetDirs, dataDir, fontAssets, generatedDataDir } from './scripts/paths.ts'
 import { localResources } from './scripts/viewer/local.ts'
 
 // 只为开发和预览映射清单里的资源。每次请求重新打开文件，补字后刷新即可。
@@ -16,7 +15,7 @@ function localAssets(mode: string): Plugin {
   let resources: ReturnType<typeof localResources> | undefined
   const attach = (middlewares: Connect.Server) => {
     const files = new Map<string, string>()
-    for (const file of fontFiles) files.set('/fonts/' + file, path.resolve(fontDir, file))
+    for (const file of fontAssets(fontDir).files) files.set('/fonts/' + file, path.resolve(fontDir, file))
     const dataset = readViewerDataset(dataRoot)
     const index: DatasetIndex = datasetIndex(dataset)
     resources = localResources(index, mode)

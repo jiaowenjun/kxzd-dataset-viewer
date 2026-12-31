@@ -116,12 +116,12 @@
 
 ## 字体与排版复刻
 
-数据集 v0.0.6 随附 4 份 TTF，合计约 132.9 MiB。大字字体有一份，武英殿小字刻体按 Unicode 平面分为三份。小字宋体已移至 `guji-ocr` 仓库。
+当前工作树优先读取两份武英殿刻体。查看器也兼容已发布的 v0.0.6 快照，其中大字使用原文件名，小字分三个平面。小字宋体已移至 `guji-ocr` 仓库。
 
 | 字体 | 文件 | 收录码位 | 用途 |
 | --- | --- | ---: | --- |
-| 大字字体 | `guji-large.ttf` | 49,457 | 字头、卷名、部名等大字 |
-| 小字刻体 | `guji-wuyingdian-plane0.ttf`、`guji-wuyingdian-plane2.ttf`、`guji-wuyingdian-planef.ttf` | 134,470 | 排版视图里的小字和版心文字 |
+| 大字字体 | `kxzd-wyd-large.ttf` | 49,457 | 字头、卷名、部名等大字 |
+| 小字刻体 | `kxzd-wyd-small.ttf` | 56,824 | 排版视图里的小字和版心文字 |
 
 <a href="screenshots/复刻.png"><img src="screenshots/复刻.png" alt="第 312 页扫描原图与字体复刻排版的对照"></a>
 

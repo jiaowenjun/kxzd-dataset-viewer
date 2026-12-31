@@ -50,11 +50,12 @@ class ReadingGroups(unittest.TestCase):
     def test_merged_woff2_preserves_glyphs_and_advance(self):
         fonts = Path(os.environ.get('DATASET_DIR', '../../../kxzd-ocr-dataset')) / 'fonts'
         page_fonts.initialize(None, fonts)
-        planes = page_fonts.families['GujiWuyingdianPlane0']
-        # Include overlapping ASCII and a non-BMP character from each extension.
-        chars = {32, ord('康'), ord('字')}
-        for (_, points), plane in zip(planes, [0, 2, 15], strict=True):
-            chars.add(min(cp for cp in points if cp >> 16 == plane))
+        planes = page_fonts.families['GujiSmall']
+        files = [fonts / 'kxzd-wyd-small.ttf']
+        if not files[0].exists():
+            files = [fonts / f'guji-wuyingdian-plane{plane}.ttf' for plane in '02f']
+        self.assertEqual(len(planes), len(files))
+        chars = {32, ord('康'), ord('字'), 0xE7B5, 0x20086, 0x313BC, 0xFC50E}
         raw, covered = page_fonts.subset(planes, chars)
         self.assertEqual(covered, chars)
         self.assertEqual(raw, page_fonts.subset(planes, chars)[0])
@@ -62,8 +63,8 @@ class ReadingGroups(unittest.TestCase):
             cmap = merged.getBestCmap()
             self.assertEqual(set(cmap), chars)
             remaining = chars.copy()
-            for plane in '02f':
-                with TTFont(fonts / f'guji-wuyingdian-plane{plane}.ttf') as original:
+            for path in files:
+                with TTFont(path) as original:
                     source = original.getBestCmap()
                     for cp in remaining & source.keys():
                         self.assertEqual(shape(merged, cmap[cp]), shape(original, source[cp]))
