@@ -4,16 +4,43 @@ import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { pageId, type PageEntry } from '../../src/catalog.ts'
-import { scanCropName } from '../../src/list-assets.ts'
+import { detailFontName, scanCropName } from '../../src/list-assets.ts'
 import { parseAnnotations } from '../../src/page-document.ts'
-import { selectionGeometry, type CropBounds } from '../../src/proofread.ts'
+import { replacedLayout, selectionGeometry, selectionRendering, type CropBounds } from '../../src/proofread.ts'
 import { resolvePuaContext, type PuaSlice } from '../../src/pua-context.ts'
 import { puaIndex } from '../../src/pua-data.ts'
 import { matchesScan, type ScanAnnotations } from '../../src/scan-annotations.ts'
 
-type Correction = { page: number; pageId: string; range: PuaSlice['range']; selectedText: string; original: string }
+type Correction = {
+  id: string
+  location?: { volume?: string; radical?: string; headword?: string }
+  page: number
+  pageId: string
+  range: PuaSlice['range']
+  selectedText: string
+  original: string
+}
 type Crop = CropBounds & { file: string; source: string; sha256: string }
-type Job = { large: string; small: string; crops: Crop[] }
+type Detail = { file: string; fontCss: string; large: string; small: string }
+type Job = { large: string; small: string; crops: Crop[]; details: Detail[] }
+
+export function detailCharacters(data: ScanAnnotations, range: PuaSlice['range'], original?: string) {
+  const geometry = selectionGeometry(data, range)
+  const render = geometry && selectionRendering(data.page, geometry)
+  if (!render || !data.ocr) return
+  const layouts = [render.layout]
+  if (original !== undefined) layouts.push(replacedLayout(render.layout, data.ocr, range, original))
+  let large = ''
+  let small = ''
+  for (const layout of layouts) {
+    for (const cell of layout.raised) large += cell.text
+    for (const band of layout.bands) for (const item of band.items) {
+      if (item.kind === 'large') large += item.text
+      else for (const cell of item.cells) small += cell.text
+    }
+  }
+  return { large, small }
+}
 
 export function selectionCrop(data: ScanAnnotations, range: PuaSlice['range'], text: string) {
   if (!data.ocr || !Number.isInteger(range.start) || !Number.isInteger(range.end)
@@ -26,9 +53,10 @@ export function selectionCrop(data: ScanAnnotations, range: PuaSlice['range'], t
 function buildJobs(site: string, records: Correction[], full: boolean) {
   const index: { pages: PageEntry[] } = JSON.parse(readFileSync(join(site, 'manifest.json'), 'utf8'))
   const pages = new Map(index.pages.map(entry => [entry.page, entry]))
-  const jobs: Record<string, Job> = { corrections: { large: '', small: '', crops: [] } }
+  const jobs: Record<string, Job> = { corrections: { large: '', small: '', crops: [], details: [] } }
 
-  function add(job: Job, page: number, select: (data: ScanAnnotations) => Pick<PuaSlice, 'range' | 'expectedText'>) {
+  function add(job: Job, page: number, detailId: string,
+    select: (data: ScanAnnotations) => Pick<PuaSlice, 'range' | 'expectedText'>, correction?: Correction) {
     const entry = pages.get(page)
     const id = pageId(page)
     const source = `images/original/${String(Math.floor(page / 100)).padStart(3, '0')}/${id}.jpg`
@@ -40,14 +68,20 @@ function buildJobs(site: string, records: Correction[], full: boolean) {
     const crop = selectionCrop(data, range, expectedText)
     if (!crop) return false
     job.crops.push({ ...crop, source })
+    const file = detailFontName(detailId)
+    const chars = detailCharacters(data, range, correction?.original)
+    if (!file || !chars || !entry.fontCss) return false
+    const place = correction?.location
+    const title = [place?.volume, place?.radical, place?.headword].join('')
+    job.details.push({ file, fontCss: entry.fontCss, large: chars.large + title, small: chars.small })
     return true
   }
 
   if (full) {
-    const job: Job = jobs.pua = { large: '', small: '', crops: [] }
+    const job: Job = jobs.pua = { large: '', small: '', crops: [], details: [] }
     for (const item of puaIndex.records) {
       job[item.font] += item.context.before + item.character + item.context.after
-      if (!add(job, item.page, data => resolvePuaContext(item, data))) throw new Error('生僻字裁片无效 ' + item.glyph_id)
+      if (!add(job, item.page, item.glyph_id, data => resolvePuaContext(item, data))) throw new Error('生僻字裁片无效 ' + item.glyph_id)
     }
   }
   for (const record of records) {
@@ -57,7 +91,7 @@ function buildJobs(site: string, records: Correction[], full: boolean) {
     // 旧字即使不在本页新版分组字体中，也要能以小字刻体显示。
     jobs.corrections.large += original + selectedText
     jobs.corrections.small += original + selectedText
-    if (!add(jobs.corrections, page, () => ({ range, expectedText: selectedText }))) {
+    if (!add(jobs.corrections, page, record.id, () => ({ range, expectedText: selectedText }), record)) {
       console.warn('跳过与当前标注不符的勘误选区', page)
     }
   }

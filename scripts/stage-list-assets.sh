@@ -28,4 +28,5 @@ cd "$site"
 runuser -u www-data -- env PYTHONPATH="$runtime/python" "$runtime/node" "$worker/worker.mjs" all "$site"
 test -s "$site/list-assets/corrections.css"
 test -s "$site/list-assets/pua.css"
+test -n "$(find "$site/list-assets" -maxdepth 1 -type f -name 'detail-p*.json' -size +0c -print -quit)"
 REMOTE

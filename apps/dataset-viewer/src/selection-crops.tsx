@@ -5,7 +5,7 @@ import { loadAnnotations } from './load-annotations'
 import { sheetScan } from './ocr-paper'
 import type { OcrRange } from './ocr-selection'
 import {
-  cropContext, renderBounds, selectionGeometry,
+  selectionRendering, selectionGeometry,
   renderCellPolygons, replacedLayout, type CropBounds,
 } from './proofread'
 import { MatrixPage } from './renderer/MatrixPage'
@@ -15,7 +15,8 @@ import { ScanCrop } from './scan-crop'
 import type { Polygon, ScanAnnotations } from './scan-annotations'
 import { tocForDirectory, tocPlace, type TocPlace } from './toc'
 import { useUiText } from './ui-locale'
-import { loadDirectory, usePageFonts } from './use-page-directory'
+import { loadDirectory } from './use-page-directory'
+import { useDetailFonts } from './use-detail-fonts'
 import { useSelectionHeadword } from './use-selection-headword'
 import './selection-crops.css'
 
@@ -27,6 +28,7 @@ type CropPage = {
 
 export type SelectionCropsProps = {
   pageId: string
+  detailId?: string
   range: OcrRange
   mode?: 'original' | 'rendered' | 'both'
   showTitle?: boolean
@@ -87,7 +89,7 @@ function PageSelection(props: SelectionCropsProps) {
   }, [pageId])
 
   const loaded = typeof result === 'string' ? undefined : result
-  usePageFonts(mode !== 'original' || showTitle ? loaded?.entry : undefined)
+  useDetailFonts(props.detailId, mode !== 'original' || showTitle ? loaded?.entry : undefined)
   const directory = loaded?.directory
   const place = useMemo(() => directory && showTitle
     ? tocPlace(tocForDirectory(bookToc, directory).toc, loaded.data.page) : {}, [directory, loaded, showTitle])
@@ -125,15 +127,14 @@ function prepareCrops(data: ScanAnnotations, range: OcrRange, mode: SelectionCro
   if (expectedText !== undefined && ocr.text.slice(start, end) !== expectedText) return '保存的選區文本與當前頁面 OCR 不一致'
   const geometry = selectionGeometry(data, range)
   if (!geometry) return '選區沒有可還原的字格'
-  const { proof, selected, focus, padding } = geometry
+  const { proof, focus } = geometry
   const scan = mode === 'rendered' ? null : geometry.scan
   if (mode !== 'rendered' && !scan) return '選區沒有可生成的原圖裁片'
-  const bounds = mode === 'original' || !selected ? null : renderBounds(page, selected, padding)
-  if (mode !== 'original' && !bounds) return '選區沒有可生成的排版裁片'
-  const render = bounds && selected && proof.layout && {
-    bounds,
-    cells: renderCellPolygons(page, selected, proof.cellIds),
-    layout: focus ? cropContext(page, proof.layout, bounds, proof.cellIds) : selected,
+  const rendering = mode === 'original' ? undefined : selectionRendering(page, geometry)
+  if (mode !== 'original' && !rendering) return '選區沒有可生成的排版裁片'
+  const render = rendering && {
+    ...rendering,
+    cells: renderCellPolygons(page, rendering.layout, proof.cellIds),
   }
   const before = render && originalText !== undefined
     ? replacedLayout(render.layout, ocr, range, originalText) : undefined

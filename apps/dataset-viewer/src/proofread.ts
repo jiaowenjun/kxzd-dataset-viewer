@@ -239,6 +239,15 @@ export function selectionGeometry(data: ScanAnnotations, range: OcrRange) {
   return { proof, selected, focus, padding, scan }
 }
 
+// 浏览器和字体生成器必须保留完全相同的上下文，尤其是跨列时被压暗的字格。
+export function selectionRendering(page: number, geometry: NonNullable<ReturnType<typeof selectionGeometry>>) {
+  const { proof, selected, focus, padding } = geometry
+  if (!selected || !proof.layout) return
+  const bounds = renderBounds(page, selected, padding)
+  if (!bounds) return
+  return { bounds, layout: focus ? cropContext(page, proof.layout, bounds, proof.cellIds) : selected }
+}
+
 // 以 MatrixPage 同一张原尺寸纸面为基准。细框占 1px，抬头从正文上沿往上数两格。padding 以字格计。
 export function renderBounds(page: number, layout: PageLayout, padding = 0.1) {
   const { sheet, paper } = ocrPaper(sheetScan, page, grid, layout.register)!

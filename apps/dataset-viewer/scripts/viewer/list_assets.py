@@ -1,4 +1,5 @@
 """Derive lossless crops and independent list faces from the deployed Web snapshot."""
+from base64 import b64encode
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -105,6 +106,57 @@ def build_fonts(dest, sources, view, job):
     publish(css, ('\n'.join(rules) + '\n').encode())
 
 
+def compact_sources(css):
+    # 分组和列表字体都已做过子集化，直接读取 cmap 可保留同码位的大小字区别。
+    pattern = r'font-family:(Guji\w+);src:url\("([\w-]+\.woff2)"\)'
+    for family, name in re.findall(pattern, css.read_text()):
+        path = css.parent / name
+        with TTFont(path, lazy=True) as font:
+            yield 'large' if family in ('GujiLarge', 'GujiListLarge') else 'small', path, set(font.getBestCmap())
+
+
+def build_details(site, dest, view, job):
+    # 逐页字形优先。勘误的旧字可能已从新版逐页字体中移除，补用该列表同字号的字形。
+    extra = list(compact_sources(dest / 'corrections.css')) if view == 'corrections' else []
+    groups = {}
+    for spec in job['details']:
+        path = dest / spec['file']
+        css = spec['fontCss']
+        if not re.fullmatch(r'page-fonts/\d{3}/kwyd-\d{5}-g\d+-[a-f0-9]+\.css', css):
+            raise ValueError('Unexpected group CSS path')
+        key = json.dumps([spec, [p.name for _, p, _ in extra]], sort_keys=True).encode()
+        stamp = sha256(b'detail-v1' + key).hexdigest()
+        if path.exists() and json.loads(path.read_bytes()).get('stamp') == stamp:
+            continue
+        if css not in groups:
+            groups[css] = list(compact_sources(site / css))
+        sources = groups[css] + extra
+        # 标题用字在本页只有小字时，不借用列表中别处的大字。
+        page_large = set().union(*(points for kind, _, points in groups[css] if kind == 'large'))
+        page_small = set().union(*(points for kind, _, points in groups[css] if kind == 'small'))
+        small_only = page_small - page_large
+        large_text = ''.join(c for c in spec['large'] if ord(c) not in small_only)
+        large, codes = list_face(sources, 'large', large_text)
+        # 卷名和部首等位置文字和大字字格一样，优先使用本组大字，再由小字补足。
+        small_text = spec['small'] + ''.join(c for c in spec['large'] if ord(c) not in codes)
+        small, covered = list_face(sources, 'small', small_text)
+        missing = {ord(c) for c in small_text if not c.isspace()} - covered
+        if missing or not (large or small):
+            if view == 'corrections':
+                # 新勘误可能有尚未收录的旧字，不应阻止其他记录和扫描裁片的更新。
+                path.unlink(missing_ok=True)
+                print('Use page fonts for', path.name, sorted(missing), file=sys.stderr)
+                continue
+            raise ValueError(f"Missing glyphs {path.name}: {sorted(missing)}")
+        # 两种字号共用一次 HTTP 请求，客户端核对分组版本后再挂载字体。
+        bundle = {'stamp': stamp, 'fontCss': css}
+        for kind, data in [('large', large), ('small', small)]:
+            if data:
+                bundle[kind] = b64encode(data).decode('ascii')
+        publish(path, json.dumps(bundle, separators=(',', ':')).encode())
+    print(view, len(job['details']), 'detail fonts', flush=True)
+
+
 def build_crop(site, dest, spec):
     path = dest / spec['file']
     if path.is_file():
@@ -134,6 +186,7 @@ if __name__ == '__main__':
         raise ValueError('Missing Web font sources')
     for view, job in json.load(sys.stdin).items():
         build_fonts(dest, sources, view, job)
+        build_details(root, dest, view, job)
         for spec in job['crops']:
             build_crop(root, dest, spec)
         print(view, len(job['crops']), 'selections', flush=True)

@@ -67,7 +67,7 @@ env -u DATASET_GENERATED_DIR -u VIEWER_VERSION scripts/deploy-txy.sh --fast --re
 
 - **复用缓存。** 上述命令只对本次进程清除开发环境的生成目录和版本号。脚本默认复用 `$KXZD_WORK/var/generated/<数据提交前 8 位>/from-<阅读起始页>/` 下的 `search-data.json` 和 `toc-data.json`。任一文件缺失或为空时会重新生成。若改了索引生成逻辑，将 `DATASET_GENERATED_DIR` 显式设为该提交的缓存目录并去掉对应的 `-u`，让脚本刷新缓存。
 - **保留版本检查。** 脚本核对外置数据工作副本的提交与 [dataset.lock.json](../dataset.lock.json)，并比对线上清单的 `datasetVersion` 与锁定的发行版。锁文件未指定发行版时，使用提交号前 12 位。默认优先使用 `/Volumes/WD-2T/kxzd-workdir/checkouts/kxzd-ocr-dataset-<前 8 位>`，也可用 `--data-dir` 指定匹配的工作副本。
-- **切换入口。** 脚本从线上清单中选取阅读起始页及以后的页面生成页目分桶，在服务器上从上一版建立独立目录，同步 `index.html`、`assets/`、`catalog/`，并在切换前生成或复用 `list-assets/` 下的列表字体子集与无损裁片。清单、标注、预览、高清原图和逐页字体沿用线上资源。确认入口仍指向上一版后，原子切换 `/var/www/guji-ocr/kxzd-dataset`。两版可能共享硬链接，禁止直接覆盖发布目录中的文件。
+- **切换入口。** 脚本从线上清单中选取阅读起始页及以后的页面生成页目分桶，在服务器上从上一版建立独立目录，同步 `index.html`、`assets/`、`catalog/`，并在切换前生成或复用 `list-assets/` 下的列表字体子集、详情字体包与无损裁片。清单、标注、预览、高清原图和逐页字体沿用线上资源。确认入口仍指向上一版后，原子切换 `/var/www/guji-ocr/kxzd-dataset`。两版可能共享硬链接，禁止直接覆盖发布目录中的文件。
 - **页脚版本。** 查看器首页页脚在构建时写入应用版本号（`tauri.conf.json`）和数据集版本号（`dataset.lock.json`），各自点击可打开对应的更新日志，无需手工维护。
 
 ## 4. 验收并记录
@@ -122,3 +122,9 @@ ssh txy 'cd /opt/kxzd-list-assets && install -m644 kxzd-list-assets.{service,pat
 ```bash
 ssh txy 'systemctl start kxzd-list-assets.service && systemctl is-active kxzd-list-assets.path && journalctl -u kxzd-list-assets.service -n 10 --no-pager'
 ```
+
+### 详情选区字体
+
+每个生僻字或公开勘误对应一个 `list-assets/detail-<ID>.json` 文件。发布时从逐页字体中取出渲染字格、跨列上下文和位置文字所需的字形，勘误还会从列表字体补齐旧字形。源字体、字号、用字或生成规则变化时重新发布对应文件，调整生成规则要同步更新 `list_assets.py` 中的摘要版本。详情文件使用稳定的记录 ID 命名，服务器应允许浏览器重新验证缓存。
+
+打开详情时，页面会同时读取目录和详情字体包。只有分组路径与目录一致时才挂载字体，面板关闭时卸载。字体包不存在、版本不匹配、解码失败或请求超时都会回退到该页分组字体。验收时检查详情请求和实际字格字体，特别是勘误修订前的旧字和大小字共用的私用区码位。正常路径不会再加载 `page-fonts/`，阅读器仍使用逐页字体。

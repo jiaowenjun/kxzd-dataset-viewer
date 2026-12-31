@@ -6,7 +6,8 @@ import type { PuaOccurrence } from './pua-query'
 import type { ScanAnnotations } from './scan-annotations'
 import { SelectionCrops } from './selection-crops'
 import { useUiText } from './ui-locale'
-import { loadDirectory, usePageFonts } from './use-page-directory'
+import { loadDirectory } from './use-page-directory'
+import { useDetailFonts } from './use-detail-fonts'
 
 type PuaCropPage = {
   data: ScanAnnotations
@@ -21,7 +22,6 @@ function PuaCropAlert() {
 export function PuaCropFigures({ item, page }: { item: PuaOccurrence; page: PuaCropPage }) {
   const t = useUiText()
   const { entry, data } = page
-  usePageFonts(entry)
   const path = entry.original ?? entry.image
   if (!path || entry.page !== item.page) return <PuaCropAlert />
 
@@ -70,6 +70,7 @@ export function PuaCrops({ item }: { item: PuaOccurrence }) {
     return () => controller.abort()
   }, [item.page])
 
+  useDetailFonts(item.glyph_id, result && result !== 'error' ? result.entry : undefined)
   if (!result) return <p className="pua-crop-message" role="status">{t('正在載入對照圖…')}</p>
   if (result === 'error') return <PuaCropAlert />
   return <PuaCropFigures item={item} page={result} />

@@ -262,7 +262,7 @@ function CorrectionDialog({ record, onClose }: {
         <div className="proof-body">
           {pageId(record.page) !== record.pageId
             ? <p role="alert">{t('無法還原選區：勘誤紀錄的頁面 ID 與頁碼不一致')}</p>
-            : <SelectionCrops pageId={record.pageId} range={record.range} expectedText={record.selectedText}
+            : <SelectionCrops detailId={record.id} pageId={record.pageId} range={record.range} expectedText={record.selectedText}
                 markedCellIds={record.markedCellIds} showCaptions
                 originalText={record.status === 'resolved' ? record.original : undefined} />}
           <div className="proof-controls">
