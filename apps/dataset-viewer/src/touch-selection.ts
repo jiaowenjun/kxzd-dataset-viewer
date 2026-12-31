@@ -11,6 +11,44 @@ export function touchLongPressStill(start: Point, current: Point) {
   return Math.hypot(current.x - start.x, current.y - start.y) <= TOUCH_MOVE_TOLERANCE
 }
 
+// 触屏可能不合成 click，也可能先让正文失焦、卸载菜单。松手时直接激活同一个按钮，
+// 同时取消浏览器的后续点击，避免重复执行或点穿到刚露出的正文。
+export function attachSelectionMenuTouch(menu: HTMLElement) {
+  let press: { button: HTMLButtonElement; origin: Point } | null = null
+  const cancel = () => { press = null }
+  const buttonAt = (x: number, y: number) => menu.ownerDocument.elementFromPoint(x, y)?.closest('button')
+  function start(event: TouchEvent) {
+    if (event.touches.length !== 1) return cancel()
+    const { clientX: x, clientY: y } = event.touches[0]
+    const button = buttonAt(x, y)
+    press = button && menu.contains(button) && !button.disabled ? { button, origin: { x, y } } : null
+  }
+  function move(event: TouchEvent) {
+    const touch = event.touches[0]
+    if (press && (event.touches.length !== 1 ||
+      !touchLongPressStill(press.origin, { x: touch.clientX, y: touch.clientY }))) cancel()
+  }
+  function end(event: TouchEvent) {
+    const tap = press
+    cancel()
+    if (!event.cancelable) return
+    event.preventDefault()
+    if (!tap || event.touches.length || event.changedTouches.length !== 1) return
+    const { clientX: x, clientY: y } = event.changedTouches[0]
+    if (touchLongPressStill(tap.origin, { x, y }) && buttonAt(x, y) === tap.button) tap.button.click()
+  }
+  menu.addEventListener('touchstart', start, { passive: true })
+  menu.addEventListener('touchmove', move, { passive: true })
+  menu.addEventListener('touchcancel', cancel)
+  menu.addEventListener('touchend', end, { passive: false })
+  return () => {
+    menu.removeEventListener('touchstart', start)
+    menu.removeEventListener('touchmove', move)
+    menu.removeEventListener('touchcancel', cancel)
+    menu.removeEventListener('touchend', end)
+  }
+}
+
 export function touchCellRange(ocr: OcrText, id: string): OcrRange | null {
   return rangeFromCells(ocr, id, id)
 }

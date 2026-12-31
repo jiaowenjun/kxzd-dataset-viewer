@@ -2,7 +2,8 @@ import { Copy, PencilLine, Search } from 'lucide-react'
 import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { selectionText, type OcrRange, type OcrText } from './ocr-selection'
-import { handlePosition, menuPosition, visibleSelection } from './selection-menu-position'
+import { handlePosition, visibleMenuPosition } from './selection-menu-position'
+import { attachSelectionMenuTouch } from './touch-selection'
 import { useUiText } from './ui-locale'
 
 async function copyText(text: string) {
@@ -46,11 +47,12 @@ type SelectionOverlayProps = {
 export function SelectionOverlay({ menuOpen, touch, pane, ocr, range, caret, onClose, onSearch, onProofread }: SelectionOverlayProps) {
   const menu = useRef<HTMLDivElement>(null)
   const handles = useRef<HTMLDivElement>(null)
-  const [position, setPosition] = useState<ReturnType<typeof menuPosition> | null>(null)
+  const [position, setPosition] = useState<ReturnType<typeof visibleMenuPosition>>(null)
   const orientation = caret ? 'horizontal' : 'vertical'
 
   useLayoutEffect(() => {
     const toolbar = menu.current
+    const viewport = window.visualViewport
     const host = pane.current
     const area = host?.querySelector<HTMLElement>(caret ? 'textarea' : '.ocr-render')
     if (!host || !area) return
@@ -79,9 +81,8 @@ export function SelectionOverlay({ menuOpen, touch, pane, ocr, range, caret, onC
         }
       }
       if (!toolbar) return
-      const anchor = visibleSelection(rects, clip)
-      setPosition(anchor && menuPosition(anchor, toolbar.getBoundingClientRect(),
-        { width: window.innerWidth, height: window.innerHeight }, orientation, targets))
+      setPosition(visibleMenuPosition(rects, clip, { width: toolbar.offsetWidth, height: toolbar.offsetHeight },
+        viewport ?? { offsetLeft: 0, offsetTop: 0, width: window.innerWidth, height: window.innerHeight }, orientation, targets))
     }
     update()
     const observer = new ResizeObserver(update)
@@ -90,11 +91,15 @@ export function SelectionOverlay({ menuOpen, touch, pane, ocr, range, caret, onC
     const sheet = area.querySelector('.ocr-sheet')
     if (sheet) observer.observe(sheet)
     area.addEventListener('scroll', update)
+    viewport?.addEventListener('scroll', update)
+    viewport?.addEventListener('resize', update)
     window.addEventListener('resize', update)
     document.fonts.addEventListener('loadingdone', update)
     return () => {
       observer.disconnect()
       area.removeEventListener('scroll', update)
+      viewport?.removeEventListener('scroll', update)
+      viewport?.removeEventListener('resize', update)
       window.removeEventListener('resize', update)
       document.fonts.removeEventListener('loadingdone', update)
     }
@@ -112,11 +117,13 @@ export function SelectionOverlay({ menuOpen, touch, pane, ocr, range, caret, onC
 function SelectionMenu({ menu, position, orientation, ocr, range, onClose, onSearch, onProofread }:
   Pick<SelectionOverlayProps, 'ocr' | 'range' | 'onClose' | 'onSearch' | 'onProofread'> & {
     menu: RefObject<HTMLDivElement | null>
-    position: ReturnType<typeof menuPosition> | null
+    position: ReturnType<typeof visibleMenuPosition>
     orientation: 'horizontal' | 'vertical'
   }) {
   const [copyFailed, setCopyFailed] = useState(false)
   const t = useUiText()
+
+  useLayoutEffect(() => attachSelectionMenuTouch(menu.current!), [menu])
 
   const text = selectionText(ocr, range)
   const copy = async () => {
@@ -137,9 +144,9 @@ function SelectionMenu({ menu, position, orientation, ocr, range, onClose, onSea
   return createPortal(
     <div ref={menu} className="menu-surface selection-menu" role="toolbar" aria-label={t('選取文字操作')}
       aria-orientation={orientation} data-side={position?.side}
-      style={position ? { left: position.left, top: position.top, '--arrow': position.arrow + 'px' } as CSSProperties
+      style={position ? { left: position.left, top: position.top, scale: position.scale, '--arrow': position.arrow + 'px' } as CSSProperties
         : { visibility: 'hidden' }}
-      onPointerDown={event => event.preventDefault()} onClick={event => event.stopPropagation()}>
+      onMouseDown={event => event.preventDefault()} onClick={event => event.stopPropagation()}>
       {actions.map(({ label, icon: Icon, run }) => (
         <button key={label} className="menu-item" type="button" aria-disabled={!run} disabled={!run}
           tabIndex={-1} onClick={run}>

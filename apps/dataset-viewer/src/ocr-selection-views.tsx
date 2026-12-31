@@ -25,7 +25,7 @@ export function PlainText({ paneProps, ocr, range, marks, menuOpen, setMenuOpen,
   const lastSynced = useRef<OcrRange | null>(null)
   const restoring = useRef(false)
   const touch = useTouchSelection({
-    pane: paneProps.ref, inert: paneProps.inert, ocr, range, caret, setMenuOpen,
+    pane: paneProps.ref, inert: paneProps.inert, ocr, range, marks, caret, setMenuOpen,
     onChange(next) {
       if (!next) return onChange(null)
       const input = field.current!
@@ -167,7 +167,7 @@ export function LayoutSelection({ paneProps, ocr, range, marks, menuOpen, setMen
   const t = useUiText()
   const drag = useRef<{ pointer: number; anchor: string; head: string; openOnRelease: boolean } | null>(null)
   const touch = useTouchSelection({
-    pane: paneProps.ref, inert: paneProps.inert, ocr, range, onChange, setMenuOpen, textCell,
+    pane: paneProps.ref, inert: paneProps.inert, ocr, range, marks, onChange, setMenuOpen, textCell,
   })
 
   function start(event: PointerEvent<HTMLElement>) {

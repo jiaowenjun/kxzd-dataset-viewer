@@ -1,5 +1,5 @@
 import { useEffectEvent, useLayoutEffect, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
-import { rangeFromSpans, type OcrRange, type OcrText } from './ocr-selection'
+import { rangeFromSpans, spanAtCell, type OcrRange, type OcrText } from './ocr-selection'
 import type { attachReadonlyCaret } from './readonly-caret'
 import { edgeSpeed, TOUCH_LONG_PRESS_MS, touchAnchor, touchCellRange, touchHit, touchLongPressStill, type TouchUnit } from './touch-selection'
 
@@ -9,6 +9,7 @@ type Options = {
   pane: RefObject<HTMLElement | null>
   ocr: OcrText
   range: OcrRange | null
+  marks?: readonly OcrRange[] | null
   inert: boolean
   onChange: (range: OcrRange | null) => void
   setMenuOpen: Dispatch<SetStateAction<boolean>>
@@ -26,12 +27,26 @@ function layoutUnits(area: HTMLElement, ocr: OcrText) {
   return units.sort((a, b) => a.start - b.start)
 }
 
-export function useTouchSelection({ pane, ocr, range, inert, onChange, setMenuOpen, caret, textCell }: Options) {
+export function useTouchSelection({ pane, ocr, range, marks, inert, onChange, setMenuOpen, caret, textCell }: Options) {
   const [touchRange, setTouchRange] = useState<OcrRange | null>(null)
   const currentRange = useEffectEvent(() => range)
   const select = useEffectEvent((next: OcrRange | null) => {
     setTouchRange(next)
     onChange(next)
+  })
+  const tap = useEffectEvent(({ x, y }: Point, cell?: HTMLElement | null) => {
+    if (!range || range.start === range.end) return false
+    if (caret ? caret.current?.selectionContains(x, y) : cell?.hasAttribute('data-selected')) {
+      setTouchRange(range)
+      setMenuOpen(open => !open)
+    } else {
+      // 轻点同页另一处搜索命中，和鼠标一样切换选区并保留其他高亮。
+      const id = cell?.dataset.cellId
+      const hit = caret ? caret.current?.markAt(x, y) : marks && id && spanAtCell(ocr, marks, id)
+      setMenuOpen(false)
+      select(hit ? { ...hit, direction: 'forward' } : null)
+    }
+    return true
   })
 
   useLayoutEffect(() => {
@@ -41,10 +56,10 @@ export function useTouchSelection({ pane, ocr, range, inert, onChange, setMenuOp
     const host = container
     const area = viewport
 
-    let pending: { pointer: number; origin: Point; timer: number } | null = null
+    let pending: { pointer: number; origin: Point; cell?: HTMLElement | null; timer: number } | null = null
     let drag: {
       pointer: number; units: TouchUnit[]; anchor: OcrRange; last: OcrRange
-      left: number; top: number; point: Point; offset: Point
+      left: number; top: number; point: Point; offset: Point; handleTap?: Point
     } | null = null
     let frame = 0
     let previous = 0
@@ -53,7 +68,9 @@ export function useTouchSelection({ pane, ocr, range, inert, onChange, setMenuOp
     function finish(cancelled: boolean) {
       if (pending) window.clearTimeout(pending.timer)
       pending = null
-      if (drag) setMenuOpen(!cancelled)
+      if (drag?.handleTap) {
+        if (!cancelled) setMenuOpen(open => !open)
+      } else if (drag) setMenuOpen(!cancelled)
       drag = null
       cancelAnimationFrame(frame)
       frame = 0
@@ -76,11 +93,14 @@ export function useTouchSelection({ pane, ocr, range, inert, onChange, setMenuOp
         offset.y = (top + bottom) / 2 - point.y
       }
       const last = handle && selected ? selected : rangeFromSpans(anchor, anchor)
-      drag = { pointer, units, anchor, last, left: area.scrollLeft, top: area.scrollTop, point, offset }
+      drag = { pointer, units, anchor, last, left: area.scrollLeft, top: area.scrollTop, point, offset,
+        handleTap: handle ? point : undefined }
       suppress = true
-      setMenuOpen(false)
       if (!caret) host.focus({ preventScroll: true })
-      if (!handle) select(last)
+      if (!handle) {
+        setMenuOpen(false)
+        select(last)
+      }
     }
 
     function down(event: PointerEvent) {
@@ -91,22 +111,24 @@ export function useTouchSelection({ pane, ocr, range, inert, onChange, setMenuOp
       }
       if (!event.isPrimary || pending || drag) { finish(true); return }
       suppress = false
-      const target = event.target
-      if (!(target instanceof HTMLElement)) return
+      // 触屏浏览器会把小字上的按下目标吸附到附近字格，按指尖的实际坐标命中。
+      const target = document.elementFromPoint(event.clientX, event.clientY)
+      if (!(target instanceof HTMLElement) || !host.contains(target)) return
       const handle = target.dataset.handle as Handle | undefined
       const pointer = event.pointerId
       const origin = { x: event.clientX, y: event.clientY }
       if (handle) {
         event.preventDefault()
         // 触屏默认捕获按下的目标。手柄滚出可视区时仍由稳定的面板接收后续事件。
-        if (target.hasPointerCapture(pointer)) host.setPointerCapture(pointer)
+        if (event.target instanceof Element && event.target.hasPointerCapture(pointer)) host.setPointerCapture(pointer)
         activate(pointer, origin, handle, undefined)
         return
       }
       if (!area.contains(target)) return
-      const id = textCell?.(target)?.dataset.cellId
+      const cell = textCell?.(target)
+      const id = cell?.dataset.cellId
       if (!caret && !id) return
-      pending = { pointer, origin, timer: window.setTimeout(() =>
+      pending = { pointer, origin, cell, timer: window.setTimeout(() =>
         activate(pointer, origin, undefined, id), TOUCH_LONG_PRESS_MS) }
     }
 
@@ -140,24 +162,19 @@ export function useTouchSelection({ pane, ocr, range, inert, onChange, setMenuOp
       const point = { x: event.clientX, y: event.clientY }
       if (pending?.pointer === event.pointerId && !touchLongPressStill(pending.origin, point)) finish(true)
       if (drag?.pointer !== event.pointerId) return
+      // 单字选区可能被两个手柄的触控区域覆盖。轻点仍可开关菜单，移出容差才开始拖动。
+      if (drag.handleTap) {
+        if (touchLongPressStill(drag.handleTap, point)) return
+        drag.handleTap = undefined
+        setMenuOpen(false)
+      }
       drag.point = point
       if (!frame) frame = requestAnimationFrame(update)
     }
 
     function end(event: PointerEvent) {
       if (pending?.pointer !== event.pointerId && drag?.pointer !== event.pointerId) return
-      // 只有仍在等长按的手势才算轻点，滚动、长按和拖手柄结束时不切换菜单。
-      if (pending && event.type === 'pointerup') {
-        const selected = currentRange()
-        if (selected && selected.start !== selected.end) {
-          const { x, y } = pending.origin
-          const inside = caret ? caret.current?.selectionContains(x, y)
-            : document.elementFromPoint(x, y)?.closest('[data-cell-id][data-selected]')
-          suppress = true
-          if (inside) setMenuOpen(open => !open)
-          else { setMenuOpen(false); select(null) }
-        }
-      }
+      if (pending && event.type === 'pointerup') suppress = tap(pending.origin, pending.cell)
       if (frame && event.type === 'pointerup') {
         cancelAnimationFrame(frame)
         update(performance.now())

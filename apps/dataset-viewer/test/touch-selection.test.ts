@@ -2,7 +2,62 @@ import { deepEqual, equal, ok } from 'node:assert/strict'
 import { test } from 'node:test'
 import { annotations } from './examples.ts'
 import { rangeFromSpans } from '../src/ocr-selection.ts'
-import { edgeSpeed, touchAnchor, touchCellRange, touchHit, touchLongPressStill } from '../src/touch-selection.ts'
+import { attachSelectionMenuTouch, edgeSpeed, touchAnchor, touchCellRange, touchHit, touchLongPressStill } from '../src/touch-selection.ts'
+
+function selectionMenu() {
+  const actions: string[] = []
+  const buttons = ['copy', 'search', 'proofread'].map(name => ({
+    disabled: false, click: () => actions.push(name),
+  }))
+  const menu = Object.assign(new EventTarget(), {
+    ownerDocument: { elementFromPoint: (x: number) => ({ closest: () => buttons[Math.floor(x / 44)] }) },
+    contains: (button: typeof buttons[number]) => buttons.includes(button),
+  })
+  const detach = attachSelectionMenuTouch(menu as unknown as HTMLElement)
+  function touch(type: string, x: number, count = type === 'touchend' ? 0 : 1) {
+    const point = { clientX: x, clientY: 12 }
+    const event = Object.assign(new Event(type, { cancelable: true }), {
+      touches: Array(count).fill(point), changedTouches: [point],
+    })
+    menu.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+  return { touch, actions, buttons, detach }
+}
+
+test('a menu tap activates once on release without a browser click and prevents click-through', () => {
+  const { touch, actions, detach } = selectionMenu()
+  for (const x of [20, 64, 108]) {
+    touch('touchstart', x)
+    touch('touchmove', x + 2)
+    equal(touch('touchend', x + 3), true)
+  }
+  deepEqual(actions, ['copy', 'search', 'proofread'])
+  detach()
+  touch('touchstart', 20)
+  equal(touch('touchend', 20), false)
+  equal(actions.length, 3)
+})
+
+test('menu buttons ignore swipes, cancellation, crossing an item boundary, multi-touch and disabled items', () => {
+  const { touch, actions, buttons, detach } = selectionMenu()
+  touch('touchstart', 20)
+  touch('touchmove', 48)
+  touch('touchend', 20)
+  touch('touchstart', 20)
+  touch('touchcancel', 20)
+  touch('touchend', 20)
+  touch('touchstart', 43)
+  touch('touchend', 45)
+  touch('touchstart', 64)
+  touch('touchstart', 64, 2)
+  touch('touchend', 64)
+  buttons[2].disabled = true
+  touch('touchstart', 108)
+  touch('touchend', 108)
+  deepEqual(actions, [])
+  detach()
+})
 
 test('a touch long press selects exactly the pressed OCR cell', () => {
   const { ocr } = annotations(312)

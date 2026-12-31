@@ -475,7 +475,13 @@ textarea.ocr-text { max-width: var(--ocr-text-max, none); }
 .selection-handles [data-handle]::after { top: 50%; width: 16px; height: 16px; transform: translate(-50%, -50%); }
 
 /* 菜单本身保留尺寸和阴影。圆角面板和尖角在同一层上取景、模糊，接缝处不重复叠色。 */
-.selection-menu { position: fixed; z-index: 20; display: flex; border-color: transparent; }
+.selection-menu {
+  position: fixed; z-index: 20; display: flex; border-color: transparent;
+  transform-origin: top left; touch-action: manipulation; -webkit-touch-callout: none;
+}
+@media (any-pointer: coarse) {
+  .selection-menu button { min-height: 44px; }
+}
 .selection-menu[data-side="top"] { --tip: from -45deg at 50% 100%; --edge: left var(--arrow) bottom; }
 .selection-menu[data-side="bottom"] { --tip: from 135deg at 50% 0%; --edge: left var(--arrow) top; }
 .selection-menu[data-side="right"] { --tip: from 45deg at 0% 50%; --edge: top var(--arrow) left; }

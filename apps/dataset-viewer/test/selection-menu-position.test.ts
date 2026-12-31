@@ -1,11 +1,25 @@
 import { deepEqual, equal, ok } from 'node:assert/strict'
 import { test } from 'node:test'
-import { handlePosition, menuPosition, visibleSelection } from '../src/selection-menu-position.ts'
+import { handlePosition, menuPosition, visibleMenuPosition, visibleSelection } from '../src/selection-menu-position.ts'
 
 const viewport = { width: 400, height: 600 }
 const horizontal = { width: 280, height: 68 }
 const vertical = { width: 120, height: 180 }
 const center = { left: 170, right: 230, top: 270, bottom: 330 }
+
+test('pinch zoom and panning keep every menu action inside the visible viewport', () => {
+  const area = { left: 0, right: 400, top: 0, bottom: 600 }
+  const zoomed = { offsetLeft: 100, offsetTop: 180, width: 160, height: 300 }
+  const text = visibleMenuPosition([center], area, horizontal, zoomed, 'horizontal', [])!
+  equal(text.left, 108)
+  equal(text.left + text.scale * horizontal.width, 252)
+  equal(text.left + text.scale * text.arrow, 200)
+  const layout = visibleMenuPosition([center], area, vertical, zoomed, 'vertical', [])!
+  equal(layout.scale, 1)
+  ok(layout.left >= 108 && layout.left + vertical.width <= 252)
+  ok(layout.top >= 188 && layout.top + vertical.height <= 472)
+  equal(visibleMenuPosition([center], area, vertical, { ...zoomed, offsetLeft: 240 }, 'vertical', []), null)
+})
 
 test('the text toolbar sits above the selection, the layout toolbar beside it', () => {
   deepEqual(menuPosition(center, horizontal, viewport, 'horizontal'), { side: 'top', left: 60, top: 183, arrow: 140 })

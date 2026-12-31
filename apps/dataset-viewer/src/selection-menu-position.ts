@@ -2,6 +2,7 @@ type Box = { left: number; right: number; top: number; bottom: number }
 type Size = { width: number; height: number }
 type Point = { x: number; y: number }
 type MenuOrientation = 'horizontal' | 'vertical'
+const margin = 8
 
 // 逐行、逐格裁到滚动区。先合并再裁剪会把已经滚出面板的行宽也算进去。
 export function visibleSelection(rects: Box[], clip: Box): Box | null {
@@ -44,7 +45,6 @@ export function handlePosition(rect: Box, clip: Box, orientation: MenuOrientatio
 export function menuPosition(anchor: Box, menu: Size, viewport: Size, orientation: MenuOrientation, handles: Point[] = []) {
   // 文本镜像测量的是字面，原生选区底色还包括上下行距。
   const gap = handles.length ? 34 : orientation === 'horizontal' ? 19 : 14
-  const margin = 8
   const x = (anchor.left + anchor.right) / 2
   const y = (anchor.top + anchor.bottom) / 2
   const maxLeft = viewport.width - menu.width - margin
@@ -71,4 +71,20 @@ export function menuPosition(anchor: Box, menu: Size, viewport: Size, orientatio
   const left = clamp(right ? anchor.right + gap : anchor.left - gap - menu.width, margin, maxLeft)
   const top = avoidHandles(left, clamp(y - menu.height / 2, margin, maxTop))
   return { side: right ? 'right' : 'left', left, top, arrow: clamp(y - top, 20, menu.height - 20) }
+}
+
+// 双指缩放后，可见窗口只占布局视口的一部分。按可见范围定位，再换回 fixed 元素的坐标。
+export function visibleMenuPosition(rects: Box[], area: Box, menu: Size,
+  viewport: Size & { offsetLeft: number; offsetTop: number }, orientation: MenuOrientation, handles: Point[]) {
+  const { offsetLeft: x, offsetTop: y, width, height } = viewport
+  const clip = visibleSelection([area], { left: x, right: x + width, top: y, bottom: y + height })
+  const anchor = clip && visibleSelection(rects, clip)
+  if (!anchor || width <= 2 * margin || height <= 2 * margin) return null
+  // 仅当整个菜单已经放不下时缩小，保留用户放大后的字号。
+  const scale = Math.min(1, (width - 2 * margin) / menu.width, (height - 2 * margin) / menu.height)
+  const targets = handles.map(point => ({ x: point.x - x, y: point.y - y }))
+  const position = menuPosition({
+    left: anchor.left - x, right: anchor.right - x, top: anchor.top - y, bottom: anchor.bottom - y,
+  }, { width: menu.width * scale, height: menu.height * scale }, viewport, orientation, targets)
+  return { side: position.side, left: position.left + x, top: position.top + y, arrow: position.arrow / scale, scale }
 }
