@@ -2,8 +2,8 @@
   "schemaVersion": 2,
   "dataset": {
     "repository": "https://github.com/jiaowenjun/kxzd-ocr-dataset",
-    "sourceCommit": "d7ba21c941732234c5bc968fc603cbf8e7224669",
-    "releaseVersion": "v0.0.6",
+    "sourceCommit": "0b1d7c7e8b32df57dd44a9d1abe23ffee2ae7933",
+    "releaseVersion": "v0.0.8",
     "annotationFormat": "kangxi-page-annotation/2.0",
     "catalogSha256": "7ad49f34870b13c0a059643a13bf549c521d7c0516252cb2b47e30aa642af4c5",
     "collections": [
@@ -23,7 +23,7 @@
         "id": "yin",
         "name": "寅集",
         "manifest": "寅集/manifest.json",
-        "manifestSha256": "e5514fa0c2441f809e9e324c504543c7c29866409c3c98dc3cf11fd697363b36"
+        "manifestSha256": "1f7879a789cfdc6f47c7c5820b3b32ab8960771acc4a0827a2742c8655e90756"
       },
       {
         "id": "mao",
@@ -89,7 +89,7 @@
     "published": {
       "legacyRelease": "https://github.com/jiaowenjun/kxzd-dataset/releases/tag/v0.0.1",
       "huggingFaceRepository": "https://huggingface.co/datasets/jiaowenjun/kxzd-ocr",
-      "huggingFaceRevision": "d00e4c31b1b2a71efb464f339691e030f1cc2723"
+      "huggingFaceRevision": "1c0b73e49c2bcdd1a7b3e01824b1736c648dbe52"
     }
   }
 }

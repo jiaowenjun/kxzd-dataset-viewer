@@ -4,6 +4,14 @@ kxzd-dataset-viewer 的版本历史。应用版本与数据版本相互独立：
 
 安装包说明适用于所有版本：macOS 安装包面向 Apple Silicon（最低 macOS 13.3），ad-hoc 签名、未经 Apple 公证；Windows x64 NSIS 安装包未签名，首次运行可能出现 SmartScreen 提示。下载后请用随包 `SHA256SUMS` 核对摘要。安装包与各版本发布说明见 [GitHub Releases](https://github.com/jiaowenjun/kxzd-dataset-viewer/releases)（[Gitee 镜像](https://gitee.com/jiaowenjun/kxzd-dataset-viewer/releases)）。
 
+## v0.2.2（2026-12-31）
+
+数据快照升级为 `v0.0.8`，源仓库提交 `0b1d7c7e8b32df57dd44a9d1abe23ffee2ae7933`。
+
+- 同步第 1390 页「蓋關中語」校订和第 4661 页小字「⺝」字形修订。阅读器与全文检索使用同一份新版正文。
+- 支持武英殿大字和合并版小字字体，兼容旧版分平面字体。桌面端离线时也能识别旧版下载记录，升级后保留已下载的分集。
+- 网页端的勘误和生僻字详情优先加载选区所需的标注、字形和原图裁片。较大的裁片可在下载过程中逐步显示。
+
 ## v0.2.1（2026-12-30）
 
 数据快照沿用 `v0.0.6`，源仓库提交 `d7ba21c941732234c5bc968fc603cbf8e7224669`。

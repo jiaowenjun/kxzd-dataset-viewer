@@ -187,18 +187,19 @@ fn release_index_matches_modelscope() {
     let m = Manifest::parse(include_str!("../modelscope.json")).unwrap();
     assert_eq!(m.groups.len(), 14);
     assert_eq!(m.groups[0].name, FONT);
-    assert_eq!(m.plan(&[]).unwrap().len(), 6);
-    assert_eq!(m.groups[0].bytes, 139_342_036);
+    let fonts = m.plan(&[]).unwrap();
+    assert_eq!(fonts.len(), 5);
+    assert_eq!(m.groups[0].bytes, 138_513_814);
     let all = m.plan(&NAMES.map(String::from)).unwrap();
-    assert_eq!(all.len(), 14_540);
+    assert_eq!(all.len(), 14_539);
     assert_eq!(
         all.iter().map(|&i| m.files[i].size).sum::<u64>(),
-        16_291_640_260
+        16_290_812_038
     );
     for name in NAMES {
         let batch = m.plan(&[name.into(), name.into()]).unwrap();
-        assert_eq!(batch[6], m.catalog);
-        assert!(batch[7..]
+        assert_eq!(batch[fonts.len()], m.catalog);
+        assert!(batch[fonts.len() + 1..]
             .iter()
             .all(|&i| m.files[i].path.starts_with(&format!("data/{name}/"))));
         assert!(batch

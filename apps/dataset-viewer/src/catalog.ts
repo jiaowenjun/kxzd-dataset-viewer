@@ -9,15 +9,18 @@ export interface PageEntry {
   // 预览图与扫描原件分开记录，标注坐标始终相对于原件。
   preview?: { width: number; height: number; sha256: string }
   annotation?: string
+  annotationRevision?: string
   original?: string
   fontCss?: string
+  /** Incremental releases can use merged fonts for individual reading groups. */
+  smallFontFamily?: 'KxzdWydSmall'
 }
 
 export type DatasetIndex = {
   pages: PageEntry[]
   version?: string
   fontFormat?: 'woff2'
-  smallFontFamily?: 'KxzdWydSmall'
+  smallFontFamily?: 'KxzdWydSmall' | 'GujiWuyingdianPlane0'
   /** Pages confirmed to be physically blank and therefore hidden by default. */
   blank?: number[]
   /** Pages without a formal annotation whose paper has not been confirmed blank. */
@@ -30,7 +33,7 @@ export function scanMatchesSize(entry: PageEntry, size: { width: number; height:
 }
 
 export async function readAnnotation(response: Response, path: string) {
-  if (!path.endsWith('.gz')) return response.json()
+  if (!path.split(/[?#]/, 1)[0].endsWith('.gz')) return response.json()
   const bytes = new Uint8Array(await response.arrayBuffer())
   // Some hosts send Content-Encoding: gzip, in which case fetch already decoded it.
   if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return JSON.parse(new TextDecoder().decode(bytes))

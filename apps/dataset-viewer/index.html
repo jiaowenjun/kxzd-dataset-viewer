@@ -41,7 +41,8 @@
           .then(r => r.ok ? r.json() : undefined).catch(() => undefined);
         directory.initialBucket = { bucket, entries };
         entries.then(rows => {
-          const href = rows?.find(e => e.page === page)?.fontCss;
+          const entry = rows?.find(e => e.page === page);
+          const href = entry?.fontCss;
           if (!href || !/-g[123]-[a-f0-9]{12}\.css$/.test(href)) return;
           const style = document.createElement("link");
           style.rel = "preload";
@@ -51,8 +52,10 @@
           font.rel = "preload";
           font.as = "font";
           font.crossOrigin = "anonymous";
-          // 旧版清单没有记录小字族名，分组文件仍使用原后缀。
-          const suffix = info.smallFontFamily === "KxzdWydSmall" ? "-KxzdWydSmall.woff2" : "-GujiSmall.woff2";
+          // 增量发布时，新分组可以覆盖旧清单的小字族名。
+          const family = entry.smallFontFamily ?? info.smallFontFamily;
+          const suffix = family === "KxzdWydSmall" ? "-KxzdWydSmall.woff2"
+            : family === "GujiWuyingdianPlane0" ? "-GujiWuyingdianPlane0.woff2" : "-GujiSmall.woff2";
           font.href = href.replace(/\.css$/, suffix);
           document.head.append(style, font);
         });

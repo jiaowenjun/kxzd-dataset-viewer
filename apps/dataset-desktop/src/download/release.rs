@@ -219,10 +219,18 @@ pub fn valid_revision(rev: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Read;
+
+    fn split_font_release() -> Result<Manifest> {
+        let data = include_bytes!("legacy/22bfa801e8803ed52211b29144f1f3a7e43387d9.json.gz");
+        let mut json = String::new();
+        flate2::read::GzDecoder::new(&data[..]).read_to_string(&mut json)?;
+        Manifest::parse(&json)
+    }
 
     #[test]
     fn upgrade_to_v005_only_allows_removing_the_three_song_fonts() -> Result<()> {
-        let target = Manifest::parse(include_str!("../modelscope.json"))?;
+        let target = split_font_release()?;
         let mut current = target.clone();
         current.version = "v0.0.4".into();
         for plane in ["0", "2", "f"] {
@@ -265,19 +273,11 @@ mod tests {
 
     #[test]
     fn replacing_wuyingdian_requires_both_new_fonts() -> Result<()> {
-        let current = Manifest::parse(include_str!("../modelscope.json"))?;
-        let mut target = current.clone();
-        target
-            .files
-            .retain(|f| !LEGACY_WYD.contains(&f.path.as_str()));
-        for path in WYD {
-            target.files.push(RemoteFile {
-                path: path.into(),
-                size: 1,
-                sha256: "a".repeat(64),
-            });
-        }
-        target.files.sort_by(|a, b| a.path.cmp(&b.path));
+        let current = split_font_release()?;
+        let target = Manifest::parse(include_str!("../modelscope.json"))?;
+        assert!(WYD
+            .iter()
+            .all(|p| target.files.iter().any(|f| f.path == *p)));
         check_assets(&current, &target)?;
         for path in [WYD[0], WYD[1], "fonts/SHA256SUMS"] {
             let mut incomplete = target.clone();

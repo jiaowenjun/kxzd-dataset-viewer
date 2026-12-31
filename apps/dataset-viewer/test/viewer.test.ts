@@ -1,5 +1,7 @@
 import { deepEqual, equal, rejects, throws } from 'node:assert/strict'
 import { test } from 'node:test'
+import { gzipSync } from 'node:zlib'
+import { readAnnotation } from '../src/catalog.ts'
 import { openingPage, pageDirectory, scanPath, viewerCoverageStatus, visiblePageDirectory, type PageEntry } from '../src/catalog.ts'
 import { originalQueue, checkedJpeg } from '../src/originals.ts'
 import { viewerCatalog } from '../scripts/viewer/prepare.ts'
@@ -28,6 +30,19 @@ test('local, offline and hosted viewers use the same catalog and preserve local 
   const different = { ...scan, sha256: 'other' }
   deepEqual(viewerCatalog({ pages: [different] }, sources).buckets.get(3), [different])
   throws(() => viewerCatalog({ pages: [{ ...preview, image: 'images/../wrong.webp' }] }, {}))
+})
+
+test('an incremental release refreshes only the revised annotation and its font group', async () => {
+  const revised = { ...preview, annotationRevision: 'a1b2', smallFontFamily: 'KxzdWydSmall' as const }
+  const site = viewerCatalog({ pages: [revised], smallFontFamily: 'GujiWuyingdianPlane0' }, { fonts: './' })
+  const entry = site.buckets.get(3)![0]
+  equal(entry.smallFontFamily, 'KxzdWydSmall')
+  equal(site.inject('<head></head>').includes('"smallFontFamily":"GujiWuyingdianPlane0"'), true)
+  equal(revised.annotation, preview.annotation)
+  equal(entry.annotation, preview.annotation + '?v=a1b2')
+  const doc = { transcription: '蓋關中語' }
+  const response = new Response(new Uint8Array(gzipSync(JSON.stringify(doc))))
+  deepEqual(await readAnnotation(response, entry.annotation!), doc)
 })
 
 test('collection images keep their dataset-relative path when a preview is available', () => {

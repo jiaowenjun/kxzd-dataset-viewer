@@ -28,6 +28,9 @@ export function viewerCatalog(index: DatasetIndex, sources: Sources) {
     const bucket = Math.floor(item.page / 100)
     const group = buckets.get(bucket) ?? []
     const entry = { ...item }
+    // 仅为换版的标注刷新浏览器缓存，保留清单中的磁盘路径供服务端使用。
+    if (entry.annotation && entry.annotationRevision)
+      entry.annotation += '?v=' + encodeURIComponent(entry.annotationRevision)
     // The manifest stores relative paths. Only expose them when this
     // installation includes fonts and the preview matches the scan.
     let fontCss = entry.fontCss

@@ -1,7 +1,7 @@
 {
-  "version": "v0.0.6",
-  "revision": "22bfa801e8803ed52211b29144f1f3a7e43387d9",
-  "base": "https://www.modelscope.cn/datasets/jiaowenjun/kxzd-ocr/resolve/22bfa801e8803ed52211b29144f1f3a7e43387d9",
+  "version": "v0.0.8",
+  "revision": "7bbc8d70acc8998a8be1e138901325941762418c",
+  "base": "https://www.modelscope.cn/datasets/jiaowenjun/kxzd-ocr/resolve/7bbc8d70acc8998a8be1e138901325941762418c",
   "files": [
     ["data/catalog.json",1576,"7ad49f34870b13c0a059643a13bf549c521d7c0516252cb2b47e30aa642af4c5"],
     ["data/丑集/README.md",195,"2e84b1f9e7912e93495056b9c4f2d70b47eaf30e9c50c35436db0c4ecd1c7b62"],
@@ -6142,7 +6142,7 @@
     ["data/寅集/images/03_0242_L.jpg",706751,"1521d51b83dcf489656806da513154d1eff2e0d83f6fd1774fcd6286010a073c"],
     ["data/寅集/images/03_0242_R.jpg",1442377,"8307a85636e8ec57bfaa40748fcb7cfb3ac2731c1a6eacf615cb8dac5589e119"],
     ["data/寅集/images/03_0243.jpg",1601913,"67560e8d5d4dc0648a86669cc464ff95bbb8d25f3af961fbcb602ba5385ff28c"],
-    ["data/寅集/images/metadata.jsonl",575877,"f52f369bda04be25972ffd33d6b67dbf109c2806d5328b70868abd8c3f63591c"],
+    ["data/寅集/images/metadata.jsonl",575877,"3d8c50328e8a152ca75aadb78692efe5d6ccdeeba6451deee20025e2231b56ba"],
     ["data/寅集/labels/annotations/kwyd-01308.json",49835,"bfd44a2af13d83487dc88a2c5c4d3e0e848c8e40c770110c87942bee1ce389b6"],
     ["data/寅集/labels/annotations/kwyd-01309.json",10088,"52e44748e6d5cfe9898713c525563b5ab62cccb4743e9486a757175da1b3df1b"],
     ["data/寅集/labels/annotations/kwyd-01310.json",267167,"72c04e5c03b2e41a467c9271f58635acbed2c471f11f68183f2bf81f31d47112"],
@@ -6225,7 +6225,7 @@
     ["data/寅集/labels/annotations/kwyd-01387.json",394913,"31e8d79d5b7289f95869f27dcd89ad27d28b2c3ca8b6312b13865420085c0e53"],
     ["data/寅集/labels/annotations/kwyd-01388.json",424710,"47f8845cf7e74f1a8973c570c67e8668ada7e5a2d59efbfb1fbf1eb9bb62fd5a"],
     ["data/寅集/labels/annotations/kwyd-01389.json",411274,"7af9f9cc477a548de3f8bb55dda4b8981bf8da14c92498538ab0c70f0dc14096"],
-    ["data/寅集/labels/annotations/kwyd-01390.json",424246,"6bb68a899073ed28eebd5034e90b31c314317ab688ded9ff3fb2380c090ea0d0"],
+    ["data/寅集/labels/annotations/kwyd-01390.json",424246,"0161abb4ed73dc8b928ad1d237050d97586add4801afba15129de1e47104db19"],
     ["data/寅集/labels/annotations/kwyd-01391.json",418352,"e4b751815f4e880ee18c70b5af30e1fe0648b5571d1b6f334ba701fc1bc753ec"],
     ["data/寅集/labels/annotations/kwyd-01392.json",417664,"a4827f21aef9ecd1c305aeea06d6cffd393105d0ceeec4b90e7d0dc219577886"],
     ["data/寅集/labels/annotations/kwyd-01393.json",413321,"607524bd308e4aeb1da713435d2f1ff67531bfe084d495df7ec815b6c9ce3619"],
@@ -6574,7 +6574,7 @@
     ["data/寅集/labels/annotations/kwyd-01778.json",406734,"0e94397efbf0e0f9dd8998a560b6f8eebc83b8f2f034a11e3addf2d8dd8ac98e"],
     ["data/寅集/labels/annotations/kwyd-01779.json",348229,"06e077be826ad0c982e2a1c00dc315fe1a5d1c41e118a26b0fef5116cdb0acce"],
     ["data/寅集/labels/coverage.json",7515,"bd0bc9e1d1214100d6b80e982af9b83f7829e3b4eff8664c0fd71bf2e650e856"],
-    ["data/寅集/manifest.json",160023,"e5514fa0c2441f809e9e324c504543c7c29866409c3c98dc3cf11fd697363b36"],
+    ["data/寅集/manifest.json",160023,"1f7879a789cfdc6f47c7c5820b3b32ab8960771acc4a0827a2742c8655e90756"],
     ["data/巳集/README.md",194,"1cf3a07f5febfff6b27aabf89d286ec363781f7f5647dc41181665981b76ba97"],
     ["data/巳集/images/06_0001.jpg",1670074,"0923403f6d632617c953b7f3142abfe7a4029bebd4d2bf502d4df597111f3dc1"],
     ["data/巳集/images/06_0002_L.jpg",1365850,"0e4ca78dc0c56f8f56fec3346f25dcdbfa32c8b04e4c5793800e463aa2ccc698"],
@@ -14537,11 +14537,10 @@
     ["data/酉集/labels/annotations/kwyd-06186.json",172417,"f030ba00c7c4111446fff1ba87bb60221b267edb26d4589b506d2c16c8d901e6"],
     ["data/酉集/labels/coverage.json",7116,"2e90df673eca75b7393995573dba7303047d6ace384792cb430b662349914321"],
     ["data/酉集/manifest.json",256995,"a9a4e37587660520cfbfe63cdceeb0f69df31fa8992ff632240ca730c4b94761"],
-    ["fonts/README.md",5460,"2e289ee8eaa6fdef7dc8b2530e1fb28b7e583529e394d24f42eb44db4552b7f8"],
-    ["fonts/SHA256SUMS",360,"ca66f533c17cd2f742c9019c4842fc0af73f6aace02a73bf5597898a93e4b0e8"],
+    ["fonts/README.md",8792,"ba172c6b3e2f0d6a44788f20401fb210852571156544e90adb6095c963235cd1"],
+    ["fonts/SHA256SUMS",170,"ec12cc655204021e2d303ac88e163e1f9532cf132b7b9a3c140a42014a918e8d"],
     ["fonts/guji-large.ttf",46664248,"62fb67a503082ec87c59c67d23d5a8d316f435034fc502e6d02b940af21f4d3c"],
-    ["fonts/guji-wuyingdian-plane0.ttf",23727956,"ee133cc8ec158b8d6e5ec2fd5a362faa2c052164c4578b60614b98d4f57bdb81"],
-    ["fonts/guji-wuyingdian-plane2.ttf",43937680,"ae83a471d5b703ccfd2340d2f2258b70606203434d7d8fa80e46c3a4513a72e4"],
-    ["fonts/guji-wuyingdian-planef.ttf",25006332,"d7b9975ce1528a543f3e0f001240b4d9493ec45c5e5572a509f0f2b2c046790d"]
+    ["fonts/kxzd-wyd-large.ttf",46664248,"62fb67a503082ec87c59c67d23d5a8d316f435034fc502e6d02b940af21f4d3c"],
+    ["fonts/kxzd-wyd-small.ttf",45176356,"ce4a93415886a455438296d8f8e9caf7e888a6b15426cc0fbacc30f1732d0981"]
   ]
 }

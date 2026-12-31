@@ -2,6 +2,19 @@
 
 康熙字典 OCR 数据集（kxzd-ocr-dataset）的版本历史。数据版本与查看器应用版本相互独立：数据集按 `v0.0.x` 打 Git 标签发布，查看器通过 `dataset.lock.json` 锁定所用快照。版本标签见 [GitHub · kxzd-ocr-dataset](https://github.com/jiaowenjun/kxzd-ocr-dataset)，数据托管在 [Hugging Face](https://huggingface.co/datasets/jiaowenjun/kxzd-ocr)（国外访问）与 [ModelScope](https://www.modelscope.cn/datasets/jiaowenjun/kxzd-ocr)（国内访问）。
 
+## v0.0.8（2026-12-31）
+
+源仓库提交 `0b1d7c7e8b32df57dd44a9d1abe23ffee2ae7933`，Hugging Face revision `1c0b73e49c2bcdd1a7b3e01824b1736c648dbe52`，ModelScope revision `7bbc8d70acc8998a8be1e138901325941762418c`。
+
+- 小字只发布合并版 `kxzd-wyd-small.ttf`，移除旧版三分面字体。两份正式字体、扫描图及标注沿用 v0.0.7。
+
+## v0.0.7（2026-12-31）
+
+源仓库提交 `4b55978daf104a353532ef2ce7b20b3617ef09f0`，Hugging Face revision `44ef78dc6493ac4e82415f994a4e2eed1bc6b319`，ModelScope revision `f1776123a43aa669d9188922e46d05b54da79f62`。
+
+- 寅集第 1390 页「蓋關屮語」校为「蓋關中語」，寅集版本升至 1.0.5。
+- 大字改名为 `kxzd-wyd-large.ttf`，小字合并为 `kxzd-wyd-small.ttf`，依未集第 4661 页原刻修订小字「⺝」（U+2E9D）。
+
 ## v0.0.6（2026-12-30）
 
 源仓库提交 `d7ba21c941732234c5bc968fc603cbf8e7224669`，Hugging Face revision `d00e4c31b1b2a71efb464f339691e030f1cc2723`，ModelScope revision `22bfa801e8803ed52211b29144f1f3a7e43387d9`。
