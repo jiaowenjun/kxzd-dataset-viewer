@@ -1342,7 +1342,7 @@ mod tests {
         ));
         let router = app.router();
         let css = || async { text(send(&router, "GET", "/fonts.css").await).await };
-        assert_eq!(css().await.as_bytes(), LEGACY_FONT_CSS);
+        assert_eq!(css().await.as_bytes(), FONT_CSS);
 
         let dir = dataset(false);
         app.set_dataset_dir(dir.path().to_owned());
