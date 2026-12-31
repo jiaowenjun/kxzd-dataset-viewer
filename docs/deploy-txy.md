@@ -131,4 +131,6 @@ ssh txy 'systemctl start kxzd-list-assets.service && systemctl is-active kxzd-li
 
 为缩小原图裁片，在服务器上安装 Debian 的 `libjpeg-turbo-progs`，也可以将该包的 `jpegtran` 安装到 `/opt/kxzd-list-assets/runtime-v1/jpegtran` 并确保依赖库可用。生成器直接复制原图 JPEG 系数，保留边缘插值所需的像素。只有可见区域 RGB 逐字节一致、且文件更小时才选用 JPEG。缺少工具或校验未通过时继续用无损 WebP。浏览器加载 JPEG 失败时依次尝试 WebP 和整页原图。
 
+生僻字列表先下载字体 CSS，首帧后为打开详情留出 80 毫秒。若详情已开始加载，则等选区数据和原图就绪、关闭面板或等待约 2.5 秒后启用列表字体，已开始的字体下载不会被中断。勘误列表的字体较小，仍立即加载。
+
 验收时查看发布日志中的 `pixel-matched JPEG crops` 数量。两个列表的首条详情通常只需一份 `detail-*.json` 和一张 `.jpg`，无需单独请求 `catalog/`、`annotations/` 或 `page-fonts/`。检查勘误旧字、大小字共用的私用区码位、原图裁片和标题边框。阅读器仍使用完整标注和逐页字体。

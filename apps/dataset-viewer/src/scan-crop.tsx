@@ -1,3 +1,4 @@
+import { prioritizeDetail } from './list-font-priority'
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { selectionDistances, type CropBounds } from './proofread'
 import type { Polygon } from './scan-annotations'
@@ -66,18 +67,21 @@ export function ScanCrop({ source, cropUrl, jpeg, page, bounds, polygons, focus 
     }
     if (typeof source === 'string') {
       setFailed(false)
+      const resume = cropUrl ? prioritizeDetail() : undefined
       const image = new Image()
       image.decoding = 'async'
       // 新勘误在后台生成裁片前也可查看。缺图或尺寸不符时只回退一次。
       const original = () => {
+        resume?.()
         image.onload = () => draw(image)
         image.onerror = () => setFailed(true)
         image.src = source
       }
       function request(url: string, box: CropBounds, fallback: () => void) {
         image.onload = () => {
-          if (image.naturalWidth === box.width && image.naturalHeight === box.height) draw(image, box)
-          else fallback()
+          if (image.naturalWidth !== box.width || image.naturalHeight !== box.height) return fallback()
+          resume?.()
+          draw(image, box)
         }
         image.onerror = fallback
         image.src = url
@@ -88,7 +92,7 @@ export function ScanCrop({ source, cropUrl, jpeg, page, bounds, polygons, focus 
         if (jpeg) request(cropUrl.replace(/\.webp$/, '.jpg'), jpeg, webp)
         else webp()
       } else original()
-      return () => { image.onload = image.onerror = null }
+      return () => { resume?.(); image.onload = image.onerror = null }
     }
     const pane = source.current
     if (!pane) return

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
+import { prioritizeDetail } from './list-font-priority'
 import { readDetailSlice } from './detail-data'
 import { detailFontName, hasListAssets } from './list-assets'
 
@@ -41,6 +42,7 @@ export function useDetailFonts(id: string | undefined, matches: (detail: Detail)
 
   const candidate = !file ? null : result?.file === file ? result.detail : undefined
   const ready = candidate && !matches(candidate) ? null : candidate
+  useLayoutEffect(() => ready === undefined ? prioritizeDetail() : undefined, [ready])
   useLayoutEffect(() => {
     if (!ready) return
     for (const face of ready.faces) document.fonts.add(face)
