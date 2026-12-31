@@ -684,6 +684,133 @@ async fn installed_annotations_drive_offline_search_and_contents() {
     );
 }
 
+// 这些基线曾随不保存内嵌清单的客户端发布。摘要覆盖按原顺序序列化的所有
+// RemoteFile，防止只改版本号或套用另一版的文件校验值。
+#[test]
+fn old_bundled_revisions_are_resolved_offline_without_touching_the_book() -> Result<()> {
+    let (d, _home) = downloader(Manifest::parse(include_str!("../modelscope.json"))?);
+    let dir = &d.default_dir;
+    fs::create_dir_all(dir)?;
+    for (version, revision, digest) in [
+        (
+            "v0.0.2",
+            "65d464d801aa18b6dad066b70574be8d9b7ee1f4",
+            "0bf9dce0dcc89a3dd21a0f0cf5bc0c11da14c79ab830e61e6ecf0e260c4766d3",
+        ),
+        (
+            "v0.0.5",
+            "65cc36e1dbf1816e6461b45d113baa788dea309f",
+            "5b0df6bcc094a1f11a6e9b45371249f1f1dd205eac7f8e7b7638fad151985b00",
+        ),
+        (
+            "v0.0.6",
+            "22bfa801e8803ed52211b29144f1f3a7e43387d9",
+            "1d10b80f984f02a8c3294e0c6c64f433fc39aa04874323d85c818e7d5b466322",
+        ),
+    ] {
+        Record {
+            revision: revision.into(),
+            state: State::Paused,
+            ..Default::default()
+        }
+        .save(dir)?;
+        let before = fs::read(dir.join(RECORD))?;
+        let m = d.installed(dir)?;
+        assert_eq!(m.revision, revision);
+        assert_eq!(m.version, version);
+        assert_eq!(m.base, release::base(revision));
+        assert_eq!(
+            format!("{:x}", Sha256::digest(serde_json::to_vec(&m.files)?)),
+            digest
+        );
+        assert_eq!(d.installed_version(dir).as_deref(), Some(version));
+        let status = d.status();
+        assert_eq!(status.version, version);
+        assert_eq!(status.record.state, State::Paused);
+        assert!(!status.ready);
+        assert_eq!(fs::read_dir(dir)?.count(), 1);
+        assert_eq!(fs::read(dir.join(RECORD))?, before);
+    }
+    Ok(())
+}
+
+#[test]
+fn missing_unknown_or_invalid_local_manifest_does_not_claim_the_bundled_version() -> Result<()> {
+    let (d, _home) = downloader(Manifest::parse(include_str!("../modelscope.json"))?);
+    let dir = &d.default_dir;
+    fs::create_dir_all(dir)?;
+    let check = |revision: &str| -> Result<()> {
+        Record {
+            revision: revision.into(),
+            state: State::Done,
+            ..Default::default()
+        }
+        .save(dir)?;
+        let status = d.status();
+        assert_eq!(status.record.state, State::Missing);
+        assert!(status.record.error.is_some());
+        assert!(status.version.is_empty());
+        assert!(d.installed_version(dir).is_none());
+        Ok(())
+    };
+    check(&"a".repeat(40))?;
+    let revision = "65cc36e1dbf1816e6461b45d113baa788dea309f";
+    let path = dir.join(format!(".kxzd-manifest-{revision}.json"));
+    fs::write(&path, "broken")?;
+    check(revision)?;
+    replace(&path, d.manifest.as_ref())?;
+    check(revision)?;
+    #[cfg(unix)]
+    {
+        fs::remove_file(&path)?;
+        std::os::unix::fs::symlink(dir.join("absent"), &path)?;
+        check(revision)?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn bundled_download_survives_a_change_of_app_baseline_without_network_requests() {
+    let mut first = sample().await;
+    first.manifest.version = "v1.0.0".into();
+    let (d, _home) = downloader(first.manifest.clone());
+    d.start(None, Some(vec!["子集".into()])).await.unwrap();
+    assert_eq!(settle(&d).await.record.state, State::Done);
+    let mut next = sample().await;
+    next.manifest.revision = "b".repeat(40);
+    next.manifest.version = "v1.0.1".into();
+    first.requests.lock().unwrap().clear();
+    let upgraded = Arc::new(
+        Downloader::with(
+            next.manifest,
+            d.config_dir.clone(),
+            d.default_dir.clone(),
+            Duration::ZERO,
+            false,
+        )
+        .unwrap(),
+    );
+    upgraded.resume_on_launch().await;
+    let status = upgraded.status();
+    assert_eq!(status.version, "v1.0.0");
+    assert_eq!(status.record.revision, first.manifest.revision);
+    assert_eq!(status.record.state, State::Done);
+    assert_eq!(status.record.completed, ["字体", "子集"]);
+    assert!(status.ready);
+    assert!(first.requests.lock().unwrap().is_empty());
+    assert!(next.requests.lock().unwrap().is_empty());
+    upgraded
+        .start(None, Some(vec!["丑集".into()]))
+        .await
+        .unwrap();
+    assert_eq!(
+        settle(&upgraded).await.record.completed,
+        ["字体", "子集", "丑集"]
+    );
+    assert_eq!(first.ranges("data/丑集/manifest.json"), [None]);
+    assert!(next.requests.lock().unwrap().is_empty());
+}
+
 #[tokio::test]
 async fn update_only_changes_installed_files_and_persists_for_future_batches() {
     let first = sample().await;

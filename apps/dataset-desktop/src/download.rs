@@ -625,7 +625,7 @@ impl Downloader {
                 local_only || release::number(v).ok() > release::number(&manifest.version).ok()
             })
             .unwrap_or_else(|| {
-                if local_only {
+                if local_only || record.state == State::Missing {
                     String::new()
                 } else {
                     manifest.version.clone()

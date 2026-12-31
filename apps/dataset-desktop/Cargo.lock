@@ -2115,6 +2115,7 @@ dependencies = [
  "anyhow",
  "axum",
  "fastrand",
+ "flate2",
  "fs4",
  "httpdate",
  "mime_guess",

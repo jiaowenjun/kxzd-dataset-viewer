@@ -12,6 +12,7 @@ tauri-build = { version = "2", features = [] }
 anyhow = "1"
 axum = "0.8"
 fastrand = "2"
+flate2 = "1"
 fs4 = "1"
 httpdate = "1"
 mime_guess = "2"

@@ -66,6 +66,8 @@
 
 新版文件和检索索引先写入同卷暂存目录。校验完成后才替换，并以 `.kxzd-modelscope.json` 的原子写入作为完成标记。若切换时意外退出，启动后按事务编号恢复旧文件或清理备份。请保留下载目录下的 `.kxzd-*` 文件和目录。
 
+下载与更新在提交记录前都会把清单保存为 `.kxzd-manifest-<完整提交号>.json`，包括与应用内嵌版本相同的清单。旧客户端可能没有保存随应用分发的 v0.0.2、v0.0.5 或 v0.0.6 清单。遇到这些目录时，应用按下载记录中的完整提交号离线读取对应的内嵌清单。打开下载器不会补写数据目录或重新下载。若本地清单损坏、提交号不匹配或无法识别，下载器会保留原文件并报错。
+
 ### 应用自身的自动更新
 
 「文件 › 检查应用更新…」和启动约 5 秒后的静默自检检查 App 自身的版本（`src/updater.rs`，tauri-plugin-updater）。它与数据集更新是两套互不相干的机制：应用更新只替换桌面程序和内嵌的查看器资源，不改动用户选择的数据集目录、下载记录和 ModelScope 数据文件。
@@ -151,7 +153,7 @@ make app       # 构建共享查看器，再产出 .app 与 .dmg
 - 测试用 `pnpm --dir apps/dataset-desktop test`。Rust 测试用本地 HTTP 服务模拟断线、无响应、持续低速、限流、暂停、Range 应答、错误长度、摘要损坏与重复下载。
 - 启动检查：`node apps/dataset-desktop/scripts/smoke.mjs <可执行文件>` 验证 Web 首页、在线资源、本地优先读取、下载续传，以及未下载分集继续在线读取。App 只能有一个实例在运行，跑它之前先退出已经开着的。
 - 发布兼容格式的新数据时，在 ModelScope 的 `jiaowenjun/kxzd-ocr` 完成 `data/` 和 `fonts/` 发布，在同一提交或最后一次提交更新根目录 `README.md`。保留独立一行以 `数据版本 [v0.0.3](https://github.com/jiaowenjun/kxzd-ocr-dataset/tree/v0.0.3)` 开头，两处版本号同步递增。App 只在检查时查询 master 上该文件的最后提交，以此固定卡片、文件树和下载地址，忽略尚未更新版本的中间提交。校验脚本可运行 `cargo test --locked official_release -- --ignored --nocapture`。无需修改 App 版本、重新打包或替换内嵌清单。
-- `node apps/dataset-desktop/scripts/index-modelscope.mjs <40位提交号> <v主.次.补丁>` 仅用于重建兼容基线。替换基线前需保留旧下载记录的识别和默认目录迁移逻辑。Web 构建仍按 `dataset.lock.json` 固定输入。
+- `node apps/dataset-desktop/scripts/index-modelscope.mjs <40位提交号> <v主.次.补丁>` 仅用于重建兼容基线。脚本会在替换上述旧基线前将原始 JSON 压缩到 [src/download/legacy](src/download/legacy)，需要与基线一同提交。目录中的 v0.0.2 和 v0.0.5 清单分别来自本仓库 `eeb93f1` 和 `73b1553` 中的 `src/modelscope.json`。运行 `cargo test --locked old_bundled_revisions` 检查历版文件路径、大小和摘要。Web 构建仍按 `dataset.lock.json` 固定输入。
 - 最低系统版本 macOS 13.3（查看器用到 `DecompressionStream`）。`make app` 默认做 ad-hoc 签名（`codesign --verify` 可通过），本机可直接运行；设置环境变量 `APPLE_SIGNING_IDENTITY` 改用开发者证书。分发给他人的 dmg 还需要 Developer ID 签名与公证。
 
 ### Windows 版

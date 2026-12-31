@@ -1,6 +1,30 @@
 //! 检查只读元数据。更新先写同卷暂存目录，下载记录的原子替换是提交点。
 use super::{manifest::NAMES, reader, release, transfer, *};
 use std::collections::{HashMap, HashSet};
+use std::io::Read;
+
+// 旧客户端不会为当时的内嵌版本保存清单。只在本地文件缺失时，按完整提交号
+// 取回原版清单，避免用当前版本的校验值判断旧文件或触发联网下载。
+#[derive(rust_embed::RustEmbed)]
+#[folder = "src/download/legacy/"]
+struct LegacyManifests;
+
+fn read_manifest(dir: &Path, revision: &str) -> Result<Manifest> {
+    let path = cache_path(dir, revision)?;
+    ensure!(!path.is_symlink(), "清单路径不可用");
+    let json = match fs::read_to_string(path) {
+        Ok(json) => json,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {
+            let file = LegacyManifests::get(&format!("{revision}.json.gz"))
+                .with_context(|| format!("找不到已安装数据的版本清单（{revision}）"))?;
+            let mut json = String::new();
+            flate2::read::GzDecoder::new(file.data.as_ref()).read_to_string(&mut json)?;
+            json
+        }
+        Err(err) => return Err(err).context("读取已安装数据的版本清单失败"),
+    };
+    Manifest::parse(&json)
+}
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -40,9 +64,7 @@ impl Downloader {
         if let Some(m) = cache.as_ref().filter(|m| m.revision == record.revision) {
             return Ok(m.clone());
         }
-        let path = cache_path(dir, &record.revision)?;
-        ensure!(!path.is_symlink(), "清单路径不可用");
-        let m = Manifest::parse(&fs::read_to_string(path).context("找不到已安装数据的版本清单")?)?;
+        let m = read_manifest(dir, &record.revision)?;
         ensure!(
             m.revision == record.revision
                 && (m.base == release::base(&m.revision)
@@ -57,10 +79,10 @@ impl Downloader {
     }
 
     pub(super) fn save_manifest(&self, dir: &Path, m: &Manifest) -> Result<()> {
-        if m.revision != self.manifest.revision {
-            replace(&cache_path(dir, &m.revision)?, m)?;
-        }
-        Ok(())
+        // 应用升级可能替换内嵌清单，提交下载记录前必须固定对应版本。
+        let path = cache_path(dir, &m.revision)?;
+        ensure!(!path.is_symlink(), "清单路径不可用");
+        replace(&path, m)
     }
 
     pub(super) fn idle(&self) -> Result<()> {
