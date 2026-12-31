@@ -11,6 +11,7 @@ import {
 import { MatrixPage } from './renderer/MatrixPage'
 import type { PageLayout } from './renderer/page-layout'
 import { hasListAssets, scanCropName } from './list-assets'
+import type { JpegCrop } from './progressive-jpeg'
 import { ScanCrop } from './scan-crop'
 import type { Polygon, ScanAnnotations } from './scan-annotations'
 import { tocForDirectory, tocPlace, type TocPlace } from './toc'
@@ -22,7 +23,7 @@ import './selection-crops.css'
 
 type CropPage = {
   data: ScanAnnotations
-  jpeg?: CropBounds
+  jpeg?: JpegCrop
   scan: RefObject<HTMLElement | null> | string
   location: TocPlace & { headword?: string }
 }

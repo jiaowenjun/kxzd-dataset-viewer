@@ -163,6 +163,45 @@ def build_details(site, dest, view, job):
     print(view, len(job['details']), 'detail fonts', flush=True)
 
 
+# 200 KB/s 下，100 KB 的裁片仅传输就要半秒。预览取同一文件已到达的完整扫描段。
+PROGRESSIVE_THRESHOLD = 100_000
+PREVIEW_BUDGET = 56_000
+
+
+def preview_boundary(data):
+    # jpegtran -copy none 不带 APP 负载。扫描数据中的 FF 会转义为 FF00。
+    # 下一次 SOS 之前结束，再加 EOI 就能单独解码。不采用只有 DC 的模糊底图。
+    scans = [m.start() for m in re.finditer(b'\xff\xda', data)]
+    return max((n for n in scans[2:] if n <= PREVIEW_BUDGET), default=None)
+
+
+def progressive_crop(jpeg):
+    size = jpeg.stat().st_size
+    if size < PROGRESSIVE_THRESHOLD:
+        return
+    path = jpeg.with_suffix('.progressive.jpg')
+    try:
+        if path.is_file():
+            data = path.read_bytes()
+        else:
+            data = subprocess.run(['jpegtran', '-copy', 'none', '-progressive', str(jpeg)],
+                                  stdout=subprocess.PIPE, check=True, timeout=20).stdout
+        boundary = preview_boundary(data)
+        if not boundary or len(data) > size or not data.endswith(b'\xff\xd9'):
+            return
+        with Image.open(BytesIO(data[:boundary] + b'\xff\xd9')) as preview:
+            preview.load()
+            with Image.open(jpeg) as original, Image.open(BytesIO(data)) as full:
+                if (not full.info.get('progressive') or preview.size != full.size or full.size != original.size
+                        or full.convert('RGB').tobytes() != original.convert('RGB').tobytes()):
+                    return
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return
+    if not path.is_file():
+        publish(path, data)
+    return dict(preview=boundary, size=len(data))
+
+
 def build_crop(site, dest, spec):
     webp = dest / spec['file']
     jpeg = webp.with_suffix('.jpg')
@@ -219,6 +258,13 @@ if __name__ == '__main__':
     for view, job in json.load(sys.stdin).items():
         build_fonts(dest, sources, view, job)
         crops = {spec['file']: build_crop(root, dest, spec) for spec in job['crops']}
+        for name, box in crops.items():
+            if box:
+                progressive = progressive_crop((dest / name).with_suffix('.jpg'))
+                if progressive:
+                    box['progressive'] = progressive
+        print(view, sum(bool(box and 'progressive' in box) for box in crops.values()),
+              'progressive JPEG crops', flush=True)
         for detail in job['details']:
             jpeg = crops[detail['slice']['crop']]
             if jpeg:

@@ -1,7 +1,8 @@
 import { pageId, type PageEntry } from './catalog.ts'
 import { scanCropName } from './list-assets.ts'
 import type { CellSpan, OcrRange } from './ocr-selection.ts'
-import { selectionGeometry, selectionRendering, type CropBounds } from './proofread.ts'
+import { selectionGeometry, selectionRendering } from './proofread.ts'
+import type { JpegCrop } from './progressive-jpeg.ts'
 import type { PageLayout } from './renderer/page-layout.ts'
 import { matchesScan, type ScanAnnotations } from './scan-annotations.ts'
 
@@ -17,7 +18,7 @@ export type DetailSlice = {
   crop: string
   original?: string
   location?: { volume?: string; radical?: string; headword?: string }
-  jpeg?: CropBounds
+  jpeg?: JpegCrop
 }
 
 export function makeDetailSlice(id: string, dataset: string, entry: PageEntry, data: ScanAnnotations,

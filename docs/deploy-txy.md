@@ -134,3 +134,11 @@ ssh txy 'systemctl start kxzd-list-assets.service && systemctl is-active kxzd-li
 生僻字列表先下载字体 CSS，首帧后为打开详情留出 80 毫秒。若详情已开始加载，则等选区数据和原图就绪、关闭面板或等待约 2.5 秒后启用列表字体，已开始的字体下载不会被中断。勘误列表的字体较小，仍立即加载。
 
 验收时查看发布日志中的 `pixel-matched JPEG crops` 数量。两个列表的首条详情通常只需一份 `detail-*.json` 和一张 `.jpg`，无需单独请求 `catalog/`、`annotations/` 或 `page-fonts/`。检查勘误旧字、大小字共用的私用区码位、原图裁片和标题边框。阅读器仍使用完整标注和逐页字体。
+
+### 大裁片渐进预览
+
+普通 JPEG 达到 100,000 字节时，生成器还会尝试用 `jpegtran -progressive` 调整扫描顺序，另存为 `*.progressive.jpg`。预览取前 56,000 字节内最后一个可独立解码的完整扫描边界，至少保留两个扫描段。只有预览能解码、完整 RGB 与旧 JPEG 相同且体积未增加时，详情包才包含 `slice.jpeg.progressive`，其中 `preview` 记录前缀长度，`size` 记录文件长度。原 JPEG 和 WebP 均保留。
+
+浏览器只请求一张渐进 JPEG。前缀补结束标记后用于预览，全部字节到齐后在原位置更新画布。缓存命中、数据一次读完时可直接显示完整图。关闭面板会中止读取。若仅预览解码失败，继续等待完整数据。若流中断、完整图解码失败或浏览器不支持流式预览，则使用普通 JPEG。
+
+验收时查看发布日志中的 `progressive JPEG crops` 数量。在生僻字第 1369 页测试慢速冷启动，检查主画布的 `data-quality` 从 `preview` 变为 `full`，最终画布与扫描原图对应区域逐像素一致。分开记录两次绘制后的可见时间，预览阶段不能计作原图完成。

@@ -6,14 +6,14 @@ import type { PuaOccurrence } from './pua-query'
 import type { ScanAnnotations } from './scan-annotations'
 import { SelectionCrops } from './selection-crops'
 import { useUiText } from './ui-locale'
-import type { CropBounds } from './proofread'
+import type { JpegCrop } from './progressive-jpeg'
 import { loadDirectory, usePageFonts } from './use-page-directory'
 import { useDetailFonts } from './use-detail-fonts'
 
 type PuaCropPage = {
   data: ScanAnnotations
   entry: PageEntry
-  jpeg?: CropBounds
+  jpeg?: JpegCrop
 }
 
 function PuaCropAlert() {

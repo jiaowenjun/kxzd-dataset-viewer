@@ -1,5 +1,6 @@
 import { prioritizeDetail } from './list-font-priority'
 import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { drawProgressive, supportsPreview, type JpegCrop } from './progressive-jpeg'
 import { selectionDistances, type CropBounds } from './proofread'
 import type { Polygon } from './scan-annotations'
 import type { Size } from './scan-zoom'
@@ -35,7 +36,7 @@ function scanMask(polygons: Polygon[], bounds: CropBounds, unit: number) {
 export function ScanCrop({ source, cropUrl, jpeg, page, bounds, polygons, focus }: {
   source: string | RefObject<HTMLElement | null>
   cropUrl?: string
-  jpeg?: CropBounds
+  jpeg?: JpegCrop
   page: Size
   bounds: CropBounds
   polygons: Polygon[]
@@ -50,15 +51,16 @@ export function ScanCrop({ source, cropUrl, jpeg, page, bounds, polygons, focus 
     ? scanMask(polygons, bounds, unit) : undefined, [polygons, bounds, unit, focus])
 
   useLayoutEffect(() => {
-    function draw(image: HTMLImageElement, cropped?: CropBounds) {
-      const sx = cropped ? 1 : image.naturalWidth / page.width
-      const sy = cropped ? 1 : image.naturalHeight / page.height
+    function draw(image: HTMLImageElement | ImageBitmap, cropped?: CropBounds, quality: 'preview' | 'full' = 'full') {
+      const sx = !cropped && 'naturalWidth' in image ? image.naturalWidth / page.width : 1
+      const sy = !cropped && 'naturalHeight' in image ? image.naturalHeight / page.height : 1
       const w = bounds.width * sx
       const h = bounds.height * sy
       for (const target of [canvas.current, blur.current]) {
         if (!target) continue
         // 模糊层无需保留整页分辨率。
         const scale = target === blur.current ? Math.min(1, 800 / Math.max(w, h)) : 1
+        target.dataset.quality = quality
         target.width = Math.ceil(w * scale)
         target.height = Math.ceil(h * scale)
         target.getContext('2d')?.drawImage(image, cropped ? bounds.x - cropped.x : bounds.x * sx, cropped ? bounds.y - cropped.y : bounds.y * sy, w, h,
@@ -68,9 +70,10 @@ export function ScanCrop({ source, cropUrl, jpeg, page, bounds, polygons, focus 
     if (typeof source === 'string') {
       setFailed(false)
       const resume = cropUrl ? prioritizeDetail() : undefined
+      let stream: AbortController | undefined
       const image = new Image()
       image.decoding = 'async'
-      // 新勘误在后台生成裁片前也可查看。缺图或尺寸不符时只回退一次。
+      // 渐进图不可用时仍可依次使用普通 JPEG、WebP 和整页扫描。
       const original = () => {
         resume?.()
         image.onload = () => draw(image)
@@ -89,10 +92,26 @@ export function ScanCrop({ source, cropUrl, jpeg, page, bounds, polygons, focus 
       if (cropUrl) {
         image.fetchPriority = 'high'
         const webp = () => request(cropUrl, bounds, original)
-        if (jpeg) request(cropUrl.replace(/\.webp$/, '.jpg'), jpeg, webp)
-        else webp()
+        const standard = () => jpeg ? request(cropUrl.replace(/\.webp$/, '.jpg'), jpeg, webp) : webp()
+        if (jpeg && supportsPreview(jpeg)) {
+          stream = new AbortController()
+          const { signal } = stream
+          const url = cropUrl.replace(/\.webp$/, '.progressive.jpg')
+          void drawProgressive(url, jpeg, signal, (bitmap, quality) => {
+            if (quality === 'full') resume?.()
+            draw(bitmap, jpeg, quality)
+          }).catch(() => {
+            if (signal.aborted) return
+            stream?.abort()
+            standard()
+          })
+        } else standard()
       } else original()
-      return () => { resume?.(); image.onload = image.onerror = null }
+      return () => {
+        stream?.abort()
+        resume?.()
+        image.onload = image.onerror = null
+      }
     }
     const pane = source.current
     if (!pane) return
