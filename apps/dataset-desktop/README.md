@@ -75,6 +75,7 @@
 
 - 更新清单默认按序回退：Gitee 国内源 `https://gitee.com/jiaowenjun/kxzd-dataset-viewer/raw/app-latest/latest.json`（发布脚本把下载直链改写成 Gitee 附件后推 `app-latest` 孤儿分支）优先，GitHub Release 的 `latest/download/latest.json` 兜底。联调可用 `KXZD_UPDATER_URL` 覆盖为单端点。
 - 发现新版本后自动后台下载，minisign 签名校验（`updater.pubkey` 编入二进制；私钥在 `~/.tauri-keys/kxzd-dataset-updater.key`，丢失即无法再推送更新，务必备份）通过后弹窗提示。选择「立即重启更新」后安装并重启；选择「稍后」可继续使用当前版本，本次运行中从菜单检查应用更新可直接安装已下载的更新包。自动检查或下载失败仅记录日志，手动操作失败会弹窗提示。
+- 确认安装时，应用在配置目录的 `pending-app-update` 中记录目标版本。重启后，主窗口创建完成且实际运行版本与记录一致时，弹窗提示「更新成功」，显示「已更新到最新版 v0.x.x」。记录只在下次启动时核对一次。首次安装、普通启动和数据集更新不会触发提示。
 - macOS 更新下载 `.app.tar.gz` 替换应用，Windows 静默重放 NSIS 安装包（对 `x64-setup.exe` 本体做 minisign 签名）。DMG 只用于首次安装，不进更新清单。
 
 ### 下载数据集

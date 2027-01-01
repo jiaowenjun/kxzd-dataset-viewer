@@ -27,7 +27,7 @@ use rust_embed::RustEmbed;
 use server::{Assets, BoxFuture, Server};
 use std::{borrow::Cow, path::PathBuf, sync::Arc};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 #[cfg(not(target_os = "macos"))]
 use tauri_plugin_dialog::MessageDialogKind;
@@ -85,7 +85,6 @@ fn main() {
                 .pubkey(include_str!("../updater.pubkey").to_string())
                 .build(),
         )
-        .manage(updater::UpdateState::default())
         .on_menu_event(|app, event| match event.id().as_ref() {
             "download-dataset" => {
                 if let Some(window) = app.get_webview_window("main") {
@@ -159,6 +158,7 @@ fn main() {
                 pick,
             ));
 
+            app.manage(updater::UpdateState::new(config_dir.clone()));
             let menu = build_menu(&handle)?;
             app.set_menu(menu)?;
             server.set_listener({
@@ -185,17 +185,15 @@ fn main() {
                 }
             });
 
-            create_main_window(&handle, &server.url())?;
-
-            // 启动后静默自检应用更新（手动检查走「文件 › 检查应用更新…」）
-            updater::spawn_silent_check(handle.clone());
+            let window = create_main_window(&handle, &server.url())?;
+            updater::on_startup(&window);
             Ok(())
         })
         .run(tauri::generate_context!())
         .expect("运行康熙字典数据集查看器失败");
 }
 
-fn create_main_window(handle: &AppHandle, url: &str) -> tauri::Result<()> {
+fn create_main_window(handle: &AppHandle, url: &str) -> tauri::Result<WebviewWindow> {
     // 启动地址带 view=reader：由查看器凭 localStorage 上次进度决定是否进阅读页（main.tsx），
     // 与返回键的裸 URL（渲染主页）区分开——启动要恢复阅读页、返回要回主页，地址必须不同。
     let url: tauri::Url = format!("{url}?view=reader")
@@ -208,7 +206,7 @@ fn create_main_window(handle: &AppHandle, url: &str) -> tauri::Result<()> {
         .center()
         .build()?;
     tracing::info!("主窗口已创建: {:?}", window.inner_size()?);
-    Ok(())
+    Ok(window)
 }
 
 /// 原生菜单：标准编辑项、下载和更新入口。
