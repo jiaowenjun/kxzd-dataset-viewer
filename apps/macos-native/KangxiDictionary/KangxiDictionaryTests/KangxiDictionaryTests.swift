@@ -1,0 +1,86 @@
+//
+//  KangxiDictionaryTests.swift
+//  KangxiDictionaryTests
+//
+//  Created by 焦文均 on 2027/1/1.
+//
+
+import Foundation
+import Testing
+@testable import KangxiDictionary
+
+struct KangxiDictionaryTests {
+    @Test func volumeAndRadicalStartPages() throws {
+        let roots = ContentsNode.build(from: [
+            (310, "{子集上 一}"),
+            (312, "{子集上 一部 一}"),
+            (314, "{子集上 一部 二}"),
+            (330, "{子集上 丨部 一畫 二畫 十}"),
+            (398, "{子集中 一}"),
+            (400, "{子集中 人部 一}"),
+        ])
+        let root = try #require(roots.first)
+        let first = try #require(root.children.first)
+        #expect(root.title == "子集")
+        #expect(root.page == 310)
+        #expect(root.id != first.id)
+        #expect(root.children.map(\.page) == [310, 398])
+        #expect(first.children.map(\.title) == ["一部", "丨部"])
+        #expect(first.children.map(\.page) == [312, 330])
+        let match = try #require(root.matching("人部"))
+        #expect(match.children.map(\.title) == ["子集中"])
+        let target = try #require(match.children.first?.children.first)
+        let path = try #require(root.path(to: target.id))
+        #expect(path.map(\.title) == ["子集", "子集中", "人部"])
+    }
+
+    @Test func supplementsUseSeparateRoots() {
+        let roots = ContentsNode.build(from: [
+            (7390, "{補遺總目 一}"),
+            (7414, "{子集補遺 一}"),
+            (7536, "{備考總目 一}"),
+            (7564, "{子集備考 一}"),
+        ])
+        #expect(roots.map(\.title) == ["補遺", "備考"])
+        #expect(roots.map(\.page) == [7390, 7536])
+        #expect(roots.last?.children.last?.title == "子集備考")
+    }
+
+    @Test func radicalVariantsShareOneEntry() throws {
+        let roots = ContentsNode.build(from: [
+            (1408, "{寅集上 𡯁部 一}"),
+            (1410, "{寅集上 尢部 二}"),
+        ])
+        let volume = try #require(roots.first?.children.first)
+        #expect(volume.children.map(\.title) == ["尢部"])
+    }
+
+    @Test func scanLookupUsesManifestPages() throws {
+        let root = URL(fileURLWithPath: "/fixture", isDirectory: true)
+        let volume = Volume(id: "buyi", name: "補遺", order: 13, manifest: "補遺/manifest.json")
+        let pages = try JSONDecoder().decode([CollectionManifest.Page].self, from: Data("""
+        [
+          {"page":7390,"page_id":"kwyd-07390","image_status":"not_available","image":null},
+          {"page":7536,"page_id":"kwyd-07536","image_status":"available",
+           "image":{"path":"images/13_0077_L.jpg","width":1899,"height":3261,"sha256":"sample"}}
+        ]
+        """.utf8))
+        let collection = LocalCollection(
+            volume: volume, folder: root.appending(path: "data/補遺"), pages: pages, withoutAnnotation: []
+        )
+        let dataset = LocalDataset(root: root, collections: [collection], skipped: [])
+        let page = try #require(dataset.page(7536))
+        let scan = try #require(page.entry.image)
+        let url = try #require(DatasetService.relativeFile(scan.path, in: page.folder))
+        #expect(url.path.hasSuffix("/data/補遺/images/13_0077_L.jpg"))
+        #expect(dataset.page(7390)?.entry.image?.path == nil)
+        #expect(dataset.page(7535)?.entry.page == nil)
+    }
+
+    @Test func invalidScanPathsAreRejected() {
+        let folder = URL(fileURLWithPath: "/fixture/data/子集", isDirectory: true)
+        for path in ["", "/other.jpg", "../other.jpg", "images/../other.jpg", "images\\page.jpg"] {
+            #expect(DatasetService.relativeFile(path, in: folder) == nil)
+        }
+    }
+}

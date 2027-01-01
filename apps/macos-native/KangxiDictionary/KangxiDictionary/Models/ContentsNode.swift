@@ -1,0 +1,65 @@
+import Foundation
+
+nonisolated struct ContentsNode: Identifiable, Sendable {
+    enum Level: String, Sendable {
+        case collection, volume, radical
+    }
+
+    let level: Level
+    let title: String
+    let page: Int
+    var children: [ContentsNode] = []
+
+    // 集和首卷常常同页。集的 ID 在后台读完卷首标注后也应保持不变。
+    var id: String {
+        level == .collection ? "collection-\(title)" : "\(level.rawValue)-\(page)"
+    }
+
+    func path(to target: ID) -> [ContentsNode]? {
+        if id == target { return [self] }
+        for child in children {
+            if let trail = child.path(to: target) { return [self] + trail }
+        }
+        return nil
+    }
+
+    func matching(_ query: String) -> ContentsNode? {
+        if query.isEmpty || title.localizedStandardContains(query) { return self }
+        let matches = children.compactMap { $0.matching(query) }
+        guard !matches.isEmpty else { return nil }
+        return ContentsNode(level: level, title: title, page: page, children: matches)
+    }
+
+    /// 按清单页序合并连续的鱼尾栏题名。卷首页通常只有卷名，没有部首。
+    static func build(from registers: [(page: Int, text: String)]) -> [ContentsNode] {
+        var roots: [ContentsNode] = []
+        for (page, text) in registers {
+            let parts = text.split { $0.isWhitespace || $0 == "{" || $0 == "}" }
+            guard let first = parts.first else { continue }
+            let title = String(first)
+            let supplement = ["補遺", "備考"].first { title.contains($0) }
+            guard supplement != nil || title.hasSuffix("集上")
+                    || title.hasSuffix("集中") || title.hasSuffix("集下") else { continue }
+            let collection = supplement ?? String(title.dropLast())
+
+            if roots.last?.title != collection {
+                roots.append(ContentsNode(level: .collection, title: collection, page: page))
+            }
+            let i = roots.count - 1
+            if roots[i].children.last?.title != title {
+                roots[i].children.append(ContentsNode(level: .volume, title: title, page: page))
+            }
+            guard supplement == nil,
+                  let part = parts.dropFirst().first(where: { $0.hasSuffix("部") }) else { continue }
+            // 目录采用总目的部首字形。
+            let radical = part == "𡯁部" ? "尢部" : String(part)
+            let j = roots[i].children.count - 1
+            if roots[i].children[j].children.last?.title != radical {
+                roots[i].children[j].children.append(
+                    ContentsNode(level: .radical, title: radical, page: page)
+                )
+            }
+        }
+        return roots
+    }
+}
