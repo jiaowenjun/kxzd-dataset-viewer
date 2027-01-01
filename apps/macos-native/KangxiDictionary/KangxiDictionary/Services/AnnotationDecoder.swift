@@ -151,13 +151,21 @@ nonisolated enum AnnotationDecoder {
 
         // 字格以占用的 cell 为准。空格、墨迹轮廓及圆圈本身都不作为字格。
         var cells: [String: Region] = [:]
+        var duplicateIDs = Set<String>()
         for entry in doc.cells ?? [] {
-            if let cell = entry.value, let id = cell.id, cell.empty == false { cells[id] = cell }
+            if let cell = entry.value, let id = cell.id, cells.updateValue(cell, forKey: id) != nil {
+                duplicateIDs.insert(id)
+            }
         }
+        for id in duplicateIDs { cells.removeValue(forKey: id) }
+        var polygons: [String: [CGPoint]] = [:]
+        var glyphIDs: [String: String] = [:]
         for entry in doc.glyphs ?? [] {
-            guard let glyph = entry.value, let cell = cells[glyph.cell_id],
-                  cell.glyph_id == glyph.id, cell.column_id == glyph.column_id,
-                  glyph.geometry_status?.cell != "unannotated", let points = cell.points(in: bounds) else { continue }
+            guard let glyph = entry.value, let cell = cells[glyph.cell_id], cell.empty == false,
+                  cell.glyph_id == glyph.id, cell.column_id == glyph.column_id else { continue }
+            glyphIDs[glyph.cell_id] = glyph.id
+            guard glyph.geometry_status?.cell != "unannotated", let points = cell.points(in: bounds) else { continue }
+            polygons[glyph.cell_id] = points
             switch glyph.size_class {
             case "small":
                 result.append(points, to: .smallGlyph)
@@ -168,10 +176,17 @@ nonisolated enum AnnotationDecoder {
             }
             cells.removeValue(forKey: glyph.cell_id)
         }
+        // 空格不画常规线框，只在连续选区内部衬底。
+        for (id, cell) in cells where cell.empty == true && cell.glyph_id == nil {
+            polygons[id] = cell.points(in: bounds)
+        }
         let layout = PageLayout.build(doc, circled: circled)
+        let transcript = Transcript.build(doc, layout: layout, circled: circled)
         return PageDocument(
-            annotations: result, layout: layout,
-            transcript: Transcript.build(doc, layout: layout)
+            annotations: result, layout: layout, transcript: transcript,
+            selectionIndex: PageSelectionIndex(
+                transcript: transcript, layout: layout, polygons: polygons, glyphIDs: glyphIDs
+            )
         )
     }
 }

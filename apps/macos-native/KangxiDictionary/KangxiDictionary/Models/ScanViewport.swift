@@ -162,6 +162,33 @@ nonisolated struct ScanViewport {
         )
     }
 
+    func location(
+        for drawing: SelectionProjection.Drawing, settings: ScanSettings, centered: Bool
+    ) -> SelectionLocation {
+        var result = SelectionLocation()
+        guard settings.zoom != .page, !drawing.bounds.isNull else { return result }
+        let paper = rect(for: settings)
+        let transform = annotationTransform(in: paper)
+        let range = scrollRange(for: paper, zoom: settings.zoom)
+        let overlays = overlayInsets(for: settings.zoom)
+        let area = CGRect(
+            x: 12, y: overlays.top + 4, width: max(1, bounds.width - 24),
+            height: max(1, bounds.height - overlays.top - overlays.bottom - 8)
+        )
+        let whole = drawing.bounds.applying(transform)
+        let target = centered && whole.width <= area.width && whole.height <= area.height
+            ? whole : drawing.head.applying(transform)
+        if range.width > 0 {
+            result.x = .init(origin: paper.minX, limit: range.maxX, length: range.width,
+                             start: target.minX, end: target.maxX, minimum: area.minX, maximum: area.maxX)
+        }
+        if range.height > 0 {
+            result.y = .init(origin: paper.minY, limit: range.maxY, length: range.height,
+                             start: target.minY, end: target.maxY, minimum: area.minY, maximum: area.maxY)
+        }
+        return result
+    }
+
     func pan(_ settings: ScanSettings, by delta: CGPoint) -> ScanSettings {
         guard settings.zoom != .page, delta != .zero else { return settings }
         let paper = rect(for: settings)

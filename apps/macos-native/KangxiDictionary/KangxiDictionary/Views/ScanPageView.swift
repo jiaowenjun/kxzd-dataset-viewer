@@ -8,6 +8,7 @@ struct ScanPageView: View {
     @Binding var settings: ScanSettings
     @Binding var outlines: AnnotationOptions
     @Binding var preferences: ReaderPreferences
+    let selection: SelectionController
     let turn: (PageTurn) -> Void
     let fullScreen: Bool
     let root: URL
@@ -130,12 +131,12 @@ struct ScanPageView: View {
                           let prepared = current.prepared {
                     TranscriptView(
                         id: current.id, transcript: text, runs: prepared.runs,
-                        fontSize: preferences.fontSize, turn: turn
+                        fontSize: preferences.fontSize, selection: selection, turn: turn
                     )
                     .padding(.top, proxy.safeAreaInsets.top)
                     .padding(.bottom, PageControlsLayout.height + PageControlsLayout.bottomInset)
                 } else if let replica, let viewport = replicaView {
-                    paper(viewport, annotations: replica.annotations) { rect in
+                    paper(.replica, viewport, annotations: replica.annotations) { rect in
                         ReplicaRenderer(replica: replica, transform: viewport.annotationTransform(in: rect))
                             .accessibilityLabel("康熙字典第 \(String(page)) 页复刻排版")
                     }
@@ -162,16 +163,37 @@ struct ScanPageView: View {
             }
         }
         .focusedSceneValue(\.scanZoomActions, actions)
+        .onChange(of: selection.reveal, initial: true) {
+            guard let request = selection.reveal else { return }
+            reveal(in: scanView, replica: replicaView, request: request)
+        }
+        .onChange(of: replicaView != nil) {
+            if replicaView != nil { reveal(in: scanView, replica: replicaView) }
+        }
         .onChange(of: panes.mode) {
             showingLayers = false
             outlines.preview = nil
+            reveal(in: scanView, replica: replicaView)
         }
+    }
+
+    private func reveal(
+        in scan: ScanViewport?, replica: ScanViewport?, request: SelectionController.Reveal? = nil
+    ) {
+        guard selection.value != nil else { return }
+        let centered = request?.centered == true
+        let left = scan?.location(for: selection.projection.scan, settings: settings, centered: centered)
+        let right = replica?.location(for: selection.projection.replica, settings: settings, centered: centered)
+        let startOnRight = request?.source == .replica || left == nil
+        guard let primary = startOnRight ? right : left else { return }
+        let result = primary.applying(to: settings, alongside: startOnRight ? left : right, centered: centered)
+        if result != settings { settings = result }
     }
 
     @ViewBuilder
     private func original(_ current: LoadedPage, viewport: ScanViewport?) -> some View {
         if let image = current.image, let viewport {
-            paper(viewport, annotations: current.annotations) { rect in
+            paper(.scan, viewport, annotations: current.annotations) { rect in
                 Image(image, scale: 1, label: Text("康熙字典第 \(String(page)) 页扫描原图"))
                     .resizable()
                     .interpolation(.high)
@@ -203,7 +225,8 @@ struct ScanPageView: View {
     }
 
     private func paper<Content: View>(
-        _ viewport: ScanViewport, annotations: ScanAnnotations?, @ViewBuilder render: (CGRect) -> Content
+        _ side: SelectionPaper, _ viewport: ScanViewport, annotations: ScanAnnotations?,
+        @ViewBuilder render: (CGRect) -> Content
     ) -> some View {
         let rect = viewport.rect(for: settings)
         return render(rect)
@@ -218,9 +241,26 @@ struct ScanPageView: View {
                 }
             }
             .overlay {
-                ScanInteraction(viewport: viewport, settings: $settings, focusReader: focusReader)
+                if let value = selection.value {
+                    SelectionOverlay(
+                        drawing: selection.projection[side], transform: viewport.annotationTransform(in: rect),
+                        caret: value.caret
+                    )
+                }
             }
-            .contextMenu { ScanZoomMenu(actions: zoomActions(viewport)) }
+            .overlay {
+                ScanInteraction(
+                    viewport: viewport, settings: $settings, side: side, selection: selection,
+                    turn: turn, focusReader: focusReader
+                )
+            }
+            .contextMenu {
+                if selection.transcript != nil {
+                    SelectionMenu(selection: selection)
+                    Divider()
+                }
+                ScanZoomMenu(actions: zoomActions(viewport))
+            }
     }
 
     private func divider(_ panes: ReaderPanes, width: CGFloat) -> some View {

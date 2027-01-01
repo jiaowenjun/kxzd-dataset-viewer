@@ -26,6 +26,7 @@ nonisolated struct ReadingPosition {
         // 即使连续请求 A → B → A，第一次 A 的结果也不能覆盖最后一次。
         let id = UUID()
         let page: Int
+        var selectionTarget: SelectionTarget?
     }
 
     enum Scan {
@@ -78,6 +79,20 @@ nonisolated struct ReadingPosition {
         } else {
             request = Request(page: number)
         }
+    }
+
+    /// 同页直接复用当前会话。跨页目标与翻页请求共用身份，取消或替换请求时一起失效。
+    @discardableResult
+    mutating func locate(
+        _ target: SelectionTarget, on number: Int, ifVisible apply: (SelectionTarget) -> Bool
+    ) -> Bool {
+        guard dataset.page(number) != nil else { return false }
+        if number == page, case .loaded = scan {
+            request = nil
+            return apply(target)
+        }
+        request = Request(page: number, selectionTarget: target)
+        return true
     }
 
     mutating func retry() {

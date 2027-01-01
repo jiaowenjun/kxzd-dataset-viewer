@@ -8,20 +8,150 @@ struct TranscriptView: NSViewRepresentable {
     let transcript: Transcript
     let runs: [PreparedPage.FontRun]
     let fontSize: CGFloat
+    let selection: SelectionController
     let turn: (PageTurn) -> Void
 
-    final class TextView: NSTextView {
+    final class TextView: NSTextView, NSTextViewDelegate {
         var pageID: UUID?
         var pointSize: CGFloat = 0
         var turn: ((PageTurn) -> Void)?
+        var session: SelectionController?
+        var applying = false
+        private var tracking: SelectionController?
+        private var dragStart = 0
+        private var lastReveal: UUID?
+        private var caretHighlight: NSRange?
+
+        override func mouseDown(with event: NSEvent) {
+            guard let session else { super.mouseDown(with: event); return }
+            tracking = session
+            if event.modifierFlags.contains(.shift), let old = session.value {
+                dragStart = old.backward ? NSMaxRange(old.range) : old.range.location
+            } else {
+                dragStart = characterIndexForInsertion(at: convert(event.locationInWindow, from: nil))
+            }
+            // AppKit 在 stillSelecting 时可能不发通知。在系统拖选循环中只读采样，
+            // 保留原生自动滚动、双击粒度和 Shift 扩选，松手再核对最终范围。
+            let timer = Timer(timeInterval: 1.0 / 40, target: self, selector: #selector(sampleDrag),
+                              userInfo: nil, repeats: true)
+            RunLoop.main.add(timer, forMode: .eventTracking)
+            super.mouseDown(with: event)
+            timer.invalidate()
+            if self.session === session { publish(dragging: false) }
+            tracking = nil
+        }
+
+        @objc private func sampleDrag() {
+            guard session === tracking else { return }
+            publish(dragging: true)
+        }
+
+        func textViewDidChangeSelection(_ notification: Notification) {
+            guard window?.firstResponder === self else { return }
+            publish(dragging: tracking != nil)
+        }
+
+        private func publish(dragging: Bool) {
+            guard !applying, let session, tracking == nil || tracking === session else { return }
+            let range = selectedRange()
+            guard range.location != NSNotFound else { return }
+            let backward: Bool
+            if tracking != nil {
+                backward = range.length > 0 && NSMaxRange(range) <= dragStart
+            } else if let previous = session.value, range.length > 0 {
+                if previous.range == range { backward = previous.backward }
+                else if previous.range.location == range.location { backward = false }
+                else if NSMaxRange(previous.range) == NSMaxRange(range) { backward = true }
+                else { backward = selectionAffinity == .upstream }
+            } else {
+                backward = range.length > 0 && selectionAffinity == .upstream
+            }
+            let next = ReaderSelection(range: range, backward: backward)
+            if dragging && session.value == next { return }
+            session.set(next, dragging: dragging)
+        }
+
+        func synchronize(_ controller: SelectionController, refreshed: Bool) {
+            let current = controller.value
+            let request = controller.reveal
+            guard tracking == nil || tracking !== controller else { return }
+            let range = current?.range ?? NSRange(location: 0, length: 0)
+            let affinity: NSSelectionAffinity = current?.backward == true ? .upstream : .downstream
+            let moved = selectedRange() != range
+            if moved || (range.length > 0 && selectionAffinity != affinity) {
+                setSelectedRange(range, affinity: affinity, stillSelecting: false)
+            }
+            // 只读文本在失焦时不画插入点，用浅色标记纸面光标所指的字。
+            let highlighted = current?.caret == true ? current?.projectedRange(in: string) : nil
+            if refreshed || highlighted != caretHighlight {
+                if let old = caretHighlight, !refreshed { textStorage?.removeAttribute(.backgroundColor, range: old) }
+                if let highlighted {
+                    textStorage?.addAttribute(.backgroundColor, value: NSColor.controlAccentColor.withAlphaComponent(0.22),
+                                              range: highlighted)
+                }
+                caretHighlight = highlighted
+            }
+            let newRequest = lastReveal != request?.id
+            lastReveal = request?.id
+            guard let current, refreshed || newRequest else { return }
+            if newRequest && request?.centered == true {
+                super.centerSelectionInVisibleArea(nil)
+            } else if refreshed || moved || request?.source != nil {
+                let head = current.backward ? range.location : max(range.location, NSMaxRange(range) - 1)
+                let target = head < (string as NSString).length
+                    ? (string as NSString).rangeOfComposedCharacterSequence(at: head) : range
+                scrollRangeToVisible(highlighted ?? target)
+            }
+        }
+
+        override func copy(_ sender: Any?) {
+            guard let session, session.canCopy, selectedRange() == session.value?.range else {
+                super.copy(sender)
+                return
+            }
+            session.copy()
+        }
+
+        override func menu(for event: NSEvent) -> NSMenu? {
+            let menu = super.menu(for: event) ?? NSMenu()
+            guard let session else { return menu }
+            func add(_ title: String, _ action: Selector, enabled: Bool) {
+                guard !menu.items.contains(where: { $0.action == action }) else { return }
+                let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+                item.target = self
+                item.isEnabled = enabled
+            }
+            if !menu.items.isEmpty { menu.addItem(.separator()) }
+            add("复制", #selector(copy(_:)), enabled: session.canCopy)
+            add("复制连续正文", #selector(copyContinuous(_:)), enabled: session.canJoin)
+            add("全选", #selector(selectAll(_:)), enabled: true)
+            add("定位选区", #selector(locateSelection(_:)), enabled: session.value != nil)
+            add("清除选区", #selector(clearSelection(_:)), enabled: session.value != nil)
+            return menu
+        }
+
+        override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+            switch menuItem.action {
+            case #selector(copyContinuous(_:)): session?.canJoin == true
+            case #selector(locateSelection(_:)), #selector(clearSelection(_:)): session?.value != nil
+            default: super.validateMenuItem(menuItem)
+            }
+        }
+
+        @objc private func copyContinuous(_ sender: Any?) { session?.copy(continuous: true) }
+        @objc private func locateSelection(_ sender: Any?) { session?.locate() }
+        @objc private func clearSelection(_ sender: Any?) { session?.clear() }
 
         override func keyDown(with event: NSEvent) {
             if let turn, event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
                 switch event.specialKey {
-                case .leftArrow, .pageDown: turn(.next); return
-                case .rightArrow, .pageUp: turn(.previous); return
+                case .pageDown: turn(.next); return
+                case .pageUp: turn(.previous); return
+                case .leftArrow: moveLeft(nil); return
+                case .rightArrow: moveRight(nil); return
                 default: break
                 }
+                if event.keyCode == 53, session?.value != nil { session?.clear(); return }
             }
             super.keyDown(with: event)
         }
@@ -33,6 +163,7 @@ struct TranscriptView: NSViewRepresentable {
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
         let view = TextView(frame: scroll.contentView.bounds)
+        view.delegate = view
         view.drawsBackground = false
         view.isEditable = false
         view.isSelectable = true
@@ -58,9 +189,14 @@ struct TranscriptView: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let view = scroll.documentView as? TextView else { return }
         view.turn = turn
+        view.session = selection
+        view.applying = true
+        defer { view.applying = false }
         let changed = view.pageID != id
-        guard changed || view.pointSize != fontSize else { return }
-        let selection = view.selectedRanges
+        guard changed || view.pointSize != fontSize else {
+            view.synchronize(selection, refreshed: false)
+            return
+        }
         let style = NSMutableParagraphStyle()
         style.lineSpacing = fontSize * 0.35
         style.lineBreakMode = .byCharWrapping
@@ -79,11 +215,7 @@ struct TranscriptView: NSViewRepresentable {
         view.textStorage?.setAttributedString(text)
         view.pageID = id
         view.pointSize = fontSize
-        if changed {
-            view.setSelectedRange(NSRange(location: 0, length: 0))
-            view.scroll(.zero)
-        } else {
-            view.selectedRanges = selection
-        }
+        if changed { view.scroll(.zero) }
+        view.synchronize(selection, refreshed: true)
     }
 }

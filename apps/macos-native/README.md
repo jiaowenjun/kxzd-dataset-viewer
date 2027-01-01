@@ -1,6 +1,6 @@
 # 康熙字典 · macOS 原生客户端
 
-**第 12 步六个阶段已实现，待 Xcode 构建、完整测试和实机验收。** 打开第 316 页，按 ⌘5 对照原图与复刻排版，按 ⌘6 对照原图与纯文本。先按[阅读模式验收清单](#阅读模式验收清单)检查字形和双栏操作，再复测[图层](#线框验收清单)、[缩放](#缩放与恢复验收清单)、[翻页](#实机验收清单)及[目录恢复](#目录恢复验收清单)。
+**第 13 步六个阶段已实现，待 Xcode 构建、完整测试和实机验收。** 打开第 316 页按 ⌘5，在复刻页从文字开始跨列拖选，再按 ⌘6 核对纯文本。原图普通拖动平移，双击并在第二次按下时拖动选字。先按[选区验收清单](#选区验收清单)验证，再复测[阅读模式](#阅读模式验收清单)、[图层](#线框验收清单)、[缩放](#缩放与恢复验收清单)和[翻页](#实机验收清单)。
 
 本目录是从 Xcode 的 macOS App 模板开始搭建的 **KangxiDictionary**。用 SwiftUI 实现原生窗口、菜单和阅读界面，交互参考 macOS 的 Liquid Glass 风格与 Apple 人机交互规范。阅读功能对标 [Tauri 桌面端](../dataset-desktop/README.md)，首页 iframe 不在计划内。[KangxiReader](../dataset-macos/README.md) 是另一套可参考的实现，两套工程独立构建。
 
@@ -49,7 +49,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 
 ### 3. 复跑单元测试
 
-在 Xcode 按 ⌘U 即可运行测试。单元测试目标共 76 个测试，包含[复刻、纯文本及对照](KangxiDictionary/KangxiDictionaryTests/ReaderTests.swift)、[标注图层与坐标映射](KangxiDictionary/KangxiDictionaryTests/AnnotationTests.swift)、[目录授权与恢复](KangxiDictionary/KangxiDictionaryTests/DatasetSourceTests.swift)、[目录、原图和布局](KangxiDictionary/KangxiDictionaryTests/KangxiDictionaryTests.swift)、[翻页、跳页和悬浮控件](KangxiDictionary/KangxiDictionaryTests/ReadingPositionTests.swift)以及[缩放、版框与恢复](KangxiDictionary/KangxiDictionaryTests/ScanViewportTests.swift)，无需安装真实数据集。若只想运行单元测试，可在 Viewer 仓库根目录使用下列命令。它只为当前命令指定完整的 Xcode，适用于默认开发工具仍指向 Command Line Tools 的机器。
+在 Xcode 按 ⌘U 即可运行测试。单元测试目标共 96 个测试，包含[读序选字与定位](KangxiDictionary/KangxiDictionaryTests/ReaderSelectionTests.swift)、[复制规则](KangxiDictionary/KangxiDictionaryTests/SelectionTextTests.swift)、[复刻、纯文本及对照](KangxiDictionary/KangxiDictionaryTests/ReaderTests.swift)、[标注图层与坐标映射](KangxiDictionary/KangxiDictionaryTests/AnnotationTests.swift)、[目录授权与恢复](KangxiDictionary/KangxiDictionaryTests/DatasetSourceTests.swift)、[目录、原图和布局](KangxiDictionary/KangxiDictionaryTests/KangxiDictionaryTests.swift)、[翻页、跳页和悬浮控件](KangxiDictionary/KangxiDictionaryTests/ReadingPositionTests.swift)以及[缩放、版框与恢复](KangxiDictionary/KangxiDictionaryTests/ScanViewportTests.swift)，无需安装真实数据集。若只想运行单元测试，可在 Viewer 仓库根目录使用下列命令。它只为当前命令指定完整的 Xcode，适用于默认开发工具仍指向 Command Line Tools 的机器。
 
 以下路径沿用原工作盘。先运行 `df -h /Volumes/GujiOCR-Work/kxzd-dataset-viewer/{tmp,var}`，确认两个目录均位于已挂载的外置卷。如果换了卷名，请同步调整检查路径和 `work`。
 
@@ -70,6 +70,8 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 
 ## 当前进度与换机验收
 
+**第 13 步的检查记录**　使用 Xcode 27.3 工具链，以 macOS 27.2 为目标，应用及合并测试源码的 Swift 类型检查通过。用 Swift 解释器在内存中执行了 20 组新增测试断言，在未显示的 AppKit 窗口中核对了图像拖选与平移、原生文本选区通知、反向扩选及右键菜单项。另复测了第 11、12 步图层、正文、翻页、17,952 种原图布局和 22,440 种双栏布局。对本机 748 页的核对结果见[第 13 步](#第-13-步-读序选字复制与定位)。未通过 Xcode 运行完整测试目标，也未改写系统剪贴板。
+
 **第 12 步的检查记录**　使用 Xcode 27.3 工具链，以 macOS 27.2 为目标，应用及合并测试源码的类型检查通过。用 Swift 解释器在内存中执行了新增的 13 组断言，复测了图层、翻页、缩放和 17,952 种原图布局。偏好存储使用内存替身。另用本机两包数据核对了 748 页正文和字格、22,440 种双栏布局，并抽查 16 页的原图解码和复刻页离屏绘制。详见[第 12 步](#第-12-步-复刻排版纯文本与对照阅读)。这些检查未运行签名应用或 Xcode 测试目标。
 
 **第 11 步的检查记录**　应用源码和合并测试源码的 Swift 类型检查均通过。用 Swift 解释器在内存中复核了 11 组新增断言，偏好存储使用内存替身。另复测了翻页请求、悬浮控件、缩放和 17,952 种布局。对本机两个分集的 748 页逐页解析，七层共 250,219 个标注，各层数量与按桌面端规则独立统计的结果一致。抽查 16 页的原图及标注并行加载，模拟缺标注和错页时均能保留原图。以上未覆盖实际窗口绘制、悬停手感或完整的 Xcode 测试。
@@ -82,7 +84,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 
 **第 8 步的检查记录**　本机系统为 macOS 27.2，Xcode 和 SDK 为 27.3。移动翻页控件前，Xcode 已成功构建最低系统版本为 27.2 的应用。加入胶囊自动收缩后，分别对应用源码、合并了单元测试的应用源码做了 Swift 类型检查，两次均通过。检查复用了本机为 27.3 预编译的 Clang 模块。另用 Swift 解释器在内存中复核了 6 组断言，覆盖两种窗口模式的显隐与延迟、模式切换、焦点和辅助功能、鼠标感应范围，均通过。
 
-**待验收**　检查时外置工作盘未接入，尚未在 Xcode 中构建新版、运行完整测试或验收界面。工作卷就绪后，在本机选择 `KangxiDictionary` 和 `My Mac`，按 ⌘R 重新构建并验收阅读模式、线框、目录恢复、缩放菜单和悬浮控件，按 ⌘U 运行测试。
+**待验收**　检查时外置工作盘未接入，尚未在 Xcode 中构建新版、运行完整测试或验收界面。工作卷就绪后，在本机选择 `KangxiDictionary` 和 `My Mac`，按 ⌘R 重新构建并验收选字、复制、定位、阅读模式、线框、目录恢复、缩放菜单和悬浮控件，按 ⌘U 运行测试。
 
 **加入翻页控件前的记录**　原开发机已确认第 6 步的三级目录，核对了第 7 步中 290 个目录项对应的 276 张起始页原图路径，并抽查 8 张原图的摘要和尺寸。当时 Xcode 27.3 构建和原有 8 个单元测试通过，其中 3 个覆盖阅读区布局。
 
@@ -103,7 +105,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 - [ ] 选择「備考總目」应显示第 7536 页。它和「補遺」共用一个分集包，因此 13 个包会生成 14 个顶层目录，共 62 卷、214 个部首。
 - [ ] 拖动窗口边缘，确认扫描图等比完整显示。缺图时应有说明，读取失败时可重试。用 ⌘O 选错目录时，保留上次成功打开的数据集。
 - [ ] 收起、展开侧边栏并缩窄窗口，检查顶部按钮是否避开书页。进入全屏，工具栏应自动隐藏，指针移到屏幕顶部时重新显示。
-- [ ] 在新 Mac 上确认 76 个单元测试全部通过。UI 测试仍是模板，窗口交互需手动检查。
+- [ ] 在新 Mac 上确认 96 个单元测试全部通过。UI 测试仍是模板，窗口交互需手动检查。
 
 ### 目录恢复验收清单
 
@@ -113,7 +115,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 
 ## 分步实现计划
 
-下一步先验收第 12 步，复测原图、图层、缩放、翻页和目录恢复，记录实机结果。随后进入第 13 步，按字格标识与 UTF-16 文本范围实现跨视图选字、拖选、复制和定位。
+下一步先验收第 13 步，重点检查跨列反选、拖选自动滚动、复制内容、模式切换和焦点归属，记录实机结果。随后进入第 14 步，建立按分集缓存的正文索引，复用页内定位接口接入搜索结果、生僻字查询和勘误定位。
 
 | 步骤 | 状态 | 目标 |
 | --- | --- | --- |
@@ -127,7 +129,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 | 10 | 已实现，待验收 | 支持顶部缩放比例菜单、手势缩放、平移、适合整页与版框、实际尺寸，打开同一目录时恢复阅读位置和显示设置。 |
 | 11 | 已实现，待验收 | 七个标注图层随原图缩放和平移，支持总开关、分组勾选、悬停预览和记忆勾选项。 |
 | 12 | 已实现，待验收 | 加载配套字体，支持复刻排版、纯文本、两种左右对照、联动缩放平移、共用七层标注和阅读偏好恢复。 |
-| 13 | 计划 | 按读序选字、跨列拖选、复制和定位。两侧选区联动，连续高亮选区内部的空格。 |
+| 13 | 已实现，待验收 | 按读序选字、跨列拖选、两种复制及选区定位。原图、复刻排版、纯文本联动，连续高亮选区内部的空格。 |
 | 14 | 计划 | 实现正文索引、结果跳转、生僻字查询和勘误定位。按分集缓存索引并处理数据更新。 |
 | 15 | 计划 | 对照桌面端补齐数据集下载与更新、应用更新、勘误提交和阅读链接。 |
 | 16 | 计划 | 完成键盘与辅助功能、深浅色、离线和大数据集回归，验证签名、打包及分发。 |
@@ -145,8 +147,8 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 
 | 操作 | 预期行为 |
 | --- | --- |
-| 左箭头按钮、← 或 Page Down | 打开下一可读页 |
-| 右箭头按钮、→ 或 Page Up | 打开上一可读页 |
+| 左箭头按钮、纸面焦点下的 ← 或 Page Down | 打开下一可读页 |
+| 右箭头按钮、纸面焦点下的 → 或 Page Up | 打开上一可读页 |
 | 编辑页码后按 Return | 按原书页码跳转。无效、空白或未安装的页码会提示原因，保持原页 |
 | 编辑时按 Esc 或移开焦点 | 放弃未提交的输入 |
 | 点击目录项 | 打开该项起始页。目录行尾始终显示起始页，侧边栏底部显示实际阅读页 |
@@ -295,7 +297,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 
 根据 `transcription` 和 `reading_order` 校对读序。正常页面去掉标点和鱼尾栏，大列之间空一行，同列大小字切换时换行，空位输出普通空格。字格标识对应 UTF-16 范围，保留合字、辅助平面字和私用区字符。读序不匹配时原样保留转写内容，统一换行符，停用不可靠的字格映射。
 
-AppKit 只读 `NSTextView` 支持原生拖选、⇧ 加方向键扩选、⌘A 和 ⌘C。字号范围为 14～40 pt，默认 20 pt。纯文本单栏隐藏图像比例和线框控件，翻页后从正文顶部开始。原图及复刻页的选字、三种视图间的选区联动留到第 13 步。
+AppKit 只读 `NSTextView` 支持原生拖选、⇧ 加方向键扩选、⌘A 和 ⌘C。字号范围为 14～40 pt，默认 20 pt。纯文本单栏隐藏图像比例和线框控件，翻页后从正文顶部开始。纯文本获得焦点时，← 和 → 移动光标，Page Down 和 Page Up 翻页。选区联动见第 13 步。
 
 ### 12.4 左右对照
 
@@ -325,6 +327,65 @@ AppKit 只读 `NSTextView` 支持原生拖选、⇧ 加方向键扩选、⌘A �
 - [ ] 用 ⌘N 打开另一窗口，分别调整模式、比例和字号，确认相互独立。退出重开，检查最近保存的阅读偏好、页码、图层勾选和缩放位置。
 - [ ] 使用缺少字体或个别资源的测试副本，核对备用字体提示、缺图重试、异常标注提示和可用模式。不要修改正式数据集。
 
+## 第 13 步 读序选字、复制与定位
+
+五种阅读模式可共用同一页的选区。普通拖动在原图上平移，在复刻文字上选字。使用系统右键菜单，顶部工具栏和底部翻页胶囊的布局不变。
+
+| 操作 | 扫描原图 | 复刻排版 | 纯文本 |
+| --- | --- | --- | --- |
+| 单击 | 定位字格 | 定位字格 | 定位插入点 |
+| 双击 | 选中整格 | 选中整格 | 系统文本选取 |
+| 按下文字拖动 | 平移，保留选区 | 按读序拖选 | 系统拖选 |
+| 双击，第二次按住拖动 | 按读序拖选 | 按读序拖选 | 系统文本选取 |
+| 空白处拖动、⌥ 拖动 | 平移 | 平移 | 沿用系统文本行为 |
+| ⇧ 单击 | 从原锚点扩选 | 从原锚点扩选 | 系统扩选 |
+| ⌘A、⌘C | 全选本页、复制 | 全选本页、复制 | 全选本页、复制 |
+| Esc | 清除选区和定位 | 清除选区和定位 | 清除选区和定位 |
+
+### 13.1 字格和读序
+
+在单页标注解码过程中生成 `PageSelectionIndex`。按校验过的正文 UTF-16 范围排序，关联字格 ID、字形 ID、原图多边形和复刻页矩形。沿用第 12 步的读序校验和空位映射，避免拖选时重读标注。缺少原图坐标时保留可用的排版和转写。如果正文无法对齐，纯文本仍可原样选择、复制，不推测图像选区。
+
+### 13.2 命中和高亮
+
+把鼠标位置逆变换到当前纸面。原图先筛选外接矩形，再用多边形判断实际落点。复刻页使用投影后的逻辑字格。单击有字的格子显示定位框，双击选中整格。显式空格不能作为纸面选字的起点，拖选经过时保留高亮。单击留白或空格清除选区。
+
+选区使用单独的 SwiftUI Canvas，绘制在七层标注上方，采用系统强调色，窗口失活时减淡。关闭线框或悬停预览图层不会清除选区。缩放、平移时复用纸面路径，只更新显示变换。
+
+### 13.3 跨列拖选
+
+锚点固定，活动端点可越过锚点反向选择。首尾字格都包含在选区内，大小字、双行小注、列间空位按正文顺序连接。拖到视口边缘时自动滚动，经过列缝或空格时保留最后一个有效端点。已开始的平移不会因经过文字而转成拖选。两侧都能用 ⌥ 强制平移，触控板滚动、捏合和 ⌘ 加滚轮保持可用。
+
+### 13.4 三种视图联动
+
+`ReaderSelection` 保存正文范围和方向。图像上的合字按整格选择，纯文本可以选取其中一部分，此时纸面仍高亮整个合字，复制仅取实际选文。插入点通常对应前一个完整字符，行首跟随首字，分隔空行不映射字格。定位前检查范围与字符边界，防止截断辅助平面字符。
+
+纯文本沿用只读 `NSTextView`。系统拖选时在鼠标跟踪循环内采样，松手后核对最终选区。程序回写时屏蔽自身通知。页码和侧栏搜索框保留各自的快捷键。选区随模式、字号、分栏、缩放和全屏切换保留。每个窗口独立维护选区，交付新的页面实例或切换数据集时清除，退出时不保存。
+
+### 13.5 复制与定位
+
+- **复制** 使用 ⌘C 或系统右键菜单，保留所选正文的空格、排版换行和空行。单击定位不产生可复制的选文。
+- **复制连续正文** 合并同一字头的排版换行，保留所选空格，换字头时保留一个换行。带圈的笔画数或「增」与后面的字头连读，居中「古文」后的跨列异体字也保留在同一条内。读序不可靠时禁用此项。
+- **定位选区** 保持缩放比例，尽量将选区居中。选区超过可用区域时优先显示活动端。普通选取只在需要时滚动，拖选期间避免反复自动居中。两侧纸面的可滚动范围不同，优先使用同时可见的滚动位置，无交集时优先操作侧。
+- **全选、清除选区** 操作当前窗口的本页正文。原图和复刻页的右键菜单继续提供缩放操作。
+
+第 14 步可使用 `ReadingPosition.locate(_:on:ifVisible:)`。同页直接交给 `SelectionController.locate(_:)`，跨页将目标附在翻页请求中。支持字格 ID、唯一字形 ID 和带预期选文的 UTF-16 范围。请求被替换后，迟到结果不能覆盖新页。当前范围限于单页，未接入全书搜索、跨页选择或勘误提交。
+
+### 13.6 验证与回归
+
+本机「子集」和「補遺」共 748 个可读页。检查 195,804 个非空字格和 4,854 个空位在两种纸面上的中心点。另在第 310、312、313、316、328、348、610、7431、7731 页进行 4,652 次完整落点查找，空位不作为命中目标。第 313、339 页的连续复制结果与[桌面端测试](../dataset-viewer/test/ocr-selection.test.ts)样例一致。尚需实机核对实际拖动手感、系统焦点、剪贴板和菜单呈现。
+
+#### 选区验收清单
+
+- [ ] 第 316 页按 ⌘5，单击、双击原图字格。普通拖动只平移，双击并按住第二次开始跨列拖选。右侧从文字开始拖选，按住 ⌥ 或从留白开始拖动时平移。
+- [ ] 先从右向左跨三列，再反向拖选并用 ⇧ 单击延长或缩短选区。检查首尾整格、双行小注与内部空位，单击空白或按 Esc 清除。
+- [ ] 打开、关闭七个线框并悬停预览，再按 ⌘6、⌘4、⌘3、⌘2、⌘5 切换。核对选区内容与方向，调整字号、窗口宽度、分隔线、侧栏及全屏时不应错位。
+- [ ] 第 312 页检查「𠀤」，第 348、349 页检查私用区文字。第 328 页双击「十五」合字应复制两个字，在纯文本中只选「五」时，原图仍高亮一格，复制仅有「五」。
+- [ ] 在第 313 页选择从「其數名一」到「唐韻」的一段。⌘C 保留原有排版换行，右键「复制连续正文」应得到两行「其數名一」和「丁古文𠆤唐韻」。第 339 页复查圈字、异体字和换字头。
+- [ ] 第 610 页放大至 300% 和 800%，拖到边缘并短暂停留，检查自动滚动和松手停止。手动平移离开选区，右键「定位选区」应恢复可见且比例不变。复测 ⌘9 和全屏。
+- [ ] 在纯文本中用 ←、→ 和 ⇧ 加方向键移动、扩选，再用 Page Up、Page Down 翻页。复测页码框和目录搜索框中的 ⌘A、⌘C、Esc，不应改变书页选区。
+- [ ] 快速翻页并回翻，检查无旧页高亮。⌘N 新开窗口后分别选取不同段落，切换焦点确认复制和定位仅操作当前窗口。重启后不恢复临时选区。
+
 ## 代码定位
 
 | 要改的行为 | 从这里开始 |
@@ -345,5 +406,9 @@ AppKit 只读 `NSTextView` 支持原生拖选、⇧ 加方向键扩选、⌘A �
 | 网格、读序与正文 | [PageDocument.swift](KangxiDictionary/KangxiDictionary/Models/PageDocument.swift) · [PageLayoutBuilder.swift](KangxiDictionary/KangxiDictionary/Services/PageLayoutBuilder.swift) · [Transcript.swift](KangxiDictionary/KangxiDictionary/Models/Transcript.swift) |
 | 复刻纸面和文字绘制 | [ReplicaPaper.swift](KangxiDictionary/KangxiDictionary/Models/ReplicaPaper.swift) · [ReplicaRenderer.swift](KangxiDictionary/KangxiDictionary/Views/ReplicaRenderer.swift) · [TranscriptView.swift](KangxiDictionary/KangxiDictionary/Views/TranscriptView.swift) |
 | 阅读模式、双栏和偏好 | [ReaderPreferences.swift](KangxiDictionary/KangxiDictionary/Models/ReaderPreferences.swift) · [ReaderModeButton.swift](KangxiDictionary/KangxiDictionary/Views/ReaderModeButton.swift) · [ScanPageView.swift](KangxiDictionary/KangxiDictionary/Views/ScanPageView.swift) |
+| 字格命中、读序和复制规则 | [PageSelectionIndex.swift](KangxiDictionary/KangxiDictionary/Models/PageSelectionIndex.swift) · [ReaderSelection.swift](KangxiDictionary/KangxiDictionary/Models/ReaderSelection.swift) · [Transcript.swift](KangxiDictionary/KangxiDictionary/Models/Transcript.swift) |
+| 选区高亮、拖选和平移手势 | [SelectionProjection.swift](KangxiDictionary/KangxiDictionary/Models/SelectionProjection.swift) · [ScanInteraction.swift](KangxiDictionary/KangxiDictionary/Views/ScanInteraction.swift) |
+| 窗口选区、右键菜单与文本联动 | [SelectionController.swift](KangxiDictionary/KangxiDictionary/Views/SelectionController.swift) · [TranscriptView.swift](KangxiDictionary/KangxiDictionary/Views/TranscriptView.swift) |
+| 双栏定位和跨页定位请求 | [SelectionLocation.swift](KangxiDictionary/KangxiDictionary/Models/SelectionLocation.swift) · [ScanViewport.swift](KangxiDictionary/KangxiDictionary/Models/ScanViewport.swift) · [ReadingPosition.swift](KangxiDictionary/KangxiDictionary/Models/ReadingPosition.swift) |
 
 目录数据来自 `layout_detection.fish_tail_column.source_register`。清单的 `manifest` 路径相对 `data/`，图片的 `image.path` 相对所属分集目录。定位原图时沿用 `LocalDataset.page(_:)`，通过实际页码确定所属分集，尤其要保留「備考」存放在「補遺」包内的情况。

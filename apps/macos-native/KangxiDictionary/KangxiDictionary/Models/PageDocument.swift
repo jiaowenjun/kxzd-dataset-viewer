@@ -6,6 +6,7 @@ nonisolated struct PageDocument: Sendable {
     let annotations: ScanAnnotations
     let layout: PageLayout?
     let transcript: Transcript?
+    var selectionIndex = PageSelectionIndex()
 }
 
 /// 字格位置以小字为单位。按原书从右至左排列，各列内部按阅读片段排序。

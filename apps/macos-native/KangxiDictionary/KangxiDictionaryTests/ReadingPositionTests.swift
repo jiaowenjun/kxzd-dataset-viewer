@@ -176,6 +176,24 @@ struct ReadingPositionTests {
         #expect(displayed.annotations?.layers[.largeGlyph]?.count == 1)
     }
 
+    @Test func locationFollowsTheAcceptedRequestAndReusesTheVisiblePage() throws {
+        var position = try #require(ReadingPosition(dataset: book()))
+        let start = try #require(position.request)
+        position.finish(start, with: .loaded(LoadedPage(image: nil, document: nil, imageError: nil)))
+        let target = SelectionTarget.glyph("g")
+        let accepted = position.locate(target, on: 312, ifVisible: { _ in false })
+        let pending = try #require(position.request)
+        #expect(accepted && pending.selectionTarget == target && pending.page == 312)
+        let restored = position.locate(.cell("c"), on: 310, ifVisible: { $0 == .cell("c") })
+        #expect(restored && position.request == nil)
+        position.finish(pending, with: .failed("迟到的结果"))
+        #expect(position.page == 310)
+        let blank = position.locate(target, on: 329, ifVisible: { _ in true })
+        #expect(!blank && position.request == nil)
+        position.turn(.next)
+        #expect(position.request?.page == 311 && position.request?.selectionTarget == nil)
+    }
+
     @Test func latePreparedTextCannotReplaceANewerSnapshotOfTheSamePage() throws {
         var position = try #require(ReadingPosition(dataset: book()))
         let first = try #require(position.request)

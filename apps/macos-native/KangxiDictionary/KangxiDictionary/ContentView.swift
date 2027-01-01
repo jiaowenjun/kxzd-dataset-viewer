@@ -16,6 +16,7 @@ struct ContentView: View {
     @State private var bookmarkFailed = false
     @State private var reading: ReadingPosition?
     @State private var scanSettings = ScanSettings()
+    @State private var selection = SelectionController()
     @State private var preferences = ReaderPreferences.load()
     @State private var outlines = AnnotationOptions.load()
     @State private var fullScreen: Bool?
@@ -238,7 +239,8 @@ struct ContentView: View {
         } else if let position = reading {
             ScanPageView(
                 page: position.page, scan: position.scan, settings: $scanSettings, outlines: $outlines,
-                preferences: $preferences, turn: { reading?.turn($0) }, fullScreen: fullScreen == true,
+                preferences: $preferences, selection: selection,
+                turn: { reading?.turn($0) }, fullScreen: fullScreen == true,
                 root: position.dataset.root, focusReader: { readerFocused = true },
                 retry: { reading?.retry() }
             )
@@ -248,8 +250,16 @@ struct ContentView: View {
             .focused($readerFocused)
             .onAppear { readerFocused = true }
             .onKeyPress { event in
-                guard readerFocused, !(NSApp.keyWindow?.firstResponder is NSTextView),
-                      let direction = PageTurn(key: event.key, modifiers: event.modifiers) else {
+                guard readerFocused, !(NSApp.keyWindow?.firstResponder is NSTextView) else { return .ignored }
+                if event.key == .escape, selection.value != nil {
+                    selection.clear()
+                    return .handled
+                }
+                if event.modifiers.intersection([.command, .option, .control, .shift]) == .command {
+                    if event.key == "a", selection.transcript != nil { selection.selectAll(); return .handled }
+                    if event.key == "c", selection.canCopy { selection.copy(); return .handled }
+                }
+                guard let direction = PageTurn(key: event.key, modifiers: event.modifiers) else {
                     return .ignored
                 }
                 reading?.turn(direction)
@@ -284,8 +294,13 @@ struct ContentView: View {
         }
         outlines.preview = nil
         reading?.finish(request, with: result)
-        if case .loaded = result {
+        if case .loaded(let loaded) = result {
+            let session = SelectionController(document: loaded.document)
+            if let target = request.selectionTarget { session.locate(target) }
+            selection = session
             ReadingBookmark(page: request.page, settings: scanSettings).save(for: book.root)
+        } else {
+            selection = SelectionController()
         }
     }
 
@@ -323,6 +338,7 @@ struct ContentView: View {
             indexing = "正在整理目录…"
             let bookmark = ReadingBookmark.load(for: loaded)
             scanSettings = bookmark?.settings ?? ScanSettings()
+            selection = SelectionController()
             outlines.preview = nil
             reading = ReadingPosition(dataset: loaded, restoring: bookmark?.page)
         } catch {
