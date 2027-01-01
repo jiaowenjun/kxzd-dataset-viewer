@@ -476,7 +476,7 @@ struct ReaderSelectionTests {
     ) -> NSMenu {
         let actions = ScanZoomActions(selected: .page, ratio: 1, hasFrame: true, choose: choose)
         return NSHostingMenu(rootView: ReaderContextMenu(selection: session) {
-            ScanZoomMenu(actions: actions, showsStatus: false)
+            ScanZoomMenu(actions: actions, placement: .context)
         })
     }
 

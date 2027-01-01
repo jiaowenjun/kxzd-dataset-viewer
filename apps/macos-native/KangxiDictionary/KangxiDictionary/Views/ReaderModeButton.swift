@@ -21,25 +21,31 @@ struct ReaderModeButton: View {
 
 struct ReaderModeMenu: View {
     @Binding var preferences: ReaderPreferences
-    var shortcuts = false
+    var inMenuBar = false
 
     var body: some View {
-        ForEach(Array(ReaderMode.allCases.enumerated()), id: \.element) { index, mode in
+        // 系统菜单和 ⌘2～⌘6 直达五种模式，工具栏切换内容时保留对照状态。
+        let modes = inMenuBar ? ReaderMode.allCases : ReaderMode.allCases.filter { !$0.compares }
+        let choice = inMenuBar ? $preferences.mode : $preferences.content
+        ForEach(Array(modes.enumerated()), id: \.element) { index, mode in
             if mode == .compareReplica { Divider() }
             Toggle(mode.title, isOn: Binding(
-                get: { preferences.mode == mode },
-                set: { _ in preferences.mode = mode }
+                get: { choice.wrappedValue == mode },
+                set: { _ in choice.wrappedValue = mode }
             ))
-            .keyboardShortcut(shortcuts ? KeyboardShortcut(KeyEquivalent(Character(String(index + 2)))) : nil)
+            .keyboardShortcut(inMenuBar ? KeyboardShortcut(KeyEquivalent(Character(String(index + 2)))) : nil)
+        }
+        if !inMenuBar {
+            Divider()
+            Toggle("左右对照", isOn: $preferences.comparisonEnabled)
+        }
+        if preferences.mode.compares && preferences.split != 0.5 {
+            Button("等宽对照") { preferences.split = 0.5 }
         }
         if preferences.mode.includesText {
-            Divider()
-            Text("正文字号 · \(Int(preferences.fontSize)) pt")
-            TextSizeMenu(fontSize: $preferences.fontSize)
-        }
-        if preferences.mode.compares {
-            Divider()
-            Button("等宽对照") { preferences.split = 0.5 }
+            Menu("字号 · \(Int(preferences.fontSize)) pt") {
+                TextSizeMenu(fontSize: $preferences.fontSize)
+            }
         }
     }
 }

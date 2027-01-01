@@ -28,13 +28,7 @@ struct ScanZoomButton: View {
 
     var body: some View {
         Menu {
-            ScanZoomMenu(actions: actions)
-            Divider()
-            ForEach(ScanZoom.presets, id: \.self) { ratio in
-                Button(ScanZoom.percentage(ratio)) {
-                    actions.choose(.atRatio(ratio))
-                }
-            }
+            ScanZoomMenu(actions: actions, placement: .toolbar)
         } label: {
             Text(actions.percentage)
                 .monospacedDigit()
@@ -56,40 +50,58 @@ struct ScanZoomCommands: Commands {
             Divider()
             Menu("阅读模式") {
                 if let preferences {
-                    ReaderModeMenu(preferences: preferences, shortcuts: true)
+                    ReaderModeMenu(preferences: preferences, inMenuBar: true)
                 }
             }
             .disabled(preferences == nil)
-            ScanZoomMenu(actions: actions)
+            ScanZoomMenu(actions: actions, placement: .menuBar)
         }
     }
 }
 
 struct ScanZoomMenu: View {
+    enum Placement { case toolbar, menuBar, context }
+
     let actions: ScanZoomActions?
-    var showsStatus = true
+    let placement: Placement
 
     var body: some View {
-        let larger = actions.flatMap { ScanZoom.step(from: $0.ratio, larger: true) }
-        let smaller = actions.flatMap { ScanZoom.step(from: $0.ratio, larger: false) }
-        Button("放大") { if let larger { actions?.choose(larger) } }
-            .keyboardShortcut("+")
-            .disabled(larger == nil)
-        Button("缩小") { if let smaller { actions?.choose(smaller) } }
-            .keyboardShortcut("-")
-            .disabled(smaller == nil)
-        Divider()
-        Button("适合整页") { actions?.choose(.page) }
+        if placement != .toolbar {
+            let larger = actions.flatMap { ScanZoom.step(from: $0.ratio, larger: true) }
+            let smaller = actions.flatMap { ScanZoom.step(from: $0.ratio, larger: false) }
+            Button("放大") { if let larger { actions?.choose(larger) } }
+                .keyboardShortcut("+")
+                .disabled(larger == nil)
+            Button("缩小") { if let smaller { actions?.choose(smaller) } }
+                .keyboardShortcut("-")
+                .disabled(smaller == nil)
+            Divider()
+        }
+        Toggle("适合整页", isOn: selected(.page))
             .keyboardShortcut("0")
             .disabled(actions == nil)
-        Button("适合版框") { actions?.choose(.frame) }
+        Toggle("适合版框", isOn: selected(.frame))
             .keyboardShortcut("9")
             .disabled(actions?.hasFrame != true)
-        Button("实际尺寸") { actions?.choose(.actual) }
+        Toggle("实际尺寸", isOn: selected(.actual))
             .keyboardShortcut("1")
             .disabled(actions == nil)
-        if showsStatus, let actions {
+        if placement == .toolbar {
+            Divider()
+            Menu("常用比例") {
+                ForEach(ScanZoom.presets, id: \.self) { ratio in
+                    Toggle(ScanZoom.percentage(ratio), isOn: selected(.atRatio(ratio)))
+                }
+            }
+            .disabled(actions == nil)
+        } else if placement == .menuBar, let actions {
             Text("\(actions.mode) · \(actions.percentage)")
         }
+    }
+
+    // 按模式勾选，避免把实际尺寸或版框的显示百分比误认成手动档位。
+    // 再次选择同一项仍执行适配，便于平移后复位。
+    private func selected(_ zoom: ScanZoom) -> Binding<Bool> {
+        Binding(get: { actions?.selected == zoom }, set: { _ in actions?.choose(zoom) })
     }
 }

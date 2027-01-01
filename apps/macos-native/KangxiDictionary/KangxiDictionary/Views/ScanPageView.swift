@@ -268,7 +268,7 @@ struct ScanPageView: View {
             }
             .contextMenu {
                 ReaderContextMenu(selection: selection) {
-                    ScanZoomMenu(actions: zoomActions(viewport), showsStatus: false)
+                    ScanZoomMenu(actions: zoomActions(viewport), placement: .context)
                 }
             }
     }

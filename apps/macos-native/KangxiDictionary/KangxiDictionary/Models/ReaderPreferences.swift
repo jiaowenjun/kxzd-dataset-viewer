@@ -15,6 +15,9 @@ nonisolated enum ReaderMode: String, CaseIterable, Codable {
 
     var compares: Bool { self == .compareReplica || self == .compareText }
     var includesText: Bool { self == .text || self == .compareText }
+    var singleColumn: Self { compares ? (includesText ? .text : .replica) : self }
+    var comparison: Self { includesText ? .compareText : .compareReplica }
+
     var symbol: String {
         switch self {
         case .scan: "photo"
@@ -32,6 +35,20 @@ nonisolated struct ReaderPreferences: Equatable, Codable {
     var mode: ReaderMode = .scan
     var fontSize: CGFloat = 20
     var split: CGFloat = 0.5
+
+    // 工具栏将五种模式拆成内容和对照开关，仍只持久化原有的 mode。
+    var content: ReaderMode {
+        get { mode.singleColumn }
+        set {
+            // 对照时切换右栏内容保留双栏。选择原图始终回到单栏。
+            mode = mode.compares && newValue != .scan ? newValue.comparison : newValue
+        }
+    }
+
+    var comparisonEnabled: Bool {
+        get { mode.compares }
+        set { mode = newValue ? mode.comparison : mode.singleColumn }
+    }
 
     static func load(from defaults: UserDefaults = .standard) -> Self {
         guard let data = defaults.data(forKey: key),
@@ -59,7 +76,7 @@ nonisolated struct ReaderPanes {
     init(width: CGFloat, preferences: ReaderPreferences, translation: CGFloat = 0) {
         let room = width - Self.divider
         guard preferences.mode.compares, room >= 2 * Self.minimum else {
-            mode = preferences.mode.compares ? (preferences.mode.includesText ? .text : .replica) : preferences.mode
+            mode = preferences.mode.singleColumn
             left = 0
             right = max(0, width)
             return
