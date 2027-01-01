@@ -41,6 +41,8 @@ final class ReaderTests: XCTestCase {
         XCTAssertTrue(doc.titles.contains { $0.open_edges == ["bottom"] })
         let supplementary = try XCTUnwrap(doc.cells.first { $0.text == "𠀤" })
         XCTAssertEqual(supplementary.range.length, 2)
+        XCTAssertEqual(doc.headword(at: supplementary.range.location), "一")
+        XCTAssertFalse(doc.copyText(supplementary.range).contains("\n"))
         for cell in doc.cells {
             XCTAssertEqual(Array(doc.selectedText(cell.range).utf16), Array(cell.text.utf16))
             let grid = try XCTUnwrap(cell.grid)
@@ -57,6 +59,13 @@ final class ReaderTests: XCTestCase {
         let stacked = try XCTUnwrap(doc.cells.first { $0.text == "十一" && $0.circled })
         let partial = NSRange(location: stacked.range.location + 1, length: 1)
         XCTAssertTrue(stacked.intersects(partial))
+        let whole = NSRange(location: 0, length: doc.text.utf16.count)
+        let copy = doc.copyText(whole)
+        XCTAssertTrue(copy.contains("\n"))
+        XCTAssertEqual(copy.replacingOccurrences(of: "\n", with: ""), doc.selectedText(whole))
+        let item = try XCTUnwrap(Correction(ref: page.ref, doc: doc, range: partial, marked: [stacked.id], trail: []))
+        XCTAssertEqual(item.markedSpans, [[0, 1]])
+        XCTAssertEqual(item.selectedText, "一")
         XCTAssertEqual(doc.selectedText(partial), "一")
         let raised = try load(3466, from: book)
         let cell = try XCTUnwrap(raised.document?.cells.first { $0.text == "御名" })
@@ -149,9 +158,16 @@ final class ReaderTests: XCTestCase {
         }
         let panels = descendants(host).compactMap { $0 as? PageView }
         XCTAssertEqual(panels.count, 2)
+        XCTAssertEqual(descendants(host).compactMap { $0 as? NSSearchField }.count, 1)
         for panel in panels {
             XCTAssertGreaterThan(panel.bounds.width, 400)
             XCTAssertGreaterThan(panel.bounds.height, 650)
+        }
+        host.frame = CGRect(x: 0, y: 0, width: 960, height: 600)
+        host.layoutSubtreeIfNeeded()
+        for panel in panels {
+            XCTAssertGreaterThan(panel.bounds.width, 315)
+            XCTAssertGreaterThan(panel.bounds.height, 480)
         }
         let selected = try XCTUnwrap(doc.cells.first { $0.text == "𠀤" })
         reader.selection = selected.range
@@ -176,5 +192,51 @@ final class ReaderTests: XCTestCase {
         camera.magnify(0.01)
         XCTAssertEqual(camera.zoom, 1)
         XCTAssertEqual(camera.pan, .zero)
+    }
+
+    func testCompleteLocalIndexAndPageSpanningSelection() async throws {
+        let book = try dataset()
+        let index = try await IndexStore.load(book) { _, _ in }
+        XCTAssertEqual(index.skipped, 0)
+        XCTAssertEqual(index.rare.count, 191)
+        XCTAssertEqual(index.contents.count, 14)
+        XCTAssertEqual(ContentsNode.path(index.contents, at: 312).map(\.title), ["子集", "子集上", "一部"])
+        XCTAssertEqual(try index.search("韻").total, 6507)
+        XCTAssertEqual(try index.search("會").hits.count, 100)
+        XCTAssertEqual(try index.search("𠀤").total, 6153)
+        XCTAssertEqual(try index.search("\u{F1E36}").total, 2)
+        let match = try XCTUnwrap(index.search("又集韻其古作丌").hits.first)
+        XCTAssertEqual(match.parts.map(\.page), [319, 320])
+        for part in match.parts {
+            let doc = try XCTUnwrap(load(part.page, from: book).document)
+            let range = try XCTUnwrap(doc.range(of: part))
+            XCTAssertEqual(doc.selectedText(range), part.text)
+            if part.page == 319 { XCTAssertEqual(doc.occurrences(of: part.text).last, range) }
+        }
+    }
+
+    @MainActor
+    func testCorrectionAndSharePreserveUTF16() async throws {
+        let reader = Reader()
+        reader.open(try dataset().root, remember: false, requested: 312)
+        try await settle(reader)
+        let page = try XCTUnwrap(reader.page)
+        let doc = try XCTUnwrap(page.document)
+        let glyph = try XCTUnwrap(doc.cells.first { $0.text == "𠀤" })
+        let start = try XCTUnwrap(doc.cells.first)
+        let range = NSUnionRange(start.range, glyph.range)
+        reader.selection = range
+        let item = try XCTUnwrap(Correction(ref: page.ref, doc: doc, range: range, marked: [glyph.id, start.id], trail: []))
+        XCTAssertTrue(item.selectedText.contains("\n"))
+        XCTAssertEqual(item.selectedText.utf16.count, range.length)
+        XCTAssertEqual(item.markedSpans, [[0, 1], [range.length - 2, range.length]])
+        XCTAssertEqual(item.markedCellIds, [start.id, glyph.id])
+        let url = try XCTUnwrap(reader.pageLink)
+        let params = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+        XCTAssertEqual(params?.first { $0.name == "selectionText" }?.value, item.selectedText)
+        reader.go(312, destination: .selection(range, "选区不匹配"))
+        for _ in 0..<500 where reader.busy { try await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertNotNil(reader.issue)
+        XCTAssertEqual(reader.selection.length, 0)
     }
 }

@@ -24,8 +24,16 @@ private actor DiskReader {
         return try Dataset.open(url)
     }
 
-    func load(_ page: PageRef, fonts: BookFonts) throws -> LoadedPage {
-        try LoadedPage(page, fonts: fonts)
+    func online(_ local: Dataset?, fonts: Bool) async throws -> Dataset {
+        let source = try OnlineSource(local: local)
+        if fonts { try await source.fetchFonts() }
+        return try source.catalog()
+    }
+
+    func load(_ page: PageRef, in book: Dataset) async throws -> LoadedPage {
+        let ref = try await book.online?.resolve(page) ?? page
+        try Task.checkCancellation()
+        return try LoadedPage(ref, fonts: book.fonts)
     }
 }
 
@@ -37,9 +45,35 @@ final class Reader: ObservableObject {
     @Published private(set) var opening = false
     @Published var issue: String?
     @Published var selection = NSRange(location: 0, length: 0)
-    @Published var mode: ReadingMode = .layout
-    @Published var camera = Camera()
-    @Published var layers = Set<Layer>()
+    @Published var mode: ReadingMode = .layout {
+        didSet { if started { defaults.set(mode.rawValue, forKey: "readingMode") } }
+    }
+    @Published var camera = Camera() {
+        didSet {
+            if started, oldValue.whole != camera.whole { defaults.set(camera.whole, forKey: "wholePage") }
+        }
+    }
+    @Published var layers = Set<Layer>() {
+        didSet { if started { defaults.set(layers.map(\.rawValue).sorted(), forKey: "layers") } }
+    }
+
+    @Published var sidebar: NavigationSplitViewVisibility = .all
+    @Published var section: SidebarSection = .chapters
+    @Published var index: BookIndex?
+    @Published var indexProblem: String?
+    @Published var indexProgress: Double?
+    @Published var searching = false
+    @Published var query = "" { didSet { searchChanged() } }
+    @Published var results = MatchList()
+    @Published var activeHit: Int?
+    @Published var marks: [NSRange] = []
+    @Published var focusRequest = 0
+    @Published var correctionRefresh = 0
+    @Published var showCorrection = false
+    @Published var showDownloads = false
+    var queryTask: Task<Void, Never>?
+    var indexTask: Task<Void, Never>?
+    var indexToken = UUID()
 
     private let disk = DiskReader()
     private var work: Task<Void, Never>?
@@ -57,6 +91,9 @@ final class Reader: ObservableObject {
     func start() {
         let env = ProcessInfo.processInfo.environment
         guard !started, book == nil, env["XCTestConfigurationFilePath"] == nil else { return }
+        mode = ReadingMode(rawValue: defaults.string(forKey: "readingMode") ?? "") ?? .layout
+        camera = Camera(whole: defaults.bool(forKey: "wholePage"))
+        layers = Set((defaults.stringArray(forKey: "layers") ?? []).compactMap(Layer.init(rawValue:)))
         started = true
         if let dir = env["KXZD_DATASET_DIR"] {
             open(URL(fileURLWithPath: dir), remember: false)
@@ -79,7 +116,7 @@ final class Reader: ObservableObject {
         if panel.runModal() == .OK, let root = panel.url { open(root, remember: true) }
     }
 
-    func open(_ root: URL, remember: Bool, requested: Int? = nil) {
+    func open(_ root: URL, remember: Bool, requested: Int? = nil, online: Bool = false) {
         work?.cancel()
         target = nil
         issue = nil
@@ -89,29 +126,85 @@ final class Reader: ObservableObject {
         work = Task {
             defer { if !Task.isCancelled { opening = false } }
             do {
-                let dataset = try await disk.open(root)
+                let local = try await disk.open(root)
+                let dataset = online ? try await disk.online(local, fonts: false) : local
                 let index = dataset.index(of: requested ?? saved) ?? dataset.index(of: 312) ?? 0
-                let loaded = try await disk.load(dataset.pages[index], fonts: dataset.fonts)
+                let loaded = try await disk.load(dataset.pages[index], in: dataset)
                 try Task.checkCancellation()
                 persistent = remember
                 if remember { defaults.set(root.path, forKey: "dataset") }
+                let changed = book?.root != dataset.root || (book?.online != nil) != online
                 book = dataset
+                if changed {
+                    query = ""
+                    section = .chapters
+                }
                 display(loaded)
+                if ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil {
+                    buildIndex(dataset)
+                }
             } catch {
                 if !Task.isCancelled { issue = error.localizedDescription }
             }
         }
     }
 
-    private func display(_ loaded: LoadedPage) {
+    func openOnline(fonts: Bool = false) {
+        let local = book?.online == nil ? book : book?.online?.local
+        let requested = page?.ref.number ?? 312
+        work?.cancel()
+        target = nil
+        issue = nil
+        opening = true
+        work = Task {
+            defer { if !Task.isCancelled { opening = false } }
+            do {
+                let dataset = try await disk.online(local, fonts: fonts)
+                let ref = dataset.pages[dataset.index(of: requested) ?? 0]
+                let loaded = try await disk.load(ref, in: dataset)
+                try Task.checkCancellation()
+                book = dataset
+                display(loaded)
+                buildIndex(dataset)
+            } catch {
+                if !Task.isCancelled { issue = error.localizedDescription }
+            }
+        }
+    }
+
+    func closeOnline() {
+        guard let source = book?.online else { return }
+        if let local = source.local {
+            open(local.root, remember: persistent, requested: page?.ref.number)
+        } else {
+            work?.cancel()
+            indexTask?.cancel()
+            indexToken = UUID()
+            indexProgress = nil
+            queryTask?.cancel()
+            target = nil
+            opening = false
+            book = nil
+            page = nil
+            index = nil
+            query = ""
+            selection = NSRange(location: 0, length: 0)
+        }
+    }
+
+    private func display(_ loaded: LoadedPage, destination: ReaderDestination? = nil) {
         selection = NSRange(location: 0, length: 0)
         camera.pan = .zero
         page = loaded
-        if persistent { defaults.set(loaded.ref.number, forKey: "page") }
+        locate(destination, on: loaded)
+        if persistent, book?.online == nil { defaults.set(loaded.ref.number, forKey: "page") }
     }
 
     func reload() {
-        if let root = book?.root { open(root, remember: persistent, requested: page?.ref.number) }
+        if let local = book?.online?.local {
+            open(local.root, remember: persistent, requested: page?.ref.number, online: true)
+        } else if book?.online != nil { openOnline() }
+        else if let root = book?.root { open(root, remember: persistent, requested: page?.ref.number) }
         else { started = false; start() }
     }
 
@@ -122,10 +215,12 @@ final class Reader: ObservableObject {
 
     func turn(_ step: Int) {
         guard canTurn(step), let i = currentIndex, let book else { return }
-        go(book.pages[i + step].number)
+        let number = book.pages[i + step].number
+        let nextPiece = results.hits.first { $0.id == activeHit }?.parts.first { $0.page == number }
+        go(number, destination: nextPiece.map(ReaderDestination.match))
     }
 
-    func go(_ number: Int) {
+    func go(_ number: Int, destination: ReaderDestination? = nil) {
         guard let book, !opening else { return }
         guard let i = book.index(of: number) else {
             issue = "第 \(number) 页未收录、为空白页或不在本地阅读范围。"
@@ -137,9 +232,10 @@ final class Reader: ObservableObject {
         work = Task {
             defer { if !Task.isCancelled { target = nil } }
             do {
-                let loaded = try await disk.load(book.pages[i], fonts: book.fonts)
+                let loaded = try await disk.load(book.pages[i], in: book)
                 try Task.checkCancellation()
-                display(loaded)
+                display(loaded, destination: destination)
+                if book.online != nil, let index, index.skipped > 0 { buildIndex(book) }
             } catch {
                 if !Task.isCancelled { issue = error.localizedDescription }
             }
@@ -151,7 +247,7 @@ final class Reader: ObservableObject {
     }
 
     func copySelection() {
-        let string = selected
+        let string = page?.document?.copyText(selection) ?? ""
         guard !string.isEmpty else { return }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(string, forType: .string)

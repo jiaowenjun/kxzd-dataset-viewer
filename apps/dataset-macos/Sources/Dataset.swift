@@ -55,6 +55,7 @@ struct Dataset {
     let volumes: [Volume]
     let fonts: BookFonts
     let skipped: [String]
+    var online: OnlineSource? = nil
 
     private static func read<T: Decodable>(_ type: T.Type, _ url: URL) throws -> T {
         do {
@@ -74,6 +75,17 @@ struct Dataset {
     }
 
     static func open(_ root: URL) throws -> Dataset {
+        guard !FileManager.default.fileExists(atPath: root.appendingPathComponent(".kxzd-switch.json").path) else {
+            throw ReaderError("数据集版本正在切换，请在下载完成后重新读取。")
+        }
+        struct Installation: Decodable { let completed: [String] }
+        let record = root.appendingPathComponent(".kxzd-modelscope.json")
+        var available: Set<String>?
+        if FileManager.default.fileExists(atPath: record.path) {
+            let installation = try read(Installation.self, record)
+            guard installation.completed.contains("字体") else { throw ReaderError("数据集字体尚未下载完成。") }
+            available = Set(installation.completed)
+        }
         let data = root.appendingPathComponent("data")
         let catalog = try read(Catalog.self, data.appendingPathComponent("catalog.json"))
         guard catalog.schema_version == "kxzd-collection-catalog/1.0" else {
@@ -86,7 +98,7 @@ struct Dataset {
             try Task.checkCancellation()
             let url = try relative(volume.manifest, in: data)
             // 允许只安装部分分集。目录存在时必须检查清单和空白页记录。
-            guard FileManager.default.fileExists(atPath: url.path) else {
+            guard available?.contains(volume.name) != false, FileManager.default.fileExists(atPath: url.path) else {
                 skipped.append(volume.name)
                 continue
             }

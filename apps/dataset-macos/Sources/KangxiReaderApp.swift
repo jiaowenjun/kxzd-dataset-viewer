@@ -7,17 +7,34 @@ struct KangxiReaderApp: App {
     var body: some Scene {
         Window("康熙字典", id: "reader") {
             ReaderWindow(reader: reader)
-                .frame(minWidth: 850, minHeight: 550)
-                .tint(.vermilion)
+                .frame(minWidth: 960, minHeight: 600)
                 .onAppear { reader.start() }
         }
-        .defaultSize(width: 1180, height: 870)
+        .defaultSize(width: 1380, height: 880)
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("打开数据集…") { reader.choose() }.keyboardShortcut("o")
+                if reader.book?.online != nil {
+                    Button("结束在线阅读") { reader.closeOnline() }
+                } else {
+                    Button(reader.book == nil ? "在线阅读" : "联网补缺") { reader.openOnline() }.disabled(reader.busy)
+                }
                 Button("重新读取数据集") { reader.reload() }.keyboardShortcut("r")
                     .disabled(reader.book == nil)
+                Button("下载管理…") { reader.showDownloads = true }.keyboardShortcut("d", modifiers: [.command, .shift])
+                Button("重建本地索引") {
+                    if let book = reader.book { reader.buildIndex(book, refresh: true) }
+                }.disabled(reader.book == nil || reader.indexProgress != nil)
+            }
+            SidebarCommands()
+            CommandGroup(after: .pasteboard) {
+                Divider()
+                Button("搜索正文") { reader.showSearch() }.keyboardShortcut("f").disabled(reader.book == nil)
+                Button("用选字搜索") { reader.searchSelection() }.keyboardShortcut("e").disabled(reader.selected.isEmpty)
+                Button("下一处") { reader.nextHit(1) }.keyboardShortcut("g").disabled(reader.results.hits.isEmpty)
+                Button("上一处") { reader.nextHit(-1) }.keyboardShortcut("g", modifiers: [.shift, .command])
+                    .disabled(reader.results.hits.isEmpty)
             }
             CommandMenu("阅读") {
                 Button("下一页") { reader.turn(1) }.keyboardShortcut(.leftArrow, modifiers: [])
@@ -34,18 +51,66 @@ struct KangxiReaderApp: App {
                 Button("对照排版") { reader.mode = .layout }.keyboardShortcut("2")
                 Button("对照纯文本") { reader.mode = .text }.keyboardShortcut("3")
                 Divider()
+                Menu("原图标注") {
+                    ForEach(Layer.allCases) { layer in
+                        Toggle(layer.rawValue, isOn: reader.visibility(of: layer))
+                    }
+                    Divider()
+                    Button("清除标注") { reader.layers.removeAll() }.disabled(reader.layers.isEmpty)
+                }.disabled(reader.page == nil)
                 Button("复制选字") { reader.copySelection() }.keyboardShortcut("c", modifiers: [.command, .shift])
                     .disabled(reader.selection.length == 0)
+                Button("复制阅读链接") { reader.copyLink() }.keyboardShortcut("l", modifiers: [.shift, .command])
+                    .disabled(reader.page == nil)
+                Button("提交勘误…") { reader.showCorrection = true }.disabled(reader.selected.isEmpty)
+                Button("查看勘误记录") { reader.sidebar = .all; reader.section = .corrections }.disabled(reader.book == nil)
             }
         }
     }
 }
 
-extension Color {
-    static let vermilion = Color(red: 0.72, green: 0.24, blue: 0.15)
+struct ReaderWindow: View {
+    @ObservedObject var reader: Reader
+    @StateObject private var transfers = Transfers()
+
+    var body: some View {
+        Group {
+            if reader.book != nil {
+                NavigationSplitView(columnVisibility: $reader.sidebar) {
+                    ReaderSidebar(reader: reader)
+                        .navigationSplitViewColumnWidth(min: 230, ideal: 266, max: 420)
+                } detail: {
+                    ReaderDetail(reader: reader)
+                        .frame(minWidth: 650)
+                }
+                .navigationSplitViewStyle(.balanced)
+            } else {
+                ReaderDetail(reader: reader)
+            }
+        }
+        .onChange(of: transfers.running) { running in
+            if !running, transfers.status?.state == "done", transfers.status?.ready == true,
+               reader.book?.root.resolvingSymlinksInPath() == transfers.directory?.resolvingSymlinksInPath() {
+                reader.reload()
+            }
+        }
+        .sheet(isPresented: $reader.showDownloads) {
+            DownloadSheet(reader: reader, transfers: transfers)
+        }
+        .sheet(isPresented: $reader.showCorrection) {
+            if let book = reader.book, let page = reader.page, let doc = page.document {
+                CorrectionSheet(book: book, page: page, doc: doc, range: reader.selection, trail: reader.trail) {
+                    reader.correctionRefresh += 1
+                }
+            }
+        }
+        .alert("无法完成操作", isPresented: Binding(get: { reader.issue != nil }, set: { if !$0 { reader.issue = nil } })) {
+            Button("好", role: .cancel) { reader.issue = nil }
+        } message: { Text(reader.issue ?? "") }
+    }
 }
 
-struct ReaderWindow: View {
+struct ReaderDetail: View {
     @ObservedObject var reader: Reader
     @State private var showLayers = false
 
@@ -77,7 +142,6 @@ struct ReaderWindow: View {
                     }
                 }
                 .background(Color(nsColor: .underPageBackgroundColor))
-                Divider()
                 StatusBar(reader: reader, page: page)
             } else if reader.opening {
                 ProgressView("正在读取分集清单…").frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -86,12 +150,6 @@ struct ReaderWindow: View {
             }
         }
         .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Button(action: reader.choose) {
-                    Label("打开数据集", systemImage: "folder")
-                }
-                .help(reader.book?.root.path ?? "打开数据集 (⌘O)")
-            }
             if let book = reader.book, let page = reader.page {
                 ToolbarItem(placement: .navigation) {
                     VolumeMenu(reader: reader, book: book, page: page)
@@ -126,9 +184,6 @@ struct ReaderWindow: View {
                 }
             }
         }
-        .alert("无法打开", isPresented: Binding(get: { reader.issue != nil }, set: { if !$0 { reader.issue = nil } })) {
-            Button("好", role: .cancel) { reader.issue = nil }
-        } message: { Text(reader.issue ?? "") }
     }
 
     private var welcome: some View {
@@ -139,6 +194,10 @@ struct ReaderWindow: View {
             Button(action: reader.choose) {
                 Label("打开本地数据集", systemImage: "folder").frame(minWidth: 158)
             }.buttonStyle(.borderedProminent).controlSize(.large).padding(.top, 16)
+            HStack {
+                Button("在线阅读") { reader.openOnline() }
+                Button("下载数据集…") { reader.showDownloads = true }
+            }.controlSize(.large)
             Text("选择包含 data 和 fonts 的目录").font(.callout).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -165,16 +224,22 @@ private struct VolumeMenu: View {
             ForEach(book.volumes) { volume in
                 Button("\(volume.id)   \(volume.first) – \(volume.last)") { reader.go(volume.first) }
             }
+            Divider()
+            if book.online != nil {
+                Button("结束在线阅读") { reader.closeOnline() }
+            } else {
+                Button("联网补缺") { reader.openOnline() }
+            }
             if !book.skipped.isEmpty {
                 Divider()
                 Text("本地未安装 \(book.skipped.count) 集")
             }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: "books.vertical")
-                Text("康熙字典 · \(page.ref.volume)").fontWeight(.medium)
+                Image(systemName: book.online == nil ? "books.vertical" : "cloud")
+                Text(reader.placeName).fontWeight(.medium).lineLimit(1)
             }
-        }.fixedSize().help("跳至分集首页")
+        }.help("跳至分集首页")
     }
 }
 
@@ -216,9 +281,7 @@ private struct Layers: View {
             }
             ForEach(Layer.allCases) { layer in
                 if layer == .large || layer == .titles { Divider() }
-                Toggle(isOn: Binding(get: { reader.layers.contains(layer) }, set: {
-                    if $0 { reader.layers.insert(layer) } else { reader.layers.remove(layer) }
-                })) {
+                Toggle(isOn: reader.visibility(of: layer)) {
                     HStack {
                         Text(layer.rawValue)
                         Spacer()
@@ -240,39 +303,62 @@ private struct StatusBar: View {
         HStack(spacing: 12) {
             if reader.busy { ProgressView().controlSize(.small) }
             if reader.selection.length != 0 {
-                Button(action: reader.copySelection) { Label("复制", systemImage: "doc.on.doc") }
-                Text(reader.selected).lineLimit(1).truncationMode(.middle)
+                glyphText(reader.selected, fonts: page.fonts).lineLimit(1).truncationMode(.middle)
+                HStack(spacing: 16) {
+                    Button(action: reader.copySelection) { Label("复制", systemImage: "doc.on.doc") }.help("复制选字")
+                    Button(action: reader.searchSelection) { Label("查找", systemImage: "magnifyingglass") }.help("用选字搜索")
+                    Button { reader.showCorrection = true } label: { Label("勘误", systemImage: "pencil.and.list.clipboard") }
+                        .help("核对原图并提交勘误")
+                    Button(action: reader.copyLink) { Label("链接", systemImage: "link") }.help("复制选区链接")
+                }
+                .labelStyle(.iconOnly).readerGlass()
             } else {
                 Image(systemName: "book").foregroundStyle(.secondary)
                 if let line = page.document?.register, !line.isEmpty {
-                    Text(line).fontWeight(.medium)
+                    Text(line).fontWeight(.medium).lineLimit(1)
                 } else {
                     Text(page.ref.volume).fontWeight(.medium)
                 }
                 if let doc = page.document {
                     Text("\(doc.cells.count) 字格").foregroundStyle(.secondary)
                 }
-                if !page.fonts.complete {
+                if !page.fonts.complete && reader.book?.online != nil {
+                    Button("获取字体（92 MB）") { reader.openOnline(fonts: true) }.disabled(reader.busy)
+                } else if !page.fonts.complete {
                     Label("缺少武英殿字体", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                 }
             }
             Spacer()
-            Picker("适合范围", selection: $reader.camera.whole) {
-                Text("版框").tag(false)
-                Text("全页").tag(true)
+            HStack(spacing: 12) {
+                Picker("适合范围", selection: $reader.camera.whole) {
+                    Text("版框").tag(false)
+                    Text("全页").tag(true)
+                }
+                .labelsHidden().pickerStyle(.segmented).frame(width: 98)
+                .onChange(of: reader.camera.whole) { reader.camera = Camera(whole: $0) }
+                Divider().frame(height: 14)
+                Button { reader.camera.magnify(0.8) } label: { Image(systemName: "minus.magnifyingglass") }
+                    .keyboardShortcut("-").disabled(reader.camera.zoom <= 1).help("缩小（⌘↓）")
+                Button("\(Int((reader.camera.zoom * 100).rounded()))%") {
+                    reader.camera = Camera(whole: reader.camera.whole)
+                }.monospacedDigit().frame(width: 42).help("重置缩放和位置")
+                Button { reader.camera.magnify(1.25) } label: { Image(systemName: "plus.magnifyingglass") }
+                    .keyboardShortcut("=").disabled(reader.camera.zoom >= 6).help("放大（⌘↑），滚动或按住 ⌥ 拖动平移")
             }
-            .labelsHidden().pickerStyle(.segmented).frame(width: 98)
-            .onChange(of: reader.camera.whole) { reader.camera = Camera(whole: $0) }
-            Divider().frame(height: 14)
-            Button { reader.camera.magnify(0.8) } label: { Image(systemName: "minus.magnifyingglass") }
-                .keyboardShortcut("-").disabled(reader.camera.zoom <= 1).help("缩小（⌘↓）")
-            Button("\(Int((reader.camera.zoom * 100).rounded()))%") {
-                reader.camera = Camera(whole: reader.camera.whole)
-            }.monospacedDigit().frame(width: 42).help("重置缩放和位置")
-            Button { reader.camera.magnify(1.25) } label: { Image(systemName: "plus.magnifyingglass") }
-                .keyboardShortcut("=").disabled(reader.camera.zoom >= 6).help("放大（⌘↑），滚动或按住 ⌥ 拖动平移")
+            .fixedSize().readerGlass()
         }
         .buttonStyle(.borderless).font(.system(size: 13))
-        .padding(.horizontal, 18).frame(height: 40)
+        .padding(.horizontal, 18).frame(height: 56)
+    }
+}
+
+private extension View {
+    @ViewBuilder func readerGlass() -> some View {
+        let controls = self.padding(.horizontal, 15).frame(height: 38)
+        if #available(macOS 26, *) {
+            controls.glassEffect(.regular, in: Capsule())
+        } else {
+            controls.background(.regularMaterial, in: Capsule())
+        }
     }
 }

@@ -4,6 +4,50 @@
 	classes = {};
 	objectVersion = 77;
 	objects = {
+		00000000000000000000002B = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = ("$(SRCROOT)/Engine/online-index.sh");
+			name = "Prepare optional online reading index";
+			outputPaths = ("$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/online-index.json");
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "bash Engine/online-index.sh";
+		};
+		00000000000000000000002A = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			inputPaths = (
+				"$(SRCROOT)/Engine/build.sh",
+				"$(SRCROOT)/Engine/Cargo.toml",
+				"$(SRCROOT)/Engine/Cargo.lock",
+				"$(SRCROOT)/Engine/main.rs",
+				"$(SRCROOT)/../dataset-desktop/src/modelscope.json",
+				"$(SRCROOT)/../dataset-desktop/src/site.rs",
+				"$(SRCROOT)/../dataset-desktop/src/download.rs",
+				"$(SRCROOT)/../dataset-desktop/src/download/legacy/22bfa801e8803ed52211b29144f1f3a7e43387d9.json.gz",
+				"$(SRCROOT)/../dataset-desktop/src/download/legacy/65cc36e1dbf1816e6461b45d113baa788dea309f.json.gz",
+				"$(SRCROOT)/../dataset-desktop/src/download/legacy/65d464d801aa18b6dad066b70574be8d9b7ee1f4.json.gz",
+				"$(SRCROOT)/../dataset-desktop/src/download/local.rs",
+				"$(SRCROOT)/../dataset-desktop/src/download/manifest.rs",
+				"$(SRCROOT)/../dataset-desktop/src/download/reader.rs",
+				"$(SRCROOT)/../dataset-desktop/src/download/release.rs",
+				"$(SRCROOT)/../dataset-desktop/src/download/testing.rs",
+				"$(SRCROOT)/../dataset-desktop/src/download/transfer.rs",
+				"$(SRCROOT)/../dataset-desktop/src/download/update.rs",
+			);
+			name = "Build dataset transfer helper";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(CONTENTS_FOLDER_PATH)/Helpers/kangxi-transfer",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/modelscope.json",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/bash;
+			shellScript = "set -e\nexport TMPDIR=$TARGET_TEMP_DIR TMP=$TARGET_TEMP_DIR TEMP=$TARGET_TEMP_DIR\nEngine/build.sh \"$BUILD_DIR/../../Transfer\" \"$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers\"\ninstall -m 644 \"$SRCROOT/../dataset-desktop/src/modelscope.json\" \"$SCRIPT_OUTPUT_FILE_1\"\n";
+		};
 		000000000000000000000001 = {
 			isa = PBXProject;
 			attributes = {
@@ -101,6 +145,7 @@
 				CODE_SIGN_STYLE = Manual;
 				CODE_SIGN_IDENTITY = "-";
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ONLY_ACTIVE_ARCH = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 			};
@@ -111,7 +156,7 @@
 			productName = KangxiReader;
 			buildConfigurationList = 000000000000000000000016;
 			productReference = 000000000000000000000015;
-			buildPhases = (000000000000000000000019, 00000000000000000000001A, 00000000000000000000001B);
+			buildPhases = (000000000000000000000019, 00000000000000000000001A, 00000000000000000000001B, 00000000000000000000002A, 00000000000000000000002B);
 			dependencies = ();
 			buildRules = ();
 			fileSystemSynchronizedGroups = (000000000000000000000004);
@@ -160,7 +205,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				CURRENT_PROJECT_VERSION = 1;
 			};
 		};
@@ -176,7 +221,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				CURRENT_PROJECT_VERSION = 1;
 			};
 		};
@@ -233,7 +278,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				CURRENT_PROJECT_VERSION = 1;
 			};
 		};
@@ -247,7 +292,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 0.1.0;
+				MARKETING_VERSION = 0.2.0;
 				CURRENT_PROJECT_VERSION = 1;
 			};
 		};

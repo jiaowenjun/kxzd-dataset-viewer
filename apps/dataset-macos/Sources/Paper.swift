@@ -38,7 +38,7 @@ struct Paper {
         return visible.isEmpty ? frame : visible
     }
 
-    func draw(_ ctx: CGContext, scale: CGFloat, selection: NSRange, layers: Set<Layer>) {
+    func draw(_ ctx: CGContext, scale: CGFloat, selection: NSRange, layers: Set<Layer>, marks: [NSRange] = []) {
         if scan, let image = page.scan {
             ctx.saveGState()
             ctx.interpolationQuality = .high
@@ -51,6 +51,13 @@ struct Paper {
             ctx.fill(frame)
         }
         guard let doc = page.document else { return }
+        if !marks.isEmpty {
+            ctx.setFillColor(CGColor(red: 1, green: 0.8, blue: 0, alpha: 0.24))
+            for cell in doc.cells where marks.contains(where: cell.intersects) && !cell.intersects(selection) {
+                if scan, let path = cell.outline { ctx.addPath(path); ctx.fillPath() }
+                else if !scan, let grid = cell.grid { ctx.fill(grid) }
+            }
+        }
         if selection.length > 0 {
             ctx.setFillColor(CGColor(red: 1, green: 0.62, blue: 0.04, alpha: 0.39))
             for cell in doc.cells where cell.intersects(selection) {

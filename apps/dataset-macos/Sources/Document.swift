@@ -82,6 +82,7 @@ struct Document {
     let register: String
     let text: String
     let cells: [ReadingCell]
+    let entryStarts: Set<Int>
     let titles: [Region]
     let layers: [Layer: [CGPath]]
     let hasLayout: Bool
@@ -122,6 +123,7 @@ struct Document {
         if lines.last == "" { lines.removeLast() }
         guard lines.count == columns.count else { throw invalid }
         var output = "", cells = [ReadingCell](), cursor = 0
+        var starts = Set<Int>(), ancient = false, afterCircle = false
         for (i, column) in columns.enumerated() {
             guard column.order == i, let columnID = column.id else { throw invalid }
             if i != 0 { output += "\n\n" }
@@ -145,6 +147,12 @@ struct Document {
                 let value = String(glyph.text.unicodeScalars.filter { !CharacterSet.punctuationCharacters.contains($0) })
                 if value.isEmpty { continue }
                 if let previous, previous != glyph.size_class { output += "\n" }
+                // 居中的“古文”之后是异体字。圈字可能跨列，均不另起词条。
+                if glyph.size_class == "small" { ancient = slot.grid?.minX.truncatingRemainder(dividingBy: 1) == 0.5 }
+                if glyph.size_class == "large", previous != "large", !ancient, !afterCircle, !output.isEmpty {
+                    starts.insert(output.utf16.count)
+                }
+                afterCircle = glyph.circled == true || circled.contains(id)
                 previous = glyph.size_class
                 spaces()
                 guard remainder.starts(with: value.unicodeScalars) else { throw invalid }
@@ -164,6 +172,7 @@ struct Document {
             guard remainder.isEmpty else { throw invalid }
         }
         guard cursor == page.reading_order.count, glyphs.isEmpty, !cells.isEmpty else { throw invalid }
+        self.entryStarts = starts
         self.cells = cells
         self.text = output
         layers = paths
@@ -177,6 +186,27 @@ struct Document {
 
     func hit(_ point: CGPoint, scan: Bool) -> ReadingCell? {
         cells.first { scan ? $0.outline?.contains(point, using: .evenOdd) == true : $0.grid?.contains(point) == true }
+    }
+
+    var isDirectory: Bool { !cells.contains { !$0.large } }
+
+    func headword(at offset: Int) -> String? {
+        guard !isDirectory else { return nil }
+        for start in entryStarts.union([0]).sorted(by: >) where start <= offset {
+            let run = cells.drop { NSMaxRange($0.range) <= start }.prefix { $0.large }
+            if let head = run.last(where: { !$0.circled }), head.range.location <= offset { return head.text }
+        }
+        return nil
+    }
+
+    /// 跨列换行属于排版，复制时只保留真正的词条分隔。
+    func copyText(_ range: NSRange) -> String {
+        guard Range(range, in: text) != nil else { return "" }
+        let end = NSMaxRange(range)
+        let starts = [range.location] + entryStarts.filter { $0 > range.location && $0 < end }.sorted()
+        return zip(starts, starts.dropFirst() + [end]).map {
+            selectedText(NSRange(location: $0, length: $1 - $0))
+        }.filter { !$0.isEmpty }.joined(separator: "\n")
     }
 
     func selectedText(_ range: NSRange) -> String {

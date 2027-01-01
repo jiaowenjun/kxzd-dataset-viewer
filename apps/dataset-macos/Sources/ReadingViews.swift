@@ -35,10 +35,17 @@ struct PageCanvas: NSViewRepresentable {
     @ObservedObject var reader: Reader
     let paper: Paper
 
-    func makeNSView(context: Context) -> PageView { PageView(frame: .zero) }
+    func makeNSView(context: Context) -> PageView {
+        let view = PageView(frame: .zero)
+        view.setAccessibilityElement(true)
+        view.setAccessibilityRole(.image)
+        view.setAccessibilityHelp("按 ⌘3 切换至可选择和朗读的纯文本。")
+        return view
+    }
     func updateNSView(_ view: PageView, context: Context) {
         view.reader = reader
         view.paper = paper
+        view.setAccessibilityValue(reader.selected.isEmpty ? "第 \(paper.page.ref.number) 页" : reader.selected)
         view.needsDisplay = true
     }
 }
@@ -74,7 +81,7 @@ final class PageView: NSView {
         ctx.clip(to: view.visible)
         ctx.translateBy(x: view.offset.x, y: view.offset.y)
         ctx.scaleBy(x: view.scale, y: view.scale)
-        paper.draw(ctx, scale: view.scale, selection: reader.selection, layers: reader.layers)
+        paper.draw(ctx, scale: view.scale, selection: reader.selection, layers: reader.layers, marks: reader.marks)
         ctx.restoreGState()
     }
 
@@ -129,12 +136,20 @@ final class PageView: NSView {
     override func magnify(with event: NSEvent) { reader?.camera.magnify(1 + event.magnification) }
 
     @objc func copy(_ sender: Any?) { reader?.copySelection() }
+    @objc private func findSelection(_ sender: Any?) { reader?.searchSelection() }
+    @objc private func reportSelection(_ sender: Any?) { reader?.showCorrection = true }
+    @objc private func copyLink(_ sender: Any?) { reader?.copyLink() }
     override func selectAll(_ sender: Any?) { reader?.selectAll() }
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let menu = NSMenu()
-        let item = menu.addItem(withTitle: "复制所选文字", action: #selector(copy(_:)), keyEquivalent: "c")
-        item.target = self
+        if let reader, !reader.selected.isEmpty {
+            menu.addItem(withTitle: "复制所选文字", action: #selector(copy(_:)), keyEquivalent: "c").target = self
+            menu.addItem(withTitle: "在全书中搜索", action: #selector(findSelection(_:)), keyEquivalent: "").target = self
+            menu.addItem(withTitle: "提交勘误…", action: #selector(reportSelection(_:)), keyEquivalent: "").target = self
+            menu.addItem(.separator())
+        }
+        menu.addItem(withTitle: "复制阅读链接", action: #selector(copyLink(_:)), keyEquivalent: "").target = self
         menu.addItem(withTitle: "全选本页", action: #selector(selectAll(_:)), keyEquivalent: "a").target = self
         return menu
     }
@@ -149,6 +164,7 @@ struct TranscriptView: NSViewRepresentable {
         weak var page: LoadedPage?
         var zoom: CGFloat = 0
         var applying = false
+        var marks = [NSRange]()
         func textViewDidChangeSelection(_ notification: Notification) {
             guard !applying, let text = notification.object as? NSTextView, let reader,
                   reader.page === page else { return }
@@ -180,7 +196,7 @@ struct TranscriptView: NSViewRepresentable {
         coordinator.reader = reader
         let zoom = min(2.5, reader.camera.zoom)
         let changed = coordinator.page !== page
-        if changed || coordinator.zoom != zoom {
+        if changed || coordinator.zoom != zoom || coordinator.marks != reader.marks {
             let size = 21 * zoom
             let style = NSMutableParagraphStyle()
             style.lineSpacing = size * 0.35
@@ -198,6 +214,10 @@ struct TranscriptView: NSViewRepresentable {
                     offset += length
                 }
             }
+            for range in reader.marks where NSMaxRange(range) <= content.length {
+                content.addAttribute(.backgroundColor, value: NSColor.systemYellow.withAlphaComponent(0.3), range: range)
+            }
+            coordinator.marks = reader.marks
             text.textStorage?.setAttributedString(content)
             coordinator.page = page
             coordinator.zoom = zoom

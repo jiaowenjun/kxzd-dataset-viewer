@@ -28,12 +28,13 @@ case "${1:-build}" in
     build) ;;
     release) configuration=Release ;;
     test) action=test ;;
-    *) echo "用法 $0 [build|release|test]" >&2; exit 2 ;;
+    engine-test) Engine/build.sh "$derived/Transfer" test; exit 0 ;;
+    *) echo "用法 $0 [build|release|test|engine-test]" >&2; exit 2 ;;
 esac
 
 xcodebuild -project KangxiReader.xcodeproj -scheme KangxiReader \
     -configuration "$configuration" -destination "platform=macOS,arch=$(uname -m)" \
-    -derivedDataPath "$derived" "$action"
+    -derivedDataPath "$derived" "KXZD_ONLINE_INDEX_DIR=${KXZD_ONLINE_INDEX_DIR:-}" "$action"
 if [[ "$action" == build ]]; then
     echo "$derived/Build/Products/$configuration/KangxiReader.app"
 fi
