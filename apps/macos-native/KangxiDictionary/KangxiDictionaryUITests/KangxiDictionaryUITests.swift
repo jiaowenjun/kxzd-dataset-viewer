@@ -60,6 +60,33 @@ struct KangxiDictionaryUITests {
         try await expectPage(792, in: app)
     }
 
+    @Test func sidebarFilterIsOptionalAndKeepsTheReadingPosition() async throws {
+        let app = launch()
+        defer { app.terminate() }
+        try await expectPage(310, in: app)
+        let toggle = element("sidebar.toggleFilter", in: app)
+        let field = element("sidebar.filter", in: app)
+        let search = element("reader.searchButton", in: app)
+        #expect(!toggle.exists || !toggle.isHittable)
+        try #require(search.waitForExistence(timeout: 3))
+        #expect(!app.toolbars.buttons["打开数据集…"].exists)
+        app.typeKey("f", modifierFlags: .command)
+        try #require(field.waitForExistence(timeout: 3))
+        app.typeText("x")
+        try #require(app.staticTexts["没有匹配的目录项"].waitForExistence(timeout: 3))
+        try await expectPage(310, in: app)
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(field.waitForNonExistence(timeout: 3))
+        try #require(element("sidebar.location", in: app).waitForExistence(timeout: 3))
+        app.typeKey(.pageDown, modifierFlags: [])
+        try await expectPage(312, in: app)
+        toggle.click()
+        try #require(field.waitForExistence(timeout: 3))
+        toggle.click()
+        try #require(field.waitForNonExistence(timeout: 3))
+        #expect(search.isHittable)
+    }
+
     @Test func cancelDraftAndSearchReturnToReader() async throws {
         let app = launch()
         defer { app.terminate() }

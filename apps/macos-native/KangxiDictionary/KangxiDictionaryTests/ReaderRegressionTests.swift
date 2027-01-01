@@ -5,6 +5,41 @@ import SwiftUI
 import Testing
 @testable import KangxiDictionary
 
+@MainActor struct ReaderSidebarTests {
+    @Test func newWindowsInheritTheLastManualChoiceButStayIndependent() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var first = ReaderSidebarState(defaults: defaults)
+        #expect(first.visibility == .detailOnly)
+        first.visibility = .all
+        var second = ReaderSidebarState(defaults: defaults)
+        #expect(second.visibility == .all)
+        second.visibility = .detailOnly
+        #expect(first.visibility == .all)
+        #expect(ReaderSidebarState(defaults: defaults).visibility == .detailOnly)
+    }
+
+    @Test func showingFiltersOrCorrectionsDoesNotChangeStartupPreference() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var sidebar = ReaderSidebarState(defaults: defaults)
+        sidebar.reveal()
+        #expect(sidebar.visibility == .all)
+        // 系统回写当前状态也不应将临时展开当作手动切换。
+        sidebar.visibility = .all
+        #expect(ReaderSidebarState(defaults: defaults).visibility == .detailOnly)
+    }
+
+    @Test func isolatedWindowsNeverShareVisibility() {
+        var sidebar = ReaderSidebarState(defaults: nil)
+        sidebar.visibility = .all
+        #expect(sidebar.visibility == .all)
+        #expect(ReaderSidebarState(defaults: nil).visibility == .detailOnly)
+    }
+}
+
 @MainActor struct KeyboardNavigationTests {
     @Test func bothRespondersUseTheSameMapping() {
         let cases: [(NSEvent.SpecialKey, KeyEquivalent, PageTurn)] = [

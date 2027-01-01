@@ -9,9 +9,13 @@ extension FocusedValues {
 
 struct BookSearchCommands: Commands {
     @FocusedValue(\.bookSearch) private var search
+    @FocusedValue(\.readerActions) private var reader
 
     var body: some Commands {
         CommandGroup(after: .textEditing) {
+            Button("筛选侧边栏…") { reader?.filter() }
+                .keyboardShortcut("f")
+                .disabled(reader == nil)
             Button("搜索全书…") { search?.open() }
                 .keyboardShortcut("f", modifiers: [.command, .shift])
                 .disabled(search == nil)
@@ -31,6 +35,7 @@ struct BookSearchToolbar: ToolbarContent {
                 else { search.open() }
             }
             .help("搜索全书（⇧⌘F）")
+            .accessibilityIdentifier("reader.searchButton")
             .popover(isPresented: $search.presented, arrowEdge: .bottom) {
                 BookSearchPanel(search: search, choose: choose)
             }

@@ -1,6 +1,31 @@
 import Foundation
 import SwiftUI
 
+/// 每个窗口只在创建时读取偏好。跳转到勘误或筛选时临时展开，不更改下次启动的选择。
+struct ReaderSidebarState {
+    private static let key = "reader.sidebarVisible.v1"
+    private let defaults: UserDefaults?
+    private var columns: NavigationSplitViewVisibility
+
+    init(defaults: UserDefaults?) {
+        self.defaults = defaults
+        columns = defaults?.bool(forKey: Self.key) == true ? .all : .detailOnly
+    }
+
+    var visibility: NavigationSplitViewVisibility {
+        get { columns }
+        set {
+            guard columns != newValue else { return }
+            columns = newValue
+            if newValue != .automatic {
+                defaults?.set(newValue != .detailOnly, forKey: Self.key)
+            }
+        }
+    }
+
+    mutating func reveal() { columns = .all }
+}
+
 struct ContentsSidebar: View {
     let roots: [ContentsNode]
     let path: [ContentsNode]
@@ -15,22 +40,25 @@ struct ContentsSidebar: View {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    // 只有用户选中目录时才跳到起始页。筛选、折叠导致的取消选中不改变阅读位置。
-    private var selection: Binding<String?> {
-        Binding(
-            get: { path.last?.id },
-            set: { if let id = $0 { select(id) } }
-        )
-    }
-
     var body: some View {
         let matches = roots.compactMap { $0.matching(filter) }
+        // 只选中筛选结果中的行。清空筛选时重新定位当前行，不跳回起始页。
+        let visibleID = path.last.flatMap { node in
+            filter.isEmpty || matches.contains(where: { $0.path(to: node.id) != nil }) ? node.id : nil
+        }
+        let selection = Binding<String?>(
+            get: { visibleID },
+            set: { if let id = $0 { select(id) } }
+        )
         ScrollViewReader { proxy in
             List(selection: selection) {
                 ForEach(matches) { root in
                     ContentsRow(node: root, expansion: expansion, selection: selection)
                 }
             }
+            // 完整目录和筛选结果各用一张表，避免 AppKit 在恢复目录行时重入列表代理。
+            // 同一次筛选中的连续输入沿用同一张表，展开状态由外层持有。
+            .id(filter.isEmpty)
             .listStyle(.sidebar)
             .accessibilityLabel("分集目录")
             .onChange(of: path.map(\.id), initial: true) {
@@ -41,9 +69,8 @@ struct ContentsSidebar: View {
                     collapsedMatches.subtract(parents)
                 }
             }
-            .task(id: path.last?.id) {
-                guard let id = path.last?.id,
-                      filter.isEmpty || matches.contains(where: { $0.path(to: id) != nil }) else { return }
+            .task(id: visibleID) {
+                guard let id = visibleID else { return }
                 // 等待 DisclosureGroup 展开后，目标行才可供 List 定位。
                 await Task.yield()
                 guard !Task.isCancelled else { return }

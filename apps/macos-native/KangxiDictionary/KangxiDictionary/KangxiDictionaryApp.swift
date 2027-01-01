@@ -26,6 +26,7 @@ struct KangxiDictionaryApp: App {
                 }
         }
         .commands {
+            SidebarCommands()
             DatasetCommands()
             BookSearchCommands()
             NavigationCommands()
@@ -79,6 +80,7 @@ struct ReaderActions {
     let open: () -> Void
     let copy: () -> Void
     let records: () -> Void
+    let filter: () -> Void
 }
 
 private struct DatasetCommands: Commands {

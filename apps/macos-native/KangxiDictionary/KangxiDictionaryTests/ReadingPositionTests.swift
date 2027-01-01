@@ -294,12 +294,12 @@ struct ReadingPositionTests {
 
     @Test func floatingControlsNeverReserveBottomSpaceForWholePage() {
         let safe = EdgeInsets(top: 52, leading: 250, bottom: 0, trailing: 0)
-        // 横移后可以避开阅读模式、线框、缩放和文件夹按钮时，保留全部高度。
+        // 横移后可以避开阅读模式、线框和缩放按钮时，保留全部高度。
         let shifted = ScanPageView.pageInsets(
             aspectRatio: 0.6, size: CGSize(width: 770, height: 758), safeArea: safe
         )
         #expect(shifted.top == 4 && shifted.bottom == 4)
-        #expect(shifted.leading < shifted.trailing && shifted.trailing >= 264)
+        #expect(shifted.leading < shifted.trailing && shifted.trailing >= ScanViewport.toolbarWidth)
         #expect(abs(770 - shifted.leading - shifted.trailing - 802 * 0.6) < 0.001)
         let narrow = ScanPageView.pageInsets(
             aspectRatio: 0.6, size: CGSize(width: 610, height: 888), safeArea: safe

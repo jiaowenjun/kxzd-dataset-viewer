@@ -105,7 +105,7 @@ struct KangxiDictionaryTests {
             aspectRatio: 0.6, size: CGSize(width: 1000, height: 908),
             safeArea: EdgeInsets(top: 52, leading: 0, bottom: 0, trailing: 0)
         )
-        #expect(insets.leading >= 188 && insets.trailing >= 264)
+        #expect(insets.leading >= 188 && insets.trailing >= ScanViewport.toolbarWidth)
         #expect(insets.top == 4 && insets.bottom == 4)
     }
 
@@ -128,12 +128,23 @@ struct KangxiDictionaryTests {
         #expect(full.rect(for: settings) == before)
     }
 
-    @Test func narrowScanAvoidsLayerControlsZoomMenuAndFolderButton() {
+    @Test func narrowerToolbarLetsMorePagesUseFullHeight() {
+        // 收起侧栏时，旧工具栏右侧的 264 pt 会迫使书页移到整行按钮下方。
+        let size = CGSize(width: 990, height: 908)
+        let safe = EdgeInsets(top: 52, leading: 0, bottom: 0, trailing: 0)
+        let old = ScanPageView.pageInsets(aspectRatio: 0.6, size: size, safeArea: safe, trailingControls: 264)
+        let current = ScanPageView.pageInsets(aspectRatio: 0.6, size: size, safeArea: safe)
+        #expect(old.top == 56 && current.top == 4)
+        #expect(current.leading >= 188 && current.trailing >= 224)
+        #expect(abs(size.width - current.leading - current.trailing - 952 * 0.6) < 0.001)
+    }
+
+    @Test func narrowScanAvoidsModeLayerAndZoomControls() {
         let safeArea = EdgeInsets(top: 52, leading: 250, bottom: 0, trailing: 0)
         let beside = ScanPageView.pageInsets(
             aspectRatio: 0.6, size: CGSize(width: 850, height: 888), safeArea: safeArea
         )
-        #expect(beside.top == 4 && beside.trailing >= 264)
+        #expect(beside.top == 4 && beside.trailing >= ScanViewport.toolbarWidth)
         for width: CGFloat in [510, 610, 720] {
             let below = ScanPageView.pageInsets(
                 aspectRatio: 0.6, size: CGSize(width: width, height: 858), safeArea: safeArea

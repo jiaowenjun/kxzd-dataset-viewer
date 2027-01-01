@@ -330,7 +330,7 @@ struct ScanPageView: View {
         }
 
         // 红绿灯、侧栏开关和全文搜索按钮约占 188 pt，先扣除侧栏已承担的宽度。
-        // 右侧包含阅读模式、线框、展开箭头、百分比菜单和文件夹。禁用线框时也保留原位置。
+        // 禁用线框时也保留原位置，对照时只由右侧纸面避让工具栏右侧控件。
         let leading = max(insets.leading, 188 - safeArea.leading)
         let trailing = max(insets.trailing, trailingControls)
         // 比较两种放法的可用高度，避免窗口略窄时原图突然缩小一整行。

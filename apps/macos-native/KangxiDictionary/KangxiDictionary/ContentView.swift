@@ -46,7 +46,9 @@ struct ContentView: View {
     @State private var offline: LocalDataset?
     @State private var refreshing = false
     @State private var refreshAfterProof = false
-    @State private var columns = NavigationSplitViewVisibility.automatic
+    @State private var sidebarState = ReaderSidebarState(defaults: ReaderSample.isolated ? nil : .standard)
+    @State private var filterPresented = false
+    @FocusState private var filterFocused: Bool
     @Environment(\.openWindow) private var openWindow
 
     private var dataset: LocalDataset? { reading?.dataset }
@@ -83,7 +85,7 @@ struct ContentView: View {
             .focusedSceneValue(\.readerActions, isLoading ? nil : readerActions)
             .focusedSceneValue(\.readerNavigation, navigation)
             .onChange(of: search.presented) {
-                if !search.presented && !requestingPage && proof == nil { readerFocused = true }
+                if !search.presented && !filterFocused && !requestingPage && proof == nil { readerFocused = true }
             }
             .onOpenURL(perform: openURL)
             .onChange(of: downloads.change?.id) { reloadInstalled() }
@@ -123,13 +125,15 @@ struct ContentView: View {
     }
 
     private var readerWindow: some View {
-        NavigationSplitView(columnVisibility: $columns) {
+        NavigationSplitView(columnVisibility: $sidebarState.visibility) {
             sidebar
         } detail: {
             detail
         }
-        .searchable(text: corrections.showing ? $corrections.query : $query, placement: .sidebar,
-                    prompt: corrections.showing ? "筛选勘误记录" : "筛选集、卷或部首")
+        .onChange(of: corrections.showing) { filterPresented = false }
+        .onChange(of: sidebarState.visibility) {
+            if sidebarState.visibility == .detailOnly { filterPresented = false }
+        }
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .windowToolbarFullScreenVisibility(search.presented ? .visible : .onHover)
         .frame(minWidth: 760, minHeight: 500)
@@ -187,13 +191,54 @@ struct ContentView: View {
         }
     }
 
+    private var sidebarQuery: Binding<String> {
+        corrections.showing ? $corrections.query : $query
+    }
+
+    private func showFilter() {
+        search.presented = false
+        sidebarState.reveal()
+        filterPresented = true
+        filterFocused = true
+    }
+
+    private func closeFilter() {
+        filterFocused = false
+        sidebarQuery.wrappedValue = ""
+        filterPresented = false
+        readerFocused = true
+    }
+
     private var sidebar: some View {
-        VStack(spacing: 0) {
-            Picker("侧边栏", selection: $corrections.showing) {
-                Text("目录").tag(false)
-                Text("勘误").tag(true)
+        // 保留两个列表各自的关键词，来自勘误链接的筛选条件也要可见。
+        let filtering = filterPresented || !sidebarQuery.wrappedValue.isEmpty
+        let prompt = corrections.showing ? "筛选勘误记录" : "筛选集、卷或部首"
+        return VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Picker("侧边栏", selection: $corrections.showing) {
+                    Text("目录").tag(false)
+                    Text("勘误").tag(true)
+                }
+                .pickerStyle(.segmented).labelsHidden()
+                Button(filtering ? "清除并收起筛选" : prompt,
+                       systemImage: filtering ? "xmark.circle.fill" : "line.3.horizontal.decrease.circle",
+                       action: filtering ? closeFilter : showFilter)
+                    .buttonStyle(.borderless)
+                    .labelStyle(.iconOnly)
+                    .help(filtering ? "清除并收起筛选（Esc）" : "\(prompt)（⌘F）")
+                    .accessibilityIdentifier("sidebar.toggleFilter")
             }
-            .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 12).padding(.vertical, 6)
+            .padding(.horizontal, 12).padding(.vertical, 6)
+            if filtering {
+                TextField(prompt, text: sidebarQuery)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($filterFocused)
+                    .onAppear { if filterPresented { filterFocused = true } }
+                    .onChange(of: filterFocused) { if filterFocused { filterPresented = true } }
+                    .onExitCommand(perform: closeFilter)
+                    .accessibilityIdentifier("sidebar.filter")
+                    .padding(.horizontal, 12).padding(.bottom, 6)
+            }
             if corrections.showing {
                 CorrectionSidebar(list: corrections)
             } else {
@@ -202,10 +247,10 @@ struct ContentView: View {
                     query: query, indexing: indexing
                 )
                 .id(dataset?.id)
-            }
-            if let dataset {
-                Divider()
-                sidebarStatus(for: dataset)
+                if let dataset {
+                    Divider()
+                    sidebarStatus(for: dataset)
+                }
             }
         }
         .navigationSplitViewColumnWidth(min: 190, ideal: 250, max: 360)
@@ -213,12 +258,16 @@ struct ContentView: View {
 
     private func sidebarStatus(for book: LocalDataset) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            let location = subtitle
-            if !location.isEmpty {
-                Text(location)
-                    .font(.callout)
-                    .foregroundStyle(.primary)
+            HStack {
+                Text(subtitle)
+                    .lineLimit(1).truncationMode(.middle)
                     .monospacedDigit()
+                    .accessibilityIdentifier("sidebar.location")
+                if book.online != nil {
+                    Label("联网补缺，全文检索限本地与缓存正文", systemImage: "network")
+                        .labelStyle(.iconOnly)
+                        .help("联网补缺 · 全文检索限本地与缓存正文")
+                }
             }
             if let request = reading?.request, request == slowRequest {
                 Text("正在读取第 \(String(request.page)) 页…").monospacedDigit()
@@ -232,25 +281,15 @@ struct ContentView: View {
                     ProgressView().controlSize(.small).accessibilityHidden(true)
                     Text(indexing).monospacedDigit()
                 }
-            } else {
-                if book.online != nil {
-                    Label("联网补缺 · 全文检索限本地与缓存正文", systemImage: "network")
-                }
-                let count = book.pageNumbers.count
-                Text("\(book.collections.count) 个分集 · \(String(count)) 页")
-                if !book.skipped.isEmpty {
-                    Text("未载入：\(book.skipped.joined(separator: "、"))")
-                }
-                if skippedAnnotations > 0 {
-                    Text("有 \(skippedAnnotations) 页标注无法读取，目录可能不完整。")
-                }
+            } else if skippedAnnotations > 0 {
+                Text("有 \(skippedAnnotations) 页标注无法读取，目录可能不完整。")
             }
         }
         .font(.caption)
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
-        .padding(.vertical, 9)
+        .padding(.vertical, 6)
         .task(id: reading?.request) {
             guard let request = reading?.request else { return }
             // 普通翻页不闪烁提示，外置盘较慢时再显示目标页。
@@ -304,7 +343,7 @@ struct ContentView: View {
                 if let origin = returnLink {
                     ToolbarItem(placement: .navigation) {
                         Button(origin.correction == nil ? "返回生僻字详情" : "返回勘误详情", systemImage: "arrow.uturn.backward") {
-                            if let id = origin.correction { columns = .all; corrections.show(id) }
+                            if let id = origin.correction { sidebarState.reveal(); corrections.show(id) }
                             else if let url = origin.returnURL { NSWorkspace.shared.open(url) }
                         }
                     }
@@ -314,11 +353,6 @@ struct ContentView: View {
                     ToolbarItem(placement: .primaryAction) {
                         ReaderModeButton(preferences: $preferences)
                     }
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Button("打开数据集…", systemImage: "folder", action: chooseDataset)
-                        .disabled(isLoading)
-                        .help("打开本地数据集（⌘O）")
                 }
             }
             .task(id: search.loadID) {
@@ -502,6 +536,7 @@ struct ContentView: View {
             return ContentsNode(level: .collection, title: collection.volume.name, page: first.page)
         }
         query = ""
+        filterPresented = false
         requestingPage = false
         skippedAnnotations = 0
         indexing = "正在整理目录…"
@@ -543,14 +578,14 @@ struct ContentView: View {
         }
         return ReaderActions(link: url, openInstalled: openInstalled, online: dataset?.online != nil, toggleOnline: toggleOnline,
                              open: { linkInput = ""; enteringLink = true }, copy: selection.copyLink,
-                             records: { columns = .all; corrections.show() })
+                             records: { sidebarState.reveal(); corrections.show() }, filter: showFilter)
     }
 
     private func openURL(_ url: URL) {
         if let destination = CorrectionDestination(url: url) {
             pendingLink = nil
             navigationError = nil
-            columns = .all
+            sidebarState.reveal()
             corrections.filter = destination.filter
             corrections.query = destination.query
             corrections.byTime = destination.byTime

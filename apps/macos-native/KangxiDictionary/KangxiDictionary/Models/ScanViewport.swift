@@ -45,7 +45,8 @@ nonisolated struct ScanSettings: Equatable, Codable {
 
 /// 原图像素和阅读区均以左上角为原点。只改变显示矩形，不重采样或重新载入原图。
 nonisolated struct ScanViewport {
-    static let toolbarWidth: CGFloat = 264
+    // 阅读模式、线框及其展开按钮、缩放菜单和右侧间距。
+    static let toolbarWidth: CGFloat = 224
     let page: CGRect
     let bodyFrame: CGRect?
     let size: CGSize
