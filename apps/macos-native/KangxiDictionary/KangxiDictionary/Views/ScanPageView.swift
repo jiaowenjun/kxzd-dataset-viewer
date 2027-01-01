@@ -6,19 +6,27 @@ struct ScanPageView: View {
     let page: Int
     let scan: ReadingPosition.Scan
     @Binding var settings: ScanSettings
+    @Binding var outlines: AnnotationOptions
     let fullScreen: Bool
     let root: URL
     let focusReader: () -> Void
     let retry: () -> Void
     @Environment(\.scenePhase) private var phase
     @State private var pending: ReadingBookmark?
+    @State private var showingLayers = false
 
     var body: some View {
         ZStack {
             content
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onChange(of: page) { pending = nil }
+        .onChange(of: page) {
+            pending = nil
+            showingLayers = false
+        }
+        .onChange(of: showingLayers) {
+            if !showingLayers { outlines.preview = nil }
+        }
         .onChange(of: settings) {
             guard case .loaded = scan else { return }
             pending = ReadingBookmark(page: page, settings: settings)
@@ -29,7 +37,12 @@ struct ScanPageView: View {
             try? await Task.sleep(for: .milliseconds(250))
             if !Task.isCancelled { savePending() }
         }
-        .onChange(of: phase) { if phase != .active { savePending() } }
+        .onChange(of: phase) {
+            if phase != .active {
+                showingLayers = false
+                savePending()
+            }
+        }
         .onDisappear(perform: savePending)
     }
 
@@ -66,10 +79,21 @@ struct ScanPageView: View {
                     .position(x: rect.midX, y: rect.midY)
                     .clipped()
                     .overlay {
+                        if let annotations = scan.annotations, !outlines.visible.isEmpty {
+                            ScanAnnotationOverlay(
+                                annotations: annotations, visible: outlines.visible,
+                                transform: viewport.annotationTransform(in: rect)
+                            )
+                        }
+                    }
+                    .overlay {
                         ScanInteraction(viewport: viewport, settings: $settings, focusReader: focusReader)
                     }
                     .contextMenu { ScanZoomMenu(actions: actions) }
                     .toolbar {
+                        AnnotationControls(
+                            annotations: scan.annotations, options: $outlines, presented: $showingLayers
+                        )
                         ToolbarItem(placement: .primaryAction) {
                             ScanZoomButton(actions: actions)
                         }
@@ -107,9 +131,9 @@ struct ScanPageView: View {
         if (height - width / aspectRatio) / 2 >= safeArea.top { return insets }
 
         // 左侧红绿灯和侧栏开关占约 144 pt，展开的侧栏已承担这部分宽度。
-        // 右侧为百分比菜单、文件夹按钮和系统间距留出空间。
+        // 右侧包含线框、展开箭头、百分比菜单和文件夹。禁用线框时也保留原位置。
         let leading = max(insets.leading, 144 - safeArea.leading)
-        let trailing = max(144, safeArea.top)
+        let trailing = max(212, safeArea.top)
         // 比较两种放法的可用高度，避免窗口略窄时原图突然缩小一整行。
         let heightBetweenButtons = (size.width - leading - trailing) / aspectRatio
         if heightBetweenButtons >= height - safeArea.top {

@@ -1,3 +1,4 @@
+import CoreGraphics
 import Foundation
 import SwiftUI
 
@@ -99,6 +100,14 @@ nonisolated struct ScanViewport {
             guard let frameFit else { return 1 }
             return fit(frameFit.source, into: frameFit.area) / pageScale
         }
+    }
+
+    // 标注和原图共用同一个显示矩形，包括工具栏避让、版框居中和页内平移。
+    func annotationTransform(in rect: CGRect) -> CGAffineTransform {
+        CGAffineTransform(
+            a: rect.width / page.width, b: 0, c: 0, d: rect.height / page.height,
+            tx: rect.minX, ty: rect.minY
+        )
     }
 
     func rect(for settings: ScanSettings) -> CGRect {

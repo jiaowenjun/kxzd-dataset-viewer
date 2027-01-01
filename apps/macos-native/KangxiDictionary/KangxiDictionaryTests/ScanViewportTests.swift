@@ -180,10 +180,12 @@ struct ScanViewportTests {
         let scan = CollectionManifest.Page.Scan(path: "page.jpg", width: 1900, height: 3300, sha256: "abc")
         func read(_ box: String, id: String = "p312", digest: String = "abc") -> CGRect? {
             let data = Data("""
-            {"page_id":"\(id)","image":{"path":"page.jpg","width":1900,"height":3300,"sha256":"\(digest)"},
+            {"schema_version":"kangxi-page-annotation/2.0","view_id":"original-scan","source":{"source_page":312},
+             "page_id":"\(id)","image":{"path":"page.jpg","width":1900,"height":3300,"sha256":"\(digest)",
+             "coordinate_system":"pixel-top-left","bbox_convention":"xyxy-half-open"},
              "frame_annotation":{"coordinate_space":"original-image-pixels","bbox_xyxy":\(box)}}
             """.utf8)
-            return DatasetService.bodyFrame(in: data, pageID: "p312", scan: scan)
+            return AnnotationDecoder.decode(data, page: 312, pageID: "p312", scan: scan)?.bodyFrame
         }
         let valid = "[80,690,1610,2920]"
         #expect(read(valid) == frame)

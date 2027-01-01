@@ -158,11 +158,13 @@ struct ReadingPositionTests {
         )
         let image = try #require(context?.makeImage())
         let first = try #require(position.request)
-        position.finish(first, with: .loaded(LoadedScan(image: image, bodyFrame: nil)))
+        var annotations = ScanAnnotations()
+        annotations.append([.zero, CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 1)], to: .largeGlyph)
+        position.finish(first, with: .loaded(LoadedScan(image: image, annotations: annotations)))
         position.turn(.next)
         let pending = try #require(position.request)
         position.turn(.previous)
-        position.finish(pending, with: .failed("已取消"))
+        position.finish(pending, with: .loaded(LoadedScan(image: image, annotations: nil)))
         #expect(position.request == nil)
         #expect(position.page == 310)
         guard case .loaded(let displayed) = position.scan else {
@@ -170,6 +172,7 @@ struct ReadingPositionTests {
             return
         }
         #expect(displayed.image === image)
+        #expect(displayed.annotations?.layers[.largeGlyph]?.count == 1)
     }
 
     @Test func missingScanAndRetryDoNotBlockNavigation() async throws {
@@ -225,13 +228,13 @@ struct ReadingPositionTests {
 
     @Test func floatingControlsNeverReserveBottomSpaceForWholePage() {
         let safe = EdgeInsets(top: 52, leading: 250, bottom: 0, trailing: 0)
-        // 普通窗口只有顶部的缩放菜单和文件夹需要避让。横移能容纳书页时保留全部高度。
+        // 横移后可以避开顶部的线框、缩放和文件夹按钮时，保留全部高度。
         let shifted = ScanPageView.pageInsets(
-            aspectRatio: 0.6, size: CGSize(width: 700, height: 758), safeArea: safe
+            aspectRatio: 0.6, size: CGSize(width: 720, height: 758), safeArea: safe
         )
         #expect(shifted.top == 4 && shifted.bottom == 4)
-        #expect(shifted.leading < shifted.trailing && shifted.trailing >= 144)
-        #expect(abs(700 - shifted.leading - shifted.trailing - 802 * 0.6) < 0.001)
+        #expect(shifted.leading < shifted.trailing && shifted.trailing >= 212)
+        #expect(abs(720 - shifted.leading - shifted.trailing - 802 * 0.6) < 0.001)
         let narrow = ScanPageView.pageInsets(
             aspectRatio: 0.6, size: CGSize(width: 610, height: 888), safeArea: safe
         )

@@ -6,7 +6,8 @@ import ImageIO
 
 nonisolated struct LoadedScan {
     let image: CGImage
-    let bodyFrame: CGRect?
+    let annotations: ScanAnnotations?
+    var bodyFrame: CGRect? { annotations?.bodyFrame }
 }
 
 extension DatasetService {
@@ -18,6 +19,10 @@ extension DatasetService {
         guard page.entry.image_status == "available", let scan = page.entry.image else { return nil }
         guard let url = relativeFile(scan.path, in: page.folder) else { throw ScanError.invalidPath }
 
+        let label = page.folder.appending(path: "labels/annotations/\(page.entry.page_id).json")
+        async let annotations = loadAnnotations(
+            at: label, root: dataset.root, page: number, pageID: page.entry.page_id, scan: scan
+        )
         let data: Data = try await withAccess(to: dataset.root) {
             do {
                 return try Data(contentsOf: url)
@@ -38,37 +43,19 @@ extension DatasetService {
         }
         guard image.width == scan.width, image.height == scan.height else { throw ScanError.mismatch }
         try Task.checkCancellation()
-        let frame: CGRect? = await withAccess(to: dataset.root) {
-            let url = page.folder.appending(path: "labels/annotations/\(page.entry.page_id).json")
-            guard let data = try? Data(contentsOf: url) else { return nil }
-            return bodyFrame(in: data, pageID: page.entry.page_id, scan: scan)
-        }
-        return LoadedScan(image: image, bodyFrame: frame)
+        let result = await annotations
+        try Task.checkCancellation()
+        return LoadedScan(image: image, annotations: result)
     }
 
-    // 标注是可选数据。只使用与本次已校验原图匹配的像素坐标，失败时仍可查看整页。
-    nonisolated static func bodyFrame(
-        in data: Data, pageID: String, scan: CollectionManifest.Page.Scan
-    ) -> CGRect? {
-        struct Annotation: Decodable {
-            struct Frame: Decodable {
-                let coordinate_space: String
-                let bbox_xyxy: [CGFloat]
-            }
-            let page_id: String
-            let image: CollectionManifest.Page.Scan
-            let frame_annotation: Frame
-        }
-        guard let label = try? JSONDecoder().decode(Annotation.self, from: data),
-              label.page_id == pageID, label.image.width == scan.width, label.image.height == scan.height,
-              label.image.sha256.lowercased() == scan.sha256.lowercased(),
-              label.frame_annotation.coordinate_space == "original-image-pixels" else { return nil }
-        let box = label.frame_annotation.bbox_xyxy
-        guard box.count == 4, box[0] >= 0, box[1] >= 0,
-              box[2] <= CGFloat(scan.width), box[3] <= CGFloat(scan.height),
-              box[2] - box[0] >= CGFloat(scan.width) / 8,
-              box[3] - box[1] >= CGFloat(scan.height) / 8 else { return nil }
-        return CGRect(x: box[0], y: box[1], width: box[2] - box[0], height: box[3] - box[1])
+    // 清单已核对页码。标注与原图并行加载，两者就绪后由同一个翻页请求交付。
+    private static func loadAnnotations(
+        at url: URL, root: URL, page: Int, pageID: String, scan: CollectionManifest.Page.Scan
+    ) async -> ScanAnnotations? {
+        guard !Task.isCancelled else { return nil }
+        let data = await withAccess(to: root) { try? Data(contentsOf: url) }
+        guard let data, !Task.isCancelled else { return nil }
+        return AnnotationDecoder.decode(data, page: page, pageID: pageID, scan: scan)
     }
 }
 

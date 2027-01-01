@@ -15,6 +15,7 @@ struct ContentView: View {
     @State private var bookmarkFailed = false
     @State private var reading: ReadingPosition?
     @State private var scanSettings = ScanSettings()
+    @State private var outlines = AnnotationOptions.load()
     @State private var fullScreen: Bool?
     @State private var slowRequest: ReadingPosition.Request?
     @FocusState private var readerFocused: Bool
@@ -54,6 +55,7 @@ struct ContentView: View {
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .windowToolbarFullScreenVisibility(.onHover)
         .frame(minWidth: 760, minHeight: 500)
+        .onChange(of: outlines.enabled) { outlines.save() }
         .task {
             guard let data = startupBookmark else { return }
             startupBookmark = nil
@@ -210,7 +212,7 @@ struct ContentView: View {
             }
         } else if let position = reading {
             ScanPageView(
-                page: position.page, scan: position.scan, settings: $scanSettings,
+                page: position.page, scan: position.scan, settings: $scanSettings, outlines: $outlines,
                 fullScreen: fullScreen == true,
                 root: position.dataset.root, focusReader: { readerFocused = true },
                 retry: { reading?.retry() }
@@ -254,6 +256,7 @@ struct ContentView: View {
             // 版框的位置因页而异。手动缩放时则沿用上页的相对滚动位置。
             scanSettings.progress = nil
         }
+        outlines.preview = nil
         reading?.finish(request, with: result)
         if case .loaded = result {
             ReadingBookmark(page: request.page, settings: scanSettings).save(for: book.root)
@@ -294,6 +297,7 @@ struct ContentView: View {
             indexing = "正在整理目录…"
             let bookmark = ReadingBookmark.load(for: loaded)
             scanSettings = bookmark?.settings ?? ScanSettings()
+            outlines.preview = nil
             reading = ReadingPosition(dataset: loaded, restoring: bookmark?.page)
         } catch {
             guard !Task.isCancelled else { return }
