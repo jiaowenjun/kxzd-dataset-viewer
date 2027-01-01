@@ -87,6 +87,29 @@ struct KangxiDictionaryUITests {
         #expect(search.isHittable)
     }
 
+    @Test func managementAndCorrectionRecordsReturnToTheCurrentPage() async throws {
+        let app = launch()
+        defer { app.terminate() }
+        try await expectPage(310, in: app)
+        try await jump(312, in: app)
+        app.typeKey("d", modifierFlags: [.command, .shift])
+        let done = element("dataset.done", in: app)
+        try #require(done.waitForExistence(timeout: 4))
+        #expect(element("dataset.downloadFolder", in: app).exists)
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(done.waitForNonExistence(timeout: 4))
+        try await expectPage(312, in: app)
+        app.menuBars.menuBarItems["阅读"].click()
+        app.menuItems["查看勘误记录"].click()
+        let back = element("sidebar.backToContents", in: app)
+        try #require(back.waitForExistence(timeout: 4))
+        back.click()
+        try #require(element("sidebar.location", in: app).waitForExistence(timeout: 4))
+        try await expectPage(312, in: app)
+        app.typeKey(.pageDown, modifierFlags: [])
+        try await expectPage(313, in: app)
+    }
+
     @Test func cancelDraftAndSearchReturnToReader() async throws {
         let app = launch()
         defer { app.terminate() }

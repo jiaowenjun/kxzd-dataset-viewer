@@ -7,7 +7,7 @@ import SwiftUI
 
 @MainActor @Observable
 final class CorrectionList {
-    var showing = false
+    private(set) var showing = false
     var selected: CorrectionRecord?
     var records: [CorrectionRecord] = []
     var loading = false
@@ -19,6 +19,14 @@ final class CorrectionList {
     var pendingID: String?
     var revision = UUID()
 
+    func show(_ destination: CorrectionDestination) {
+        filter = destination.filter
+        query = destination.query
+        byTime = destination.byTime
+        descending = destination.descending
+        show(destination.id)
+    }
+
     func show(_ id: String? = nil) {
         showing = true
         pendingID = id
@@ -28,7 +36,17 @@ final class CorrectionList {
         } else { revision = UUID() }
     }
 
+    func hide() {
+        guard showing else { return }
+        showing = false
+        pendingID = nil
+        selected = nil
+        loading = false
+        revision = UUID()
+    }
+
     func refresh() async {
+        guard showing, !ReaderSample.isolated else { return }
         loading = true
         let token = revision
         defer { if revision == token { loading = false } }
@@ -43,7 +61,7 @@ final class CorrectionList {
                 pendingID = nil
             }
         } catch {
-            if !Task.isCancelled { self.error = error.localizedDescription }
+            if !Task.isCancelled, revision == token { self.error = error.localizedDescription }
         }
     }
 }

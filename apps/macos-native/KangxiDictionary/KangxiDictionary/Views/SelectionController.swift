@@ -35,10 +35,19 @@ final class SelectionController {
         return ReaderLink(page: page, selection: value, text: text)
     }
 
+    func sharingURL(for page: Int?) -> URL? {
+        guard let page, pageNumber == page else { return nil }
+        return link(page: page).url
+    }
+
     func copyLink() {
         guard let pageNumber else { return }
+        Self.copyLink(link(page: pageNumber).url)
+    }
+
+    static func copyLink(_ url: URL) {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(link(page: pageNumber).url.absoluteString, forType: .string)
+        NSPasteboard.general.setString(url.absoluteString, forType: .string)
     }
 
     init(document: PageDocument? = nil) {

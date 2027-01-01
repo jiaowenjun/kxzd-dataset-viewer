@@ -33,6 +33,8 @@ struct ContentView: View {
     @State private var skippedAnnotations = 0
     @State private var query = ""
     @State private var showingPicker = false
+    @State private var managingDataset = false
+    @State private var datasetAction: DatasetAction?
     @State private var isLoading = false
     @State private var errorMessage: String?
     @State private var downloads = DownloadManager.shared
@@ -49,7 +51,6 @@ struct ContentView: View {
     @State private var sidebarState = ReaderSidebarState(defaults: ReaderSample.isolated ? nil : .standard)
     @State private var filterPresented = false
     @FocusState private var filterFocused: Bool
-    @Environment(\.openWindow) private var openWindow
 
     private var dataset: LocalDataset? { reading?.dataset }
 
@@ -69,8 +70,8 @@ struct ContentView: View {
         return ContentsNode.path(for: page, in: roots)
     }
 
-    private var pickerBinding: Binding<Bool>? {
-        isLoading ? nil : $showingPicker
+    private var readerAvailable: Bool {
+        !isLoading && !showingPicker && !managingDataset && proof == nil && !enteringLink
     }
 
     private var showingError: Binding<Bool> {
@@ -82,7 +83,7 @@ struct ContentView: View {
 
     var body: some View {
         readerWindow
-            .focusedSceneValue(\.readerActions, isLoading ? nil : readerActions)
+            .focusedSceneValue(\.readerActions, readerAvailable ? readerActions : nil)
             .focusedSceneValue(\.readerNavigation, navigation)
             .onChange(of: search.presented) {
                 if !search.presented && !filterFocused && !requestingPage && proof == nil { readerFocused = true }
@@ -102,7 +103,7 @@ struct ContentView: View {
                 }
             }) { request in
                 CorrectionDialog(request: request, locate: { link in
-                    corrections.showing = false
+                    corrections.hide()
                     follow(link)
                 }, submitted: { corrections.revision = UUID() })
             }
@@ -132,7 +133,10 @@ struct ContentView: View {
         }
         .onChange(of: corrections.showing) { filterPresented = false }
         .onChange(of: sidebarState.visibility) {
-            if sidebarState.visibility == .detailOnly { filterPresented = false }
+            if sidebarState.visibility == .detailOnly {
+                filterPresented = false
+                corrections.hide()
+            }
         }
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .windowToolbarFullScreenVisibility(search.presented ? .visible : .onHover)
@@ -140,11 +144,15 @@ struct ContentView: View {
         .onChange(of: outlines.enabled) { if !ReaderSample.active { outlines.save() } }
         .onChange(of: preferences) { if !ReaderSample.active { preferences.save() } }
         .focusedSceneValue(\.readerPreferences, reading == nil ? nil : $preferences)
-        .focusedSceneValue(\.bookSearch, reading == nil || isLoading ? nil : search)
+        .focusedSceneValue(\.bookSearch, reading != nil && readerAvailable ? search : nil)
         .task {
             #if DEBUG
             if ReaderSample.active {
-                if reading == nil { install(ReaderSample.book(), retain: false) }
+                if reading == nil {
+                    let book = ReaderSample.book()
+                    offline = book
+                    install(book, retain: false)
+                }
                 return
             }
             #endif
@@ -167,7 +175,12 @@ struct ContentView: View {
                   !Task.isCancelled else { return }
             reading?.install(result, for: current.id)
         }
-        .focusedSceneValue(\.datasetPickerPresented, pickerBinding)
+        .sheet(isPresented: $managingDataset, onDismiss: finishManagement) {
+            DownloadManagerView(manager: downloads, localRoot: offline?.root, online: dataset?.online != nil) {
+                datasetAction = $0
+                managingDataset = false
+            }
+        }
         .fileImporter(
             isPresented: $showingPicker,
             allowedContentTypes: [.folder],
@@ -215,11 +228,18 @@ struct ContentView: View {
         let prompt = corrections.showing ? "筛选勘误记录" : "筛选集、卷或部首"
         return VStack(spacing: 0) {
             HStack(spacing: 6) {
-                Picker("侧边栏", selection: $corrections.showing) {
-                    Text("目录").tag(false)
-                    Text("勘误").tag(true)
+                if corrections.showing {
+                    Button("返回目录", systemImage: "chevron.backward") {
+                        corrections.hide()
+                        readerFocused = true
+                    }
+                    .buttonStyle(.borderless)
+                    .labelStyle(.iconOnly)
+                    .help("返回目录")
+                    .accessibilityIdentifier("sidebar.backToContents")
                 }
-                .pickerStyle(.segmented).labelsHidden()
+                Text(corrections.showing ? "勘误记录" : "目录").font(.headline)
+                Spacer()
                 Button(filtering ? "清除并收起筛选" : prompt,
                        systemImage: filtering ? "xmark.circle.fill" : "line.3.horizontal.decrease.circle",
                        action: filtering ? closeFilter : showFilter)
@@ -391,22 +411,21 @@ struct ContentView: View {
                 if unavailableBookmark != nil {
                     Label("无法打开上次的数据集", systemImage: "folder.badge.questionmark")
                 } else {
-                    Label("打开本地数据集", systemImage: "books.vertical")
+                    Label("康熙字典", systemImage: "books.vertical")
                 }
             } description: {
                 if unavailableBookmark != nil {
                     Text("请确认磁盘已连接、目录可读后重试，或重新选择数据集文件夹。")
                 } else {
-                    Text("请选择包含 data/catalog.json 的康熙字典数据集根目录。")
+                    Text("选择包含 data/catalog.json 的本地目录，或前往数据集管理下载分集、在线阅读。")
                 }
             } actions: {
                 if let data = unavailableBookmark {
                     Button("重试") { Task { await loadDataset(.saved(data)) } }
                 }
                 Button("选择文件夹…", action: chooseDataset)
-                Button("下载数据集…") { openWindow(id: "downloads") }
-                Button("在线阅读", action: toggleOnline)
                     .buttonStyle(.borderedProminent)
+                Button("数据集管理…") { managingDataset = true }
             }
         } else if let position = reading {
             ScanPageView(
@@ -495,8 +514,22 @@ struct ContentView: View {
     }
 
     private func chooseDataset() {
-        guard !isLoading else { return }
+        guard !isLoading, !managingDataset else { return }
         showingPicker = true
+    }
+
+    // 先收起管理面板，再由发起操作的窗口打开只读选择器或切换阅读来源。
+    private func finishManagement() {
+        let action = datasetAction
+        datasetAction = nil
+        switch action {
+        case .chooseFolder: chooseDataset()
+        case .openInstalled(let root): Task { await loadDataset(.selected(root)) }
+        case .online(let enabled):
+            if enabled != (dataset?.online != nil) { toggleOnline() }
+        case nil:
+            if reading != nil { readerFocused = true }
+        }
     }
 
     private func handleFolderSelection(_ result: Result<URL, Error>) {
@@ -553,7 +586,7 @@ struct ContentView: View {
     }
 
     private var navigation: ReaderNavigation? {
-        guard let reading, !isLoading, !showingPicker, proof == nil, !enteringLink else { return nil }
+        guard let reading, readerAvailable else { return nil }
         func action(_ direction: PageTurn) -> (() -> Void)? {
             guard reading.neighbor(direction) != nil else { return nil }
             return {
@@ -569,16 +602,10 @@ struct ContentView: View {
     }
 
     private var readerActions: ReaderActions {
-        let url = reading.flatMap { current in
-            selection.pageNumber == current.page ? selection.link(page: current.page).url : nil
-        }
-        var openInstalled: (() -> Void)?
-        if let library = downloads.inventory, !library.completed.isDisjoint(with: DownloadManifest.names) {
-            openInstalled = { Task { await loadDataset(.selected(library.root)) } }
-        }
-        return ReaderActions(link: url, openInstalled: openInstalled, online: dataset?.online != nil, toggleOnline: toggleOnline,
-                             open: { linkInput = ""; enteringLink = true }, copy: selection.copyLink,
-                             records: { sidebarState.reveal(); corrections.show() }, filter: showFilter)
+        ReaderActions(link: selection.sharingURL(for: reading?.page),
+                      openDataset: chooseDataset, manage: { managingDataset = true },
+                      openLink: { linkInput = ""; enteringLink = true },
+                      records: { sidebarState.reveal(); corrections.show() }, filter: showFilter)
     }
 
     private func openURL(_ url: URL) {
@@ -586,11 +613,7 @@ struct ContentView: View {
             pendingLink = nil
             navigationError = nil
             sidebarState.reveal()
-            corrections.filter = destination.filter
-            corrections.query = destination.query
-            corrections.byTime = destination.byTime
-            corrections.descending = destination.descending
-            corrections.show(destination.id)
+            corrections.show(destination)
             return
         }
         guard let link = ReaderLink(url: url) else { navigationError = "无法识别阅读链接。"; return }

@@ -4,7 +4,14 @@ import Observation
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// App 级任务独立于下载窗口。只有这个对象保存写授权，阅读窗口使用单独的只读书签。
+/// 阅读操作由打开面板的窗口执行。下载目录和任务由应用共享。
+enum DatasetAction: Equatable {
+    case chooseFolder
+    case openInstalled(URL)
+    case online(Bool)
+}
+
+/// 只有这个对象保存写授权，阅读窗口使用单独的只读书签。
 @MainActor @Observable
 final class DownloadManager {
     static let shared = DownloadManager()
@@ -13,17 +20,21 @@ final class DownloadManager {
     struct Change { let id = UUID(); let root: URL }
     var change: Change?
     var inventory: LibraryInventory? {
-        didSet { sizes = inventory.map { Self.sizes(of: $0.manifest) } ?? [:] }
+        didSet {
+            revision = UUID()
+            sizes = inventory.map { Self.sizes(of: $0.manifest) } ?? [:]
+        }
     }
     private(set) var sizes: [String: Int64] = [:]
     var selected = Set<String>()
-    var offer: DownloadPlan?
+    var offer: DownloadPlan? {
+        didSet { revision = UUID() }
+    }
     var notice: String?
     var failure: String?
     var status = ""
     var busy = false
     var pausable = false
-    var checkWhenReady = false
     var progress: [String: AssetProgress] = [:]
     var total: Int64 = 0
     var finished: Int64 = 0
@@ -34,10 +45,26 @@ final class DownloadManager {
     @ObservationIgnored private var received: Int64 = 0
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var launched = false
+    private var revision = UUID()
 
     var done: Int64 { min(total, finished + progress.values.reduce(0) { $0 + $1.bytes }) }
     var paused: Bool { ["paused", "failed", "running"].contains(inventory?.record?.state ?? "") }
     var remaining: Set<String> { Set(DownloadManifest.names).subtracting(inventory?.completed ?? []) }
+    var installedRoot: URL? {
+        guard let inventory, !inventory.completed.isDisjoint(with: DownloadManifest.names) else { return nil }
+        return inventory.root
+    }
+
+    // 另一个窗口可能在确认框打开期间切换下载目录、分集或更新方案。
+    struct Confirmation: Equatable {
+        let revision: UUID
+        let names: Set<String>
+        let update: Bool
+    }
+
+    var confirmation: Confirmation {
+        Confirmation(revision: revision, names: selected, update: offer != nil)
+    }
 
     func launch() async {
         guard !launched, !ReaderSample.isolated else { return }
@@ -73,7 +100,7 @@ final class DownloadManager {
             busy = false
             if restoring && snapshot.record?.state == "running" && UserDefaults.standard.bool(forKey: Self.resumeKey) {
                 resume()
-            } else if checkWhenReady { check() }
+            }
         } catch {
             failure = error.localizedDescription
             busy = false
@@ -81,9 +108,7 @@ final class DownloadManager {
     }
 
     func check() {
-        guard !busy else { return }
-        guard let inventory else { checkWhenReady = true; return }
-        checkWhenReady = false
+        guard !busy, let inventory else { return }
         guard !inventory.present.isEmpty else { notice = "尚未安装数据，请先选择下载内容。"; return }
         offer = nil
         run(inventory, names: [], checking: true)
@@ -94,9 +119,13 @@ final class DownloadManager {
         run(inventory, names: Set(inventory.record?.names ?? []), checking: false)
     }
 
-    func download(update: Bool) {
-        guard let inventory, !update || offer != nil else { return }
-        run(inventory, names: selected, checking: false, applying: update ? offer : nil)
+    func download(_ confirmed: Confirmation) {
+        guard !busy, let inventory else { return }
+        guard confirmed == confirmation else {
+            notice = "下载目录或内容已更改，请重新确认。"
+            return
+        }
+        run(inventory, names: confirmed.names, checking: false, applying: offer)
     }
 
     func pause() {
@@ -188,10 +217,13 @@ final class DownloadManager {
 }
 
 struct DownloadManagerView: View {
-    @State private var manager = DownloadManager.shared
+    let manager: DownloadManager
+    let localRoot: URL?
+    let online: Bool
+    let perform: (DatasetAction) -> Void
+    @Environment(\.dismiss) private var dismiss
     @State private var picking = false
-    @State private var confirm = false
-    @State private var apply = false
+    @State private var pending: DownloadManager.Confirmation?
 
     private func size(_ n: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: n, countStyle: .binary)
@@ -200,44 +232,72 @@ struct DownloadManagerView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(manager.inventory?.root.path(percentEncoded: false) ?? "选择空文件夹或已有数据集目录")
+                Text("数据集管理").font(.title2.bold())
+                Spacer()
+                Button("完成") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("dataset.done")
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("当前窗口").font(.headline)
+                    Spacer()
+                    DatasetReaderControls(localRoot: localRoot, installedRoot: manager.installedRoot,
+                                          online: online, perform: perform)
+                        .toggleStyle(.switch)
+                }
+                if let localRoot {
+                    Text("只读 · \(localRoot.path(percentEncoded: false))")
                         .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Divider()
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("下载目录（读写）").font(.headline)
                     if let book = manager.inventory {
+                        Text(book.root.path(percentEncoded: false))
+                            .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                         Text("\(book.manifest.version) · 可用空间 \(book.free.map(size) ?? "未知")")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("选择空文件夹下载分集，或使用已有的桌面版数据目录。")
                             .foregroundStyle(.secondary)
                     }
                 }
                 Spacer()
-                Button(manager.inventory == nil ? "选择文件夹…" : "更改…") { picking = true }
+                Button(manager.inventory == nil ? "选择下载目录…" : "更改下载目录…") { picking = true }
                     .disabled(manager.busy)
+                    .accessibilityIdentifier("dataset.downloadFolder")
             }
             if let inventory = manager.inventory {
                 groups(inventory)
+                    .frame(minHeight: 120, idealHeight: manager.busy ? 180 : 300)
                 if let plan = manager.offer, !manager.busy {
                     Text("更新至 \(plan.manifest.version) · 下载 \(plan.changes.count) 个文件（\(size(plan.bytes))）· 移除 \(plan.removals.count) 个旧文件")
                 }
-            } else {
-                ContentUnavailableView("下载数据集", systemImage: "externaldrive.badge.icloud",
-                    description: Text("选择目录后可以分集安装，也可继续使用已有的桌面版数据。Git 仓库仅供阅读。"))
             }
             if manager.busy { transfer }
             if let error = manager.failure { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.primary) }
             if let notice = manager.notice { Text(notice).foregroundStyle(.secondary) }
-            actions
+            if manager.inventory != nil { actions }
         }
+        .frame(width: 550)
         .padding(20)
-        .frame(minWidth: 520, idealWidth: 590, minHeight: 480, idealHeight: 620)
+        .presentationSizing(.fitted)
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
             switch result {
             case .success(let url): Task { await manager.choose(url) }
             case .failure(let error): manager.failure = error.localizedDescription
             }
         }
-        .confirmationDialog("校验并替换所选资源中缺失或不同的文件？", isPresented: $confirm, titleVisibility: .visible) {
-            Button(apply ? "下载更新" : "开始下载") { manager.download(update: apply) }
+        .confirmationDialog("校验并替换所选资源中缺失或不同的文件？",
+                            isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
+                            titleVisibility: .visible, presenting: pending) { confirmation in
+            Button(confirmation.update ? "下载更新" : "开始下载") { manager.download(confirmation) }
             Button("取消", role: .cancel) {}
-        } message: {
+        } message: { _ in
             Text("请先保存自行修改的文件。所选目录中的同名文件可能被替换。")
         }
         .task { await manager.launch() }
@@ -293,17 +353,33 @@ struct DownloadManagerView: View {
                 Button("继续下载") { manager.resume() }.buttonStyle(.glassProminent)
             } else if manager.offer != nil {
                 Button("稍后") { manager.offer = nil }
-                Button("下载更新…") { apply = true; confirm = true }.buttonStyle(.glassProminent)
+                Button("下载更新…") { pending = manager.confirmation }.buttonStyle(.glassProminent)
             } else if let inventory = manager.inventory {
                 let all = manager.selected == manager.remaining
                 Button(all ? "清空选择" : "全选剩余分集") { manager.selected = all ? [] : manager.remaining }
                     .disabled(manager.remaining.isEmpty)
                 Button(manager.selected.isEmpty && !inventory.completed.contains(DownloadManifest.font) ? "下载字体…" : "开始下载…") {
-                    apply = false
-                    confirm = true
+                    pending = manager.confirmation
                 }.disabled(manager.selected.isEmpty && inventory.completed.contains(DownloadManifest.font))
                     .buttonStyle(.glassProminent)
             }
-        }.disabled(manager.inventory == nil)
+        }
+    }
+}
+
+struct DatasetReaderControls: View {
+    let localRoot: URL?
+    let installedRoot: URL?
+    let online: Bool
+    let perform: (DatasetAction) -> Void
+
+    var body: some View {
+        Button("打开数据集…") { perform(.chooseFolder) }
+        if let installedRoot, installedRoot.standardizedFileURL.path != localRoot?.standardizedFileURL.path {
+            Button("打开已下载的数据集") { perform(.openInstalled(installedRoot)) }
+        }
+        Toggle(localRoot == nil ? "在线阅读" : "联网补缺",
+               isOn: Binding(get: { online }, set: { perform(.online($0)) }))
+            .help("仅影响当前窗口，按需取得缺失的资源。")
     }
 }

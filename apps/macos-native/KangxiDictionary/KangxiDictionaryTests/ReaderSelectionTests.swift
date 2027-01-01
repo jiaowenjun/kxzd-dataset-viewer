@@ -150,6 +150,36 @@ struct ReaderSelectionTests {
         #expect(pending.compactMap(\.id) == ["b"])
     }
 
+    @Test @MainActor func sharingFollowsTheDisplayedPageAndCurrentSelection() throws {
+        let session = SelectionController(document: try document())
+        #expect(session.sharingURL(for: nil) == nil)
+        #expect(session.sharingURL(for: 312) == nil)
+        session.pageNumber = 312
+        #expect(session.sharingURL(for: 312) == ReaderLink(page: 312).url)
+        let record = try correction()
+        let target = try #require(record.link?.target)
+        try #require(session.locate(target))
+        let url = try #require(session.sharingURL(for: 312))
+        #expect(ReaderLink(url: url)?.target == target)
+        #expect(session.sharingURL(for: 313) == nil)
+        session.clear()
+        #expect(session.sharingURL(for: 312) == ReaderLink(page: 312).url)
+    }
+
+    @Test @MainActor func recordsCanReturnToTheSameDetailAfterLocatingTheOriginal() throws {
+        var record = try correction()
+        record.id = "abc"
+        let list = CorrectionList()
+        list.records = [record]
+        list.show("abc")
+        let link = try #require(list.selected?.link)
+        list.hide()
+        #expect(!list.showing && list.selected == nil)
+        list.show(link.correction)
+        #expect(list.selected?.id == "abc" && list.pendingID == nil)
+        #expect(list.showing && list.selected?.link == link)
+    }
+
     @Test @MainActor func correctionAndWebLinkUseSameRange() throws {
         let record = try correction()
         let session = SelectionController(document: try document())
