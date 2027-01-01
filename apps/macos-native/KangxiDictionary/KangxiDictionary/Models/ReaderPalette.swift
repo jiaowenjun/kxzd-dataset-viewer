@@ -32,6 +32,13 @@ nonisolated enum SelectionPalette {
     static let mark = srgb(0xffdf78, alpha: 0.45)
 }
 
+/// 对应桌面端 selection-crops.css。重点标记只有描边，不遮盖字形。
+nonisolated enum CorrectionPalette {
+    static let marker = srgb(0xf09696)
+    static let lineWidth: CGFloat = 3
+    static let contextOpacity: CGFloat = 0.24
+}
+
 nonisolated enum SearchPalette {
     static let accent = srgb(0x18695c)
     static let darkAccent = srgb(0x86d9c4)

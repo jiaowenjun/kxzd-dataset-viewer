@@ -64,6 +64,65 @@ private extension CGRect {
     }
 }
 
+/// 勘误裁片用排版网格判断是否跨列，避免原图的倾斜、合字或大小字混排影响判断。
+nonisolated struct CorrectionCrop: Sendable {
+    let cells: [PageSelectionIndex.Cell]
+    let selected: Set<String>
+    let crossesColumns: Bool
+    let scanBounds: CGRect
+    let replicaBounds: CGRect
+    let scanUnit: CGFloat
+    private(set) var titles = ScanAnnotations.Drawing()
+    private(set) var surroundingTitles = ScanAnnotations.Drawing()
+
+    init(cells: [PageSelectionIndex.Cell], layout: PageLayout, scanSize: CGSize) {
+        self.cells = cells
+        selected = Set(cells.map(\.id))
+        let paper = ReplicaPaper(layout: layout)
+        let boxes = cells.map(\.replicaBox).filter { !$0.isNull }
+        crossesColumns = boxes.first.map { first in
+            boxes.dropFirst().contains { $0.minX != first.minX || $0.width != first.width }
+        } ?? false
+        let padding: CGFloat = crossesColumns ? 0.1 : 0
+        scanUnit = scanSize.width / 20
+        let margin = padding * scanUnit
+        scanBounds = cells.reduce(CGRect.null) { $0.union($1.scanBox) }
+            .insetBy(dx: -margin, dy: -margin).integral.intersection(CGRect(origin: .zero, size: scanSize))
+        let inset = padding * paper.unit
+        replicaBounds = boxes.reduce(CGRect.null) { $0.union($1) }
+            .insetBy(dx: -inset, dy: -inset).integral.intersection(ReplicaPaper.page)
+
+        // 只在选区边界拆开书名框，跨过边界的两段都保持开口。
+        for title in layout.titles where paper.project(title.box).intersects(replicaBounds) {
+            let box = title.box
+            func included(_ y: CGFloat) -> Bool {
+                let row = paper.project(CGRect(x: box.minX, y: y, width: box.width, height: 1))
+                return boxes.contains { $0.contains(CGPoint(x: row.midX, y: row.midY)) }
+            }
+            var start = box.minY
+            while start < box.maxY {
+                let active = included(start)
+                var end = start + 1
+                while end < box.maxY && included(end) == active { end += 1 }
+                var edges = title.edges
+                if start > box.minY { edges.insert(.top) }
+                if end < box.maxY { edges.insert(.bottom) }
+                let piece = CGRect(x: box.minX, y: start, width: box.width, height: end - start)
+                let points = paper.project(piece).vertices
+                if active { titles.append(points, titleEdges: edges) }
+                else if crossesColumns { surroundingTitles.append(points, titleEdges: edges) }
+                start = end
+            }
+        }
+    }
+
+    func opacity(of id: String?) -> CGFloat {
+        guard let id else { return 0 }
+        if selected.contains(id) { return 1 }
+        return crossesColumns ? CorrectionPalette.contextOpacity : 0
+    }
+}
+
 /// 预先计算字形、基线和版心位置，缩放时只需变换整个纸面。
 nonisolated struct ReplicaPage: Sendable {
     struct Ring: Sendable {

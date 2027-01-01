@@ -103,58 +103,116 @@ struct CorrectionRequest: Identifiable {
     var draft: Bool { record.id == nil }
 }
 
-/// 使用未缩放的纸面坐标。两侧各自裁切，选择状态只按 cell_id 关联。
+/// 两侧按同一高度适配各自的裁片，缩放与点击使用同一组坐标。
+private struct ProofComparison: View {
+    let image: CGImage
+    let replica: ReplicaPage
+    let before: ReplicaPage?
+    let crop: CorrectionCrop
+    let marked: Set<String>
+    let toggle: ((String) -> Void)?
+
+    var body: some View {
+        GeometryReader { proxy in
+            let scanRatio = crop.scanBounds.width / crop.scanBounds.height
+            let replicaRatio = crop.replicaBounds.width / crop.replicaBounds.height
+            let copies: CGFloat = before == nil ? 1 : 2
+            let spacing: CGFloat = 24
+            let width = max(1, proxy.size.width - copies * spacing)
+            let height = min(max(1, proxy.size.height - 24), width / (scanRatio + copies * replicaRatio))
+            HStack(alignment: .top, spacing: spacing) {
+                ProofCrop(image: image, replica: nil, crop: crop, marked: marked, toggle: toggle,
+                          caption: "原图", height: height)
+                if let before {
+                    ProofCrop(image: nil, replica: before, crop: crop, marked: marked, toggle: nil,
+                              caption: "修订前", height: height)
+                }
+                ProofCrop(image: nil, replica: replica, crop: crop, marked: marked, toggle: toggle,
+                          caption: before == nil ? "复刻排版" : "修订后", height: height)
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+    }
+}
+
 private struct ProofCrop: View {
     let image: CGImage?
     let replica: ReplicaPage?
-    let cells: [PageSelectionIndex.Cell]
+    let crop: CorrectionCrop
     let marked: Set<String>
     let toggle: ((String) -> Void)?
     let caption: String
+    let height: CGFloat
 
     var body: some View {
         let side: SelectionPaper = image == nil ? .replica : .scan
-        let rect = cells.reduce(CGRect.null) { $0.union($1.box(on: side)) }
-        VStack {
-            Text(caption).foregroundStyle(.secondary).font(.callout)
-            GeometryReader { proxy in
-                if !rect.isNull, rect.width > 0, rect.height > 0 {
-                    let scale = min(proxy.size.width / (rect.width * 1.1), proxy.size.height / (rect.height * 1.1))
-                    let transform = CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
-                        tx: proxy.size.width / 2 - rect.midX * scale, ty: proxy.size.height / 2 - rect.midY * scale)
-                    ZStack(alignment: .topLeading) {
-                        if let image {
-                            let w = CGFloat(image.width) * scale, h = CGFloat(image.height) * scale
-                            Image(decorative: image, scale: 1).resizable()
-                                .frame(width: w, height: h)
-                                .position(x: transform.tx + w / 2, y: transform.ty + h / 2)
-                        } else if let replica {
-                            ReplicaRenderer(replica: replica, transform: transform, selection: SelectionProjection())
-                        }
-                        ForEach(cells, id: \.id) { cell in
-                            let box = cell.box(on: side).applying(transform)
-                            if !box.isNull {
-                                let selected = marked.contains(cell.id)
-                                Button { toggle?(cell.id) } label: {
-                                    Rectangle().fill(selected ? Color.orange.opacity(0.35) : .clear)
-                                        .overlay(Rectangle().strokeBorder(selected ? Color.red : .secondary.opacity(0.25),
-                                                                          lineWidth: selected ? 2 : 0.5))
-                                        .contentShape(Rectangle())
+        let rect = image == nil ? crop.replicaBounds : crop.scanBounds
+        let scale = height / rect.height
+        let width = rect.width * scale
+        let transform = CGAffineTransform(a: scale, b: 0, c: 0, d: scale,
+                                          tx: -rect.minX * scale, ty: -rect.minY * scale)
+        VStack(spacing: 6) {
+            Text(caption).foregroundStyle(.secondary).font(.callout).fixedSize()
+            ZStack(alignment: .topLeading) {
+                if let image {
+                    let scan = Image(decorative: image, scale: 1).resizable()
+                        .frame(width: width, height: height)
+                    scan
+                    if crop.crossesColumns {
+                        // 原图只处理选区外的部分，保留选中字格的原始墨迹。
+                        let unit = crop.scanUnit * scale
+                        scan.blur(radius: unit * 0.03, opaque: true)
+                            .overlay(Color.black.opacity(0.4))
+                            .mask {
+                                Canvas { context, size in
+                                    context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(.white))
+                                    context.blendMode = .destinationOut
+                                    context.concatenate(transform)
+                                    for cell in crop.cells where !cell.scanBox.isNull {
+                                        var path = Path()
+                                        path.addLines(cell.polygon)
+                                        path.closeSubpath()
+                                        context.fill(path, with: .color(.white))
+                                    }
                                 }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel("字格 \(cell.id)")
-                                .accessibilityValue(selected ? "已标记" : "未标记")
-                                .disabled(toggle == nil)
-                                .frame(width: box.width, height: box.height)
-                                .position(x: box.midX, y: box.midY)
+                                .blur(radius: unit * 0.04, opaque: true)
+                            }
+                    }
+                } else if let replica {
+                    ReplicaRenderer(replica: replica, transform: transform, selection: SelectionProjection(), crop: crop)
+                }
+                ForEach(crop.cells, id: \.id) { cell in
+                    if !cell.box(on: side).isEmpty {
+                        let box = cell.box(on: side).applying(transform)
+                        let outline = Path { path in
+                            if side == .scan {
+                                path.addLines(cell.polygon.map {
+                                    CGPoint(x: ($0.x - cell.scanBox.minX) * scale, y: ($0.y - cell.scanBox.minY) * scale)
+                                })
+                                path.closeSubpath()
+                            } else { path.addRect(CGRect(origin: .zero, size: box.size)) }
+                        }
+                        let selected = marked.contains(cell.id)
+                        Button { toggle?(cell.id) } label: {
+                            outline.fill(.clear).frame(width: box.width, height: box.height).contentShape(outline)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("字格 \(cell.id)")
+                        .accessibilityValue(selected ? "已标记" : "未标记")
+                        .disabled(toggle == nil)
+                        .overlay {
+                            if selected {
+                                outline.stroke(Color(cgColor: CorrectionPalette.marker),
+                                               style: StrokeStyle(lineWidth: CorrectionPalette.lineWidth, lineJoin: .round))
+                                    .allowsHitTesting(false)
                             }
                         }
+                        .position(x: box.midX, y: box.midY)
                     }
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-                    .clipped()
-                } else { Text("此选区没有对应坐标") }
+                }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 10))
+            .frame(width: width, height: height)
+            .clipped()
         }
     }
 }
@@ -169,7 +227,7 @@ struct CorrectionDialog: View {
     @State private var image: CGImage?
     @State private var replica: ReplicaPage?
     @State private var before: ReplicaPage?
-    @State private var cells: [PageSelectionIndex.Cell] = []
+    @State private var crop: CorrectionCrop?
     @State private var document: PageDocument?
     @State private var busy = true
     @State private var sent = false
@@ -184,16 +242,10 @@ struct CorrectionDialog: View {
                 Text("第 \(String(record.page)) 页").monospacedDigit()
             }
             Text(location.label).font(.headline)
-            if let image, let replica {
-                HStack {
-                    ProofCrop(image: image, replica: nil, cells: cells, marked: marked, toggle: handler, caption: "原图")
-                    if let before {
-                        ProofCrop(image: nil, replica: before, cells: cells, marked: marked, toggle: nil, caption: "修订前")
-                    }
-                    ProofCrop(image: nil, replica: replica, cells: cells, marked: marked, toggle: handler,
-                              caption: before == nil ? "复刻排版" : "修订后")
-                }.frame(minHeight: 220)
-                if cells.contains(where: { $0.scanBox.isNull }) {
+            if let image, let replica, let crop {
+                ProofComparison(image: image, replica: replica, before: before, crop: crop, marked: marked, toggle: handler)
+                    .frame(minHeight: 220)
+                if crop.cells.contains(where: { $0.scanBox.isNull }) {
                     Label("部分字格缺少原图坐标", systemImage: "exclamationmark.triangle")
                 }
             } else if busy { ProgressView().frame(maxWidth: .infinity, minHeight: 140) }
@@ -256,8 +308,14 @@ struct CorrectionDialog: View {
             if let ready = current.prepared { prepared = ready }
             else { prepared = try await PreparedPage.prepare(doc, root: request.book.fontRoot) }
             guard let paper = prepared.replica else { throw LibraryError("无法加载复刻排版。") }
-            cells = Array(doc.selectionIndex.selected(selection, in: text))
-            image = scan
+            let cells = Array(doc.selectionIndex.selected(selection, in: text))
+            let bounds = CorrectionCrop(cells: cells, layout: layout, scanSize: CGSize(width: scan.width, height: scan.height))
+            guard !bounds.scanBounds.isEmpty, !bounds.replicaBounds.isEmpty,
+                  let scanCrop = scan.cropping(to: bounds.scanBounds) else {
+                throw LibraryError("此选区没有对应坐标。")
+            }
+            crop = bounds
+            image = scanCrop
             replica = paper
             if request.draft {
                 location.headword = await CorrectionHeadword.find(doc, selection: selection, book: request.book, page: record.page)

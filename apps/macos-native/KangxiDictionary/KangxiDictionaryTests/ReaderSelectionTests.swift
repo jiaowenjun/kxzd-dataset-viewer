@@ -134,6 +134,87 @@ struct ReaderSelectionTests {
         #expect(forwarded == record.range.selection)
     }
 
+    @Test func correctionSingleColumnCropsTightlyAndKeepsWholeLigatures() throws {
+        let doc = try document()
+        let layout = try #require(doc.layout)
+        let b = try #require(doc.selectionIndex["b"])
+        let c = try #require(doc.selectionIndex["c"])
+        let d = try #require(doc.selectionIndex["d"])
+        let size = CGSize(width: 100, height: 160)
+        let crop = CorrectionCrop(cells: [b, c], layout: layout, scanSize: size)
+        #expect(!crop.crossesColumns)
+        #expect(crop.replicaBounds == b.replicaBox.union(c.replicaBox).integral)
+        #expect(crop.scanBounds == CGRect(x: 70, y: 50, width: 20, height: 40))
+        #expect(crop.opacity(of: "c") == 1 && crop.opacity(of: "d") == 0)
+        let ligature = CorrectionCrop(cells: [d], layout: layout, scanSize: size)
+        #expect(!ligature.crossesColumns && ligature.replicaBounds == d.replicaBox.integral)
+    }
+
+    @Test func correctionDistinguishesLargeAndSmallColumnsAtTheSameX() throws {
+        let raw = fixture.replacingOccurrences(of: "[15,2,16,3]", with: "[14,2,15,3]")
+            .replacingOccurrences(of: "[15,3,16,4]", with: "[14,3,15,4]")
+        let doc = try document(raw)
+        let layout = try #require(doc.layout)
+        let cells = doc.selectionIndex.cells.filter { $0.id != "d" }
+        let crop = CorrectionCrop(cells: cells, layout: layout, scanSize: CGSize(width: 100, height: 160))
+        #expect(crop.crossesColumns)
+        #expect(crop.opacity(of: "a") == 1 && crop.opacity(of: "d") == 0.24)
+        #expect(crop.opacity(of: nil) == 0)
+        #expect(crop.scanBounds == CGRect(x: 49, y: 9, width: 42, height: 82))
+        let marker: [CGFloat] = [240.0 / 255, 150.0 / 255, 150.0 / 255, 1]
+        #expect(CorrectionPalette.marker.components == marker && CorrectionPalette.lineWidth == 3)
+    }
+
+    @Test func correctionSplitsTitlesWithoutDrawingACrossbarAtTheSelectionEdge() throws {
+        let doc = try document()
+        let base = try #require(doc.layout)
+        let title = PageLayout.Title(box: CGRect(x: 15, y: 2, width: 1, height: 2), edges: [.top])
+        let layout = PageLayout(columns: base.columns, titles: [title], register: base.register, spineLeft: base.spineLeft)
+        let c = try #require(doc.selectionIndex["c"])
+        let d = try #require(doc.selectionIndex["d"])
+        let crop = CorrectionCrop(cells: [c, d], layout: layout, scanSize: CGSize(width: 100, height: 160))
+        #expect(crop.titles.count == 1 && crop.surroundingTitles.count == 1)
+        let top = CGPoint(x: c.replicaBox.midX, y: c.replicaBox.minY)
+        let bottom = CGPoint(x: c.replicaBox.midX, y: c.replicaBox.maxY)
+        let active = crop.titles.outline.strokedPath(StrokeStyle(lineWidth: 2))
+        let dim = crop.surroundingTitles.outline.strokedPath(StrokeStyle(lineWidth: 2))
+        #expect(!active.contains(top) && !dim.contains(top))
+        #expect(active.contains(bottom))
+    }
+
+    @Test func correctionUsesNormalInkAndFadedContextWithoutYellowInBothThemes() throws {
+        let doc = try document()
+        let layout = try #require(doc.layout)
+        let page = ReplicaPage(layout: layout, fonts: BookFonts(large: nil, small: nil))
+        let a = try #require(doc.selectionIndex["a"])
+        let c = try #require(doc.selectionIndex["c"])
+        let d = try #require(doc.selectionIndex["d"])
+        let crop = CorrectionCrop(cells: [c, d], layout: layout, scanSize: CGSize(width: 100, height: 160))
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        for scheme in [ColorScheme.light, .dark] {
+            for cell in [a, d] {
+                let box = cell.replicaBox
+                let width = Int(box.width), height = Int(box.height)
+                let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                    bytesPerRow: width * 4, space: space, bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue |
+                    CGImageAlphaInfo.premultipliedLast.rawValue))
+                page.draw(in: context, transform: CGAffineTransform(translationX: -box.minX, y: -box.minY),
+                          colorScheme: scheme, crop: crop)
+                context.flush()
+                let bytes = try #require(context.data?.assumingMemoryBound(to: UInt8.self))
+                var contrast = 0, yellow = 0
+                for i in stride(from: 0, to: width * height * 4, by: 4) {
+                    let red = Int(bytes[i])
+                    contrast = max(contrast, scheme == .dark ? red - 23 : 253 - red)
+                    if red == 255 && bytes[i + 1] == 223 && bytes[i + 2] == 120 { yellow += 1 }
+                }
+                #expect(yellow == 0)
+                if cell.id == d.id { #expect(contrast > 150) }
+                else { #expect((35...75).contains(contrast)) }
+            }
+        }
+    }
+
     @Test func hitsUseScanPolygonAndHalfOpenGridEdges() throws {
         let index = try document().selectionIndex
         #expect(index.cells.map(\.id) == ["a", "b", "c", "d"])

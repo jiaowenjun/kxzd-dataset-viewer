@@ -7,13 +7,14 @@ struct ReplicaRenderer: View {
     let replica: ReplicaPage
     let transform: CGAffineTransform
     let selection: SelectionProjection
+    var crop: CorrectionCrop? = nil
 
     var body: some View {
         let scheme = colorScheme
         // 仅为可见阅读区创建画布，放大时重绘矢量字形。
         Canvas { context, _ in
             context.withCGContext { cg in
-                replica.draw(in: cg, transform: transform, colorScheme: scheme, selection: selection)
+                replica.draw(in: cg, transform: transform, colorScheme: scheme, selection: selection, crop: crop)
             }
         }
     }
@@ -22,7 +23,7 @@ struct ReplicaRenderer: View {
 extension ReplicaPage {
     nonisolated func draw(
         in context: CGContext, transform: CGAffineTransform, colorScheme: ColorScheme,
-        selection: SelectionProjection = SelectionProjection()
+        selection: SelectionProjection = SelectionProjection(), crop: CorrectionCrop? = nil
     ) {
         guard transform.a > 0 else { return }
         context.saveGState()
@@ -56,17 +57,29 @@ extension ReplicaPage {
         context.setStrokeColor(ink)
         context.setFillColor(ink)
         context.setLineJoin(.round)
-        paper.drawRules(in: context, scale: transform.a)
-        if let titles = annotations.layers[.bookTitle] {
-            context.addPath(titles.outline.cgPath)
+        if let crop {
+            context.setLineWidth(1 / transform.a)
+            context.setAlpha(CorrectionPalette.contextOpacity)
+            context.addPath(crop.surroundingTitles.outline.cgPath)
             context.strokePath()
+            context.setAlpha(1)
+            context.addPath(crop.titles.outline.cgPath)
+            context.strokePath()
+        } else {
+            paper.drawRules(in: context, scale: transform.a)
+            if let titles = annotations.layers[.bookTitle] {
+                context.addPath(titles.outline.cgPath)
+                context.strokePath()
+            }
         }
         // 圈线继承所在字的墨色，深色模式下选中后也能在黄底上看清。
         for ring in rings {
+            if let crop { context.setAlpha(crop.opacity(of: ring.cellID)) }
             let selected = !selection.caret && selection.replicaIDs.contains(ring.cellID)
             context.setStrokeColor(selected ? SelectionPalette.ink : ink)
             context.strokeEllipse(in: ring.rect)
         }
+        if crop != nil { context.setAlpha(1) }
         let clip = context.boundingBoxOfClipPath
         for letter in letters {
             let center = letter.center
@@ -75,6 +88,7 @@ extension ReplicaPage {
             var glyph = letter.face.glyph
             var origin = letter.origin
             context.saveGState()
+            if let crop { context.setAlpha(crop.opacity(of: letter.cellID)) }
             if !selection.caret, let id = letter.cellID, selection.replicaIDs.contains(id) {
                 context.setFillColor(SelectionPalette.ink)
             }
