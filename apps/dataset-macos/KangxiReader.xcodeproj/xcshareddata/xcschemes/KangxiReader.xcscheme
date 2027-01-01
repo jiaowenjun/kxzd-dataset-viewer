@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Scheme LastUpgradeVersion="1600" version="1.7">
+  <BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES">
+    <BuildActionEntries>
+      <BuildActionEntry buildForTesting="YES" buildForRunning="YES" buildForProfiling="YES" buildForArchiving="YES" buildForAnalyzing="YES">
+        <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="000000000000000000000014" BuildableName="KangxiReader.app" BlueprintName="KangxiReader" ReferencedContainer="container:KangxiReader.xcodeproj"/>
+      </BuildActionEntry>
+    </BuildActionEntries>
+  </BuildAction>
+  <TestAction buildConfiguration="Debug" shouldUseLaunchSchemeArgsEnv="NO">
+    <MacroExpansion>
+      <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="000000000000000000000014" BuildableName="KangxiReader.app" BlueprintName="KangxiReader" ReferencedContainer="container:KangxiReader.xcodeproj"/>
+    </MacroExpansion>
+    <Testables>
+      <TestableReference skipped="NO">
+        <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="00000000000000000000001E" BuildableName="KangxiReaderTests.xctest" BlueprintName="KangxiReaderTests" ReferencedContainer="container:KangxiReader.xcodeproj"/>
+      </TestableReference>
+    </Testables>
+    <EnvironmentVariables>
+      <EnvironmentVariable key="KXZD_TEST_DATASET" value="$(SRCROOT)/../../../kxzd-ocr-dataset" isEnabled="YES"/>
+    </EnvironmentVariables>
+  </TestAction>
+  <LaunchAction buildConfiguration="Debug" launchStyle="0" useCustomWorkingDirectory="NO" debugDocumentVersioning="YES">
+    <BuildableProductRunnable runnableDebuggingMode="0">
+      <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="000000000000000000000014" BuildableName="KangxiReader.app" BlueprintName="KangxiReader" ReferencedContainer="container:KangxiReader.xcodeproj"/>
+    </BuildableProductRunnable>
+    <EnvironmentVariables>
+      <EnvironmentVariable key="KXZD_SAMPLE_DATASET" value="$(SRCROOT)/../../../kxzd-ocr-dataset" isEnabled="YES"/>
+    </EnvironmentVariables>
+  </LaunchAction>
+  <ProfileAction buildConfiguration="Release" shouldUseLaunchSchemeArgsEnv="YES">
+    <BuildableProductRunnable runnableDebuggingMode="0"><BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="000000000000000000000014" BuildableName="KangxiReader.app" BlueprintName="KangxiReader" ReferencedContainer="container:KangxiReader.xcodeproj"/></BuildableProductRunnable>
+  </ProfileAction>
+  <AnalyzeAction buildConfiguration="Debug"/>
+  <ArchiveAction buildConfiguration="Release" revealArchiveInOrganizer="YES"/>
+</Scheme>

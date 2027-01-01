@@ -1,0 +1,256 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+		000000000000000000000001 = {
+			isa = PBXProject;
+			attributes = {
+				LastUpgradeCheck = 1600;
+				BuildIndependentTargetsInParallel = YES;
+			};
+			buildConfigurationList = 00000000000000000000000A;
+			compatibilityVersion = "Xcode 16.0";
+			developmentRegion = zh-Hans;
+			knownRegions = ("zh-Hans", en, Base);
+			mainGroup = 000000000000000000000002;
+			productRefGroup = 000000000000000000000003;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (000000000000000000000014, 00000000000000000000001E);
+		};
+		000000000000000000000002 = {
+			isa = PBXGroup;
+			children = (000000000000000000000004, 000000000000000000000005, 000000000000000000000006, 000000000000000000000003);
+			sourceTree = "<group>";
+		};
+		000000000000000000000003 = {
+			isa = PBXGroup;
+			children = (000000000000000000000015, 00000000000000000000001F);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		000000000000000000000004 = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		000000000000000000000005 = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		000000000000000000000006 = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.icns;
+			path = "../dataset-desktop/icons/icon.icns";
+			sourceTree = "<group>";
+		};
+		000000000000000000000007 = {
+			isa = PBXBuildFile;
+			fileRef = 000000000000000000000006;
+		};
+		000000000000000000000008 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 000000000000000000000001;
+			proxyType = 1;
+			remoteGlobalIDString = 000000000000000000000014;
+			remoteInfo = KangxiReader;
+		};
+		000000000000000000000009 = {
+			isa = PBXTargetDependency;
+			target = 000000000000000000000014;
+			targetProxy = 000000000000000000000008;
+		};
+		00000000000000000000000A = {
+			isa = XCConfigurationList;
+			buildConfigurations = (00000000000000000000000D, 00000000000000000000000E);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		00000000000000000000000D = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings = {
+				SDKROOT = macosx;
+				MACOSX_DEPLOYMENT_TARGET = 13.3;
+				SWIFT_VERSION = 5.0;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_IDENTITY = "-";
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+			};
+		};
+		00000000000000000000000E = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings = {
+				SDKROOT = macosx;
+				MACOSX_DEPLOYMENT_TARGET = 13.3;
+				SWIFT_VERSION = 5.0;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				CODE_SIGN_STYLE = Manual;
+				CODE_SIGN_IDENTITY = "-";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+		};
+		000000000000000000000014 = {
+			isa = PBXNativeTarget;
+			name = KangxiReader;
+			productName = KangxiReader;
+			buildConfigurationList = 000000000000000000000016;
+			productReference = 000000000000000000000015;
+			buildPhases = (000000000000000000000019, 00000000000000000000001A, 00000000000000000000001B);
+			dependencies = ();
+			buildRules = ();
+			fileSystemSynchronizedGroups = (000000000000000000000004);
+			productType = "com.apple.product-type.application";
+		};
+		000000000000000000000015 = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = KangxiReader.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		000000000000000000000019 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		00000000000000000000001A = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		00000000000000000000001B = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (000000000000000000000007);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000016 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (000000000000000000000017, 000000000000000000000018);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		000000000000000000000017 = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings = {
+				INFOPLIST_KEY_CFBundleDisplayName = "康熙字典";
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.reference";
+				INFOPLIST_KEY_NSHighResolutionCapable = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = ink.weimo.kxzd.reader;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				CURRENT_PROJECT_VERSION = 1;
+			};
+		};
+		000000000000000000000018 = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings = {
+				INFOPLIST_KEY_CFBundleDisplayName = "康熙字典";
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.reference";
+				INFOPLIST_KEY_NSHighResolutionCapable = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = ink.weimo.kxzd.reader;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				CURRENT_PROJECT_VERSION = 1;
+			};
+		};
+		00000000000000000000001E = {
+			isa = PBXNativeTarget;
+			name = KangxiReaderTests;
+			productName = KangxiReaderTests;
+			buildConfigurationList = 000000000000000000000020;
+			productReference = 00000000000000000000001F;
+			buildPhases = (000000000000000000000023, 000000000000000000000024, 000000000000000000000025);
+			dependencies = (000000000000000000000009);
+			buildRules = ();
+			fileSystemSynchronizedGroups = (000000000000000000000005);
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		00000000000000000000001F = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.cfbundle;
+			includeInIndex = 0;
+			path = KangxiReaderTests.xctest;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		000000000000000000000023 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000024 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000025 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000020 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (000000000000000000000021, 000000000000000000000022);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		000000000000000000000021 = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = ink.weimo.kxzd.reader.tests;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/KangxiReader.app/Contents/MacOS/KangxiReader";
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				CURRENT_PROJECT_VERSION = 1;
+			};
+		};
+		000000000000000000000022 = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = ink.weimo.kxzd.reader.tests;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/KangxiReader.app/Contents/MacOS/KangxiReader";
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				GENERATE_INFOPLIST_FILE = YES;
+				MARKETING_VERSION = 0.1.0;
+				CURRENT_PROJECT_VERSION = 1;
+			};
+		};
+	};
+	rootObject = 000000000000000000000001;
+}
