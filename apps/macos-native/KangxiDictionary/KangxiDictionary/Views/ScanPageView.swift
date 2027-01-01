@@ -9,6 +9,7 @@ struct ScanPageView: View {
     @Binding var outlines: AnnotationOptions
     @Binding var preferences: ReaderPreferences
     let selection: SelectionController
+    let searchNavigation: Bool
     let turn: (PageTurn) -> Void
     let fullScreen: Bool
     let root: URL
@@ -97,7 +98,8 @@ struct ScanPageView: View {
                 bodyFrame: current.bodyFrame,
                 size: CGSize(width: panes.divided ? panes.left : panes.right, height: proxy.size.height),
                 safeArea: proxy.safeAreaInsets, fullScreen: fullScreen,
-                trailingControls: panes.divided ? 0 : ScanViewport.toolbarWidth
+                trailingControls: panes.divided ? 0 : ScanViewport.toolbarWidth,
+                searchNavigation: searchNavigation
             )
         }
         let replica = panes.mode.includesText || panes.mode == .scan ? nil : current.prepared?.replica
@@ -107,7 +109,7 @@ struct ScanPageView: View {
             return ScanViewport(
                 page: ReplicaPaper.page, bodyFrame: value.paper.focus,
                 size: CGSize(width: panes.right, height: proxy.size.height),
-                safeArea: safe, fullScreen: fullScreen
+                safeArea: safe, fullScreen: fullScreen, searchNavigation: searchNavigation
             )
         }
         let primary = scanView?.bodyFrame != nil ? scanView : replicaView ?? scanView
@@ -245,7 +247,8 @@ struct ScanPageView: View {
             }
             .overlay {
                 if side == .scan, selection.value != nil {
-                    ScanSelectionOverlay(drawing: selection.projection.scan, transform: viewport.annotationTransform(in: rect))
+                    ScanSelectionOverlay(drawing: selection.projection.scan, marks: selection.projection.scanMarks,
+                                         transform: viewport.annotationTransform(in: rect))
                 }
             }
             .overlay {
@@ -291,7 +294,7 @@ struct ScanPageView: View {
     // 让图像阅读区延伸至标题栏。优先用书页两侧的空白容纳控件，空间不足时才避开整行。
     nonisolated static func pageInsets(
         aspectRatio: CGFloat, size: CGSize, safeArea: EdgeInsets,
-        trailingControls: CGFloat = ScanViewport.toolbarWidth
+        trailingControls: CGFloat = ScanViewport.toolbarWidth, searchNavigation: Bool = false
     ) -> EdgeInsets {
         var insets = EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12)
         guard safeArea.top > 0 else { return insets }
@@ -300,10 +303,15 @@ struct ScanPageView: View {
         let width = size.width - insets.leading - insets.trailing
         // 窄长窗口按宽度适配时，书页上方可能已自然留白。
         if (height - width / aspectRatio) / 2 >= safeArea.top { return insets }
+        // 结果导航在工具栏中央，书页横移无法同时避让左右和中央三组控件。
+        if searchNavigation {
+            insets.top += safeArea.top
+            return insets
+        }
 
-        // 左侧红绿灯和侧栏开关占约 144 pt，展开的侧栏已承担这部分宽度。
+        // 红绿灯、侧栏开关和全文搜索按钮约占 188 pt，先扣除侧栏已承担的宽度。
         // 右侧包含阅读模式、线框、展开箭头、百分比菜单和文件夹。禁用线框时也保留原位置。
-        let leading = max(insets.leading, 144 - safeArea.leading)
+        let leading = max(insets.leading, 188 - safeArea.leading)
         let trailing = max(insets.trailing, trailingControls)
         // 比较两种放法的可用高度，避免窗口略窄时原图突然缩小一整行。
         let heightBetweenButtons = (size.width - leading - trailing) / aspectRatio

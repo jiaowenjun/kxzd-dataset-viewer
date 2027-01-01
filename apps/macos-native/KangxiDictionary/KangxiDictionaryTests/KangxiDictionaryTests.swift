@@ -105,8 +105,27 @@ struct KangxiDictionaryTests {
             aspectRatio: 0.6, size: CGSize(width: 1000, height: 908),
             safeArea: EdgeInsets(top: 52, leading: 0, bottom: 0, trailing: 0)
         )
-        #expect(insets.leading >= 144 && insets.trailing >= 264)
+        #expect(insets.leading >= 188 && insets.trailing >= 264)
         #expect(insets.top == 4 && insets.bottom == 4)
+    }
+
+    @Test func searchNavigationClearsTheTopOfThePageExceptInFullScreenFrameFit() {
+        let page = CGRect(x: 0, y: 0, width: 600, height: 1000)
+        let frame = page.insetBy(dx: 50, dy: 100)
+        var viewport = ScanViewport(
+            page: page, bodyFrame: frame, size: CGSize(width: 1100, height: 748),
+            safeArea: EdgeInsets(top: 52, leading: 250, bottom: 0, trailing: 0),
+            fullScreen: false, searchNavigation: true
+        )
+        #expect(viewport.rect(for: ScanSettings()).minY >= 56)
+        viewport.searchNavigation = false
+        #expect(abs(viewport.rect(for: ScanSettings()).minY - 4) < 0.001)
+        var full = ScanViewport(page: page, bodyFrame: frame, size: viewport.size,
+                                safeArea: viewport.safeArea, fullScreen: true)
+        let settings = ScanSettings(zoom: .frame)
+        let before = full.rect(for: settings)
+        full.searchNavigation = true
+        #expect(full.rect(for: settings) == before)
     }
 
     @Test func narrowScanAvoidsLayerControlsZoomMenuAndFolderButton() {

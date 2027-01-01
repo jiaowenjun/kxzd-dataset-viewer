@@ -28,4 +28,13 @@ nonisolated enum SelectionPalette {
     static let scanLineWidth: CGFloat = 1.8
     static let background = srgb(0xffdf78)
     static let ink = srgb(0x261900)
+    static let scanMark = srgb(0xffed27, alpha: 0.45 * 0.45)
+    static let mark = srgb(0xffdf78, alpha: 0.45)
+}
+
+nonisolated enum SearchPalette {
+    static let accent = srgb(0x18695c)
+    static let darkAccent = srgb(0x86d9c4)
+    static let darkInk = srgb(0x10241d)
+    static let darkMark = srgb(0xffd060, alpha: 0.34)
 }

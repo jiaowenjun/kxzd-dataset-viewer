@@ -52,10 +52,31 @@ struct TranscriptView: NSViewRepresentable {
         private var dragStart = 0
         private var lastReveal: UUID?
         private var highlight: ReaderSelection?
+        private var marks: [NSRange] = []
+        private var pendingMark: NSRange?
+
+        // 插入点可能在所点字的右半边。核对实际字面，避免点到行末空白也选中。
+        private func markedRange(at point: CGPoint) -> NSRange? {
+            guard let session, session.projection.searchHit, let current = session.value,
+                  let window else { return nil }
+            let offset = characterIndexForInsertion(at: convert(point, from: nil))
+            let screen = window.convertPoint(toScreen: point)
+            let text = string as NSString
+            for position in [offset, offset - 1] where position >= 0 && position < text.length {
+                let candidate = NSLocationInRange(position, current.range)
+                    ? current.range : marks.first { NSLocationInRange(position, $0) }
+                guard let range = candidate else { continue }
+                let character = text.rangeOfComposedCharacterSequence(at: position)
+                if firstRect(forCharacterRange: character, actualRange: nil).contains(screen) { return range }
+            }
+            return nil
+        }
 
         override func mouseDown(with event: NSEvent) {
             guard let session else { super.mouseDown(with: event); return }
             tracking = session
+            pendingMark = event.clickCount == 1 && event.modifierFlags.intersection([.shift, .option]).isEmpty
+                ? markedRange(at: event.locationInWindow) : nil
             if event.modifierFlags.contains(.shift), let old = session.value {
                 dragStart = old.backward ? NSMaxRange(old.range) : old.range.location
             } else {
@@ -68,6 +89,10 @@ struct TranscriptView: NSViewRepresentable {
             RunLoop.main.add(timer, forMode: .eventTracking)
             super.mouseDown(with: event)
             timer.invalidate()
+            if let pendingMark, self.session === session, selectedRange().length == 0 {
+                setSelectedRange(pendingMark)
+            }
+            pendingMark = nil
             if self.session === session { publish(dragging: false) }
             tracking = nil
         }
@@ -86,6 +111,10 @@ struct TranscriptView: NSViewRepresentable {
             guard !applying, let session, tracking == nil || tracking === session else { return }
             let range = selectedRange()
             guard range.location != NSNotFound else { return }
+            if pendingMark != nil {
+                if range.length == 0 || range == session.value?.range { return }
+                pendingMark = nil
+            }
             let backward: Bool
             if tracking != nil {
                 backward = range.length > 0 && NSMaxRange(range) <= dragStart
@@ -99,14 +128,14 @@ struct TranscriptView: NSViewRepresentable {
             }
             let next = ReaderSelection(range: range, backward: backward)
             if dragging && session.value == next { return }
-            updateHighlight(next)
             session.set(next, dragging: dragging)
+            updateHighlight(next, others: session.projection.textMarks)
         }
 
         // AppKit 会把失焦选区的系统背景改成灰色。用 TextKit 的临时绘制属性着色，
         // 使原图联动、拖选和窗口切换时颜色一致，不修改转写或粘贴板内容。
-        private func updateHighlight(_ current: ReaderSelection?, refreshed: Bool = false) {
-            guard refreshed || current != highlight else { return }
+        private func updateHighlight(_ current: ReaderSelection?, others: [NSRange], refreshed: Bool = false) {
+            guard refreshed || current != highlight || marks != others else { return }
             let ink = NSColor(cgColor: SelectionPalette.ink)!
             let yellow = NSColor(cgColor: SelectionPalette.background)!
             guard let layout = textLayoutManager, let content = layout.textContentManager else {
@@ -124,6 +153,20 @@ struct TranscriptView: NSViewRepresentable {
                 layout.removeRenderingAttribute(.backgroundColor, for: previous)
                 layout.removeRenderingAttribute(.foregroundColor, for: previous)
             }
+            if !refreshed {
+                for span in marks {
+                    if let range = textRange(ReaderSelection(range: span)) {
+                        layout.removeRenderingAttribute(.backgroundColor, for: range)
+                    }
+                }
+            }
+            marks = others
+            let tint = NSColor(cgColor: SelectionPalette.mark)!
+            for span in others {
+                if let range = textRange(ReaderSelection(range: span)) {
+                    layout.addRenderingAttribute(.backgroundColor, value: tint, for: range)
+                }
+            }
             highlight = current
             guard let current, let range = textRange(current) else { return }
             layout.addRenderingAttribute(.foregroundColor, value: current.caret ? Self.caretInk : ink, for: range)
@@ -140,14 +183,15 @@ struct TranscriptView: NSViewRepresentable {
             if moved || (range.length > 0 && selectionAffinity != affinity) {
                 setSelectedRange(range, affinity: affinity, stillSelecting: false)
             }
-            updateHighlight(current, refreshed: refreshed)
+            updateHighlight(current, others: controller.projection.textMarks, refreshed: refreshed)
             let newRequest = lastReveal != request?.id
             lastReveal = request?.id
             guard let current, refreshed || newRequest else { return }
             if newRequest && request?.centered == true {
                 super.centerSelectionInVisibleArea(nil)
-            } else if refreshed || moved || request?.source != nil {
-                let head = current.backward ? range.location : max(range.location, NSMaxRange(range) - 1)
+            } else if refreshed || moved || request?.source != nil || controller.projection.searchHit {
+                let head = current.backward || controller.projection.searchHit
+                    ? range.location : max(range.location, NSMaxRange(range) - 1)
                 let target = head < (string as NSString).length
                     ? (string as NSString).rangeOfComposedCharacterSequence(at: head) : range
                 scrollRangeToVisible(current.caret ? current.projectedRange(in: string) ?? target : target)
@@ -163,6 +207,11 @@ struct TranscriptView: NSViewRepresentable {
         }
 
         override func menu(for event: NSEvent) -> NSMenu? {
+            // AppKit 可能在打开菜单前自动按词选取。对搜索命中优先保留完整的匹配范围。
+            if let session, let range = markedRange(at: event.locationInWindow), range != selectedRange() {
+                session.set(ReaderSelection(range: range))
+                synchronize(session, refreshed: false)
+            }
             let menu = super.menu(for: event) ?? NSMenu()
             guard let session else { return menu }
             func add(_ title: String, _ action: Selector, enabled: Bool) {
@@ -174,6 +223,7 @@ struct TranscriptView: NSViewRepresentable {
             if !menu.items.isEmpty { menu.addItem(.separator()) }
             add("复制", #selector(copy(_:)), enabled: session.canCopy)
             add("复制连续正文", #selector(copyContinuous(_:)), enabled: session.canJoin)
+            add("搜索所选文字", #selector(searchSelection(_:)), enabled: session.searchQuery != nil)
             add("全选", #selector(selectAll(_:)), enabled: true)
             add("定位选区", #selector(locateSelection(_:)), enabled: session.value != nil)
             add("清除选区", #selector(clearSelection(_:)), enabled: session.value != nil)
@@ -183,12 +233,14 @@ struct TranscriptView: NSViewRepresentable {
         override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
             switch menuItem.action {
             case #selector(copyContinuous(_:)): session?.canJoin == true
+            case #selector(searchSelection(_:)): session?.searchQuery != nil
             case #selector(locateSelection(_:)), #selector(clearSelection(_:)): session?.value != nil
             default: super.validateMenuItem(menuItem)
             }
         }
 
         @objc private func copyContinuous(_ sender: Any?) { session?.copy(continuous: true) }
+        @objc private func searchSelection(_ sender: Any?) { session?.searchSelection() }
         @objc private func locateSelection(_ sender: Any?) { session?.locate() }
         @objc private func clearSelection(_ sender: Any?) { session?.clear() }
 

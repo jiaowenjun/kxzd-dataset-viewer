@@ -52,6 +52,7 @@ nonisolated struct ScanViewport {
     let safeArea: EdgeInsets
     let fullScreen: Bool
     var trailingControls: CGFloat = Self.toolbarWidth
+    var searchNavigation = false
 
     private var bounds: CGRect {
         CGRect(x: 0, y: 0, width: size.width, height: size.height + safeArea.top)
@@ -71,7 +72,7 @@ nonisolated struct ScanViewport {
         let insets = ScanPageView.pageInsets(
             aspectRatio: source.width / source.height,
             size: CGSize(width: size.width, height: size.height - bottom), safeArea: safe,
-            trailingControls: trailingControls
+            trailingControls: trailingControls, searchNavigation: searchNavigation && !fullScreen
         )
         return CGRect(
             x: insets.leading, y: insets.top,

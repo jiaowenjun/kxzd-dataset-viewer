@@ -194,6 +194,26 @@ struct ReadingPositionTests {
         #expect(position.request?.page == 311 && position.request?.selectionTarget == nil)
     }
 
+    @Test func searchNavigationUsesPendingPageAndCancelsOnlySearchRequests() throws {
+        var position = try #require(ReadingPosition(dataset: book()))
+        let initial = try #require(position.request)
+        position.finish(initial, with: .loaded(LoadedPage(image: nil, document: nil, imageError: nil)))
+        let rows = [312, 313, 328].map { SearchLeaf(page: $0, text: "韻", register: nil) }
+        let results = try BookSearchIndex(collections: [rows]).search(SearchText.compact("韻"))
+        let first = try #require(results.neighbor(of: position.target, toward: .next))
+        position.locate(.search(first.destination), on: first.page, ifVisible: { _ in false })
+        let stale = try #require(position.request)
+        let next = try #require(results.neighbor(of: position.target, toward: .next))
+        position.locate(.search(next.destination), on: next.page, ifVisible: { _ in false })
+        position.finish(stale, with: .failed("已被替换"))
+        #expect(position.target == 313 && position.page == 310)
+        position.cancelSearchRequest()
+        #expect(position.request == nil && position.target == 310)
+        position.navigate(to: 328)
+        position.cancelSearchRequest()
+        #expect(position.target == 328)
+    }
+
     @Test func latePreparedTextCannotReplaceANewerSnapshotOfTheSamePage() throws {
         var position = try #require(ReadingPosition(dataset: book()))
         let first = try #require(position.request)

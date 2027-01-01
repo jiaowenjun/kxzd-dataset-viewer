@@ -95,6 +95,11 @@ nonisolated struct ReadingPosition {
         return true
     }
 
+    mutating func cancelSearchRequest() {
+        guard case .search = request?.selectionTarget else { return }
+        request = if case .loaded = scan { nil } else { Request(page: page) }
+    }
+
     mutating func retry() {
         if case .failed = scan { scan = .loading }
         request = Request(page: page)

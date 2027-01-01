@@ -17,6 +17,8 @@ final class SelectionController {
     private(set) var value: ReaderSelection?
     private(set) var projection = SelectionProjection()
     private(set) var reveal: Reveal?
+    private var matches: [ReaderSelection] = []
+    @ObservationIgnored var onSearch: ((String) -> Void)?
 
     init(document: PageDocument? = nil) {
         transcript = document?.transcript
@@ -25,17 +27,39 @@ final class SelectionController {
 
     var canCopy: Bool { value?.caret == false }
     var canJoin: Bool { canCopy && !index.cells.isEmpty }
+    var searchQuery: String? {
+        guard let value, let text = transcript?.selectedText(value),
+              !SearchText.compact(text).isEmpty else { return nil }
+        return text.replacingOccurrences(of: "\n", with: "")
+    }
+
+    func searchSelection() {
+        if let searchQuery { onSearch?(searchQuery) }
+    }
+
+    func mark(at cell: PageSelectionIndex.Cell) -> ReaderSelection? {
+        guard let value, projection.searchHit else { return nil }
+        if NSIntersectionRange(value.range, cell.range).length > 0 { return value }
+        return matches.first { NSIntersectionRange($0.range, cell.range).length > 0 }
+    }
+
     var anchor: PageSelectionIndex.Cell? {
         guard let transcript else { return nil }
         return index.anchor(for: value, in: transcript.text)
     }
 
-    func set(_ selection: ReaderSelection?, from source: SelectionPaper? = nil, dragging: Bool = false) {
+    func set(_ selection: ReaderSelection?, from source: SelectionPaper? = nil, dragging: Bool = false,
+             searchMatches: [ReaderSelection]? = nil) {
         guard let selection else { clear(); return }
         guard let transcript, selection.valid(in: transcript.text) else { return }
-        if value != selection {
+        if value != selection || searchMatches != nil {
+            if let searchMatches {
+                matches = searchMatches
+            } else if !matches.contains(where: { $0.range == selection.range }) {
+                matches = []
+            }
             value = selection
-            projection = SelectionProjection(selection, index: index, text: transcript.text)
+            projection = SelectionProjection(selection, index: index, text: transcript.text, matches: matches)
         }
         // 拖选过程中只更新高亮，边缘滚动交给鼠标所在的视图。
         if !dragging { reveal = Reveal(centered: false, source: source) }
@@ -49,6 +73,7 @@ final class SelectionController {
     func clear() {
         guard value != nil else { return }
         value = nil
+        matches = []
         projection = SelectionProjection()
         reveal = nil
     }
@@ -60,8 +85,15 @@ final class SelectionController {
 
     @discardableResult
     func locate(_ target: SelectionTarget) -> Bool {
-        guard let transcript, let resolved = index.resolve(target, transcript: transcript) else { return false }
-        set(resolved)
+        guard let transcript else { return false }
+        if case .search(let destination) = target {
+            let ranges = destination.selections(in: transcript.text)
+            guard let first = ranges.first else { return false }
+            set(first, searchMatches: ranges)
+            return true
+        }
+        guard let resolved = index.resolve(target, transcript: transcript) else { return false }
+        set(resolved, searchMatches: [])
         return true
     }
 
@@ -79,6 +111,7 @@ struct SelectionMenu: View {
     var body: some View {
         Button("复制") { selection.copy() }.disabled(!selection.canCopy)
         Button("复制连续正文") { selection.copy(continuous: true) }.disabled(!selection.canJoin)
+        Button("搜索所选文字", action: selection.searchSelection).disabled(selection.searchQuery == nil)
         Button("全选") { selection.selectAll() }.disabled(selection.transcript == nil)
         Divider()
         Button("定位选区") { selection.locate() }.disabled(selection.value == nil)
@@ -88,6 +121,7 @@ struct SelectionMenu: View {
 
 struct ScanSelectionOverlay: View {
     let drawing: SelectionProjection.Drawing
+    let marks: Path
     let transform: CGAffineTransform
 
     var body: some View {
@@ -95,6 +129,7 @@ struct ScanSelectionOverlay: View {
             guard transform.a > 0 else { return }
             context.clip(to: Path(CGRect(origin: .zero, size: size)))
             context.concatenate(transform)
+            context.fill(marks, with: .color(Color(cgColor: SelectionPalette.scanMark)))
             context.fill(drawing.path, with: .color(Color(cgColor: SelectionPalette.scanFill)))
             context.stroke(
                 drawing.path, with: .color(Color(cgColor: SelectionPalette.scanBorder)),

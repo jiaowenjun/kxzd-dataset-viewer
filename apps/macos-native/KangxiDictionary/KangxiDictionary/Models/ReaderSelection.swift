@@ -54,6 +54,7 @@ extension Transcript {
 
 /// 页内定位目标。来自外部的文本范围须与当前正文再次核对。
 nonisolated enum SelectionTarget: Equatable, Sendable {
+    case search(SearchDestination)
     case cell(String)
     case glyph(String)
     case text(ReaderSelection, expected: String)

@@ -94,6 +94,8 @@ nonisolated struct PageSelectionIndex: Sendable {
 
     func resolve(_ target: SelectionTarget, transcript: Transcript) -> ReaderSelection? {
         switch target {
+        case .search(let destination):
+            return destination.selections(in: transcript.text).first
         case .cell(let id):
             guard let cell = self[id], !cell.empty else { return nil }
             return ReaderSelection(range: cell.range)

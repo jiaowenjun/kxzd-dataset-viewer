@@ -359,6 +359,87 @@ struct ReaderSelectionTests {
         #expect(background() == nil && view.string == body)
     }
 
+    @Test @MainActor func searchSharesOneActiveSelectionAndMarksAcrossPapersAndText() throws {
+        let doc = try document(fixture.replacingOccurrences(of: "十五", with: "甲五"))
+        let session = SelectionController(document: doc)
+        let body = try #require(doc.transcript?.text)
+        let a = try #require(session.index["a"])
+        let d = try #require(session.index["d"])
+        let target = SearchDestination(term: SearchText.compact("甲"), offset: 0, continues: false)
+        #expect(session.locate(.search(target)))
+        #expect(session.value?.range == a.range)
+        #expect(session.projection.scanMarks.contains(CGPoint(x: d.scanBox.midX, y: d.scanBox.midY)))
+        #expect(session.projection.replicaMarks.contains(CGPoint(x: d.replicaBox.midX, y: d.replicaBox.midY)))
+        let view = TranscriptView.TextView(frame: CGRect(x: 0, y: 0, width: 320, height: 420))
+        view.string = body
+        let layout = try #require(view.textLayoutManager)
+        let content = try #require(layout.textContentManager)
+        func fill(at offset: Int) throws -> NSColor? {
+            let start = try #require(content.location(content.documentRange.location, offsetBy: offset))
+            var color: NSColor?
+            layout.enumerateRenderingAttributes(from: start, reverse: false) { _, attrs, _ in
+                color = attrs[.backgroundColor] as? NSColor
+                return false
+            }
+            return color
+        }
+        view.synchronize(session, refreshed: true)
+        #expect(try fill(at: d.range.location) == NSColor(cgColor: SelectionPalette.mark))
+        let next = try #require(session.mark(at: d))
+        #expect(next.range.length == 1 && d.range.length == 2)
+        session.set(next, from: .scan)
+        view.synchronize(session, refreshed: false)
+        #expect(view.selectedRange() == next.range)
+        #expect(try fill(at: d.range.location) == NSColor(cgColor: SelectionPalette.background))
+        #expect(try fill(at: a.range.location) == NSColor(cgColor: SelectionPalette.mark))
+        #expect(session.projection.replicaIDs == ["d"] && session.projection.textMarks == [a.range])
+        #expect(session.searchQuery == "甲")
+        session.selectAll()
+        view.synchronize(session, refreshed: false)
+        #expect(session.projection.textMarks.isEmpty && session.projection.scanMarks.isEmpty)
+        var searched: String?
+        session.onSearch = { searched = $0 }
+        session.searchSelection()
+        #expect(searched == "甲 𠀤甲五")
+        session.clear()
+        view.synchronize(session, refreshed: false)
+        #expect(try fill(at: a.range.location) == nil)
+        #expect(view.string == body && session.searchQuery == nil)
+    }
+
+    @Test @MainActor func scanHighlightsShareTheSameScaleAndTranslation() throws {
+        let box = CGRect(x: 8, y: 8, width: 12, height: 12)
+        var drawing = SelectionProjection.Drawing()
+        drawing.path = Path(box.offsetBy(dx: 20, dy: 0))
+        let overlay = ScanSelectionOverlay(
+            drawing: drawing, marks: Path(box),
+            transform: CGAffineTransform(a: 2, b: 0, c: 0, d: 2, tx: 10, ty: 8)
+        )
+        let renderer = ImageRenderer(content: overlay.frame(width: 100, height: 100))
+        renderer.scale = 1
+        let image = try #require(renderer.cgImage)
+        let bitmap = NSBitmapImageRep(cgImage: image)
+        func alpha(_ x: Int, _ y: Int) -> CGFloat {
+            bitmap.colorAt(x: x, y: y)?.alphaComponent ?? -1
+        }
+        #expect(alpha(14, 14) == 0)
+        #expect(abs(alpha(38, 36) - SelectionPalette.scanMark.alpha) < 0.01)
+        #expect(abs(alpha(78, 36) - SelectionPalette.scanFill.alpha) < 0.01)
+    }
+
+    @Test @MainActor func searchUsesTheFirstCellForRevealAndRejectsStaleOffsets() throws {
+        let doc = try document()
+        let session = SelectionController(document: doc)
+        let term = SearchText.compact("甲𠀤")
+        #expect(session.locate(.search(SearchDestination(term: term, offset: 0, continues: false))))
+        #expect(session.projection.scan.head == session.index["a"]?.scanBox)
+        #expect(session.projection.replica.head == session.index["a"]?.replicaBox)
+        #expect(session.searchQuery == "甲 𠀤")
+        let before = session.value
+        let bad = SearchDestination(term: term, offset: 1, continues: false)
+        #expect(!session.locate(.search(bad)) && session.value == before)
+    }
+
     @Test @MainActor func nativeMouseEventsDistinguishPanningFromSelection() throws {
         let doc = try document()
         let session = SelectionController(document: doc)

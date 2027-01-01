@@ -50,8 +50,20 @@ struct ScanInteraction: NSViewRepresentable {
             window?.makeFirstResponder(self)
             previous = convert(event.locationInWindow, from: nil)
             let session = interaction.selection
+            let cell = hit(previous)
+            if event.clickCount == 1, event.modifierFlags.intersection([.option, .shift]).isEmpty,
+               let cell, let match = session.mark(at: cell) {
+                if interaction.side == .scan {
+                    // 等到松手再切换，拖动仍平移原图。
+                    gesture = .pendingClick(match)
+                } else {
+                    gesture = .select(anchor: cell.id, initial: match)
+                    session.set(match, from: .replica, dragging: true)
+                }
+                return
+            }
             let start = PaperGesture.begin(
-                on: interaction.side, hit: hit(previous), clicks: event.clickCount,
+                on: interaction.side, hit: cell, clicks: event.clickCount,
                 option: event.modifierFlags.contains(.option), shift: event.modifierFlags.contains(.shift),
                 anchor: session.anchor
             )

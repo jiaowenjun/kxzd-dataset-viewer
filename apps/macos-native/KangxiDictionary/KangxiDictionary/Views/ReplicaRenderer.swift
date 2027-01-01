@@ -43,6 +43,11 @@ extension ReplicaPage {
             context.fill(paper.raised)
         }
         // 实心底色必须先于书名框、圈线和字形绘制，合字共用同一格。
+        if !selection.replicaMarks.isEmpty {
+            context.setFillColor(SelectionPalette.mark)
+            context.addPath(selection.replicaMarks.cgPath)
+            context.fillPath()
+        }
         if !selection.caret, !selection.replica.path.isEmpty {
             context.setFillColor(SelectionPalette.background)
             context.addPath(selection.replica.path.cgPath)

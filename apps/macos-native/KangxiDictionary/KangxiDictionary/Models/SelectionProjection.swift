@@ -24,17 +24,39 @@ nonisolated struct SelectionProjection {
 
     var scan = Drawing()
     var replica = Drawing()
+    private(set) var scanMarks = Path()
+    private(set) var replicaMarks = Path()
+    private(set) var textMarks: [NSRange] = []
+    private(set) var searchHit = false
     private(set) var replicaIDs = Set<String>()
     private(set) var caret = false
 
     init() {}
 
-    init(_ selection: ReaderSelection, index: PageSelectionIndex, text: String) {
+    init(_ selection: ReaderSelection, index: PageSelectionIndex, text: String, matches: [ReaderSelection] = []) {
         caret = selection.caret
+        searchHit = !matches.isEmpty
+        // 搜索从命中首字开始看，普通拖选则跟随活动端。
+        let first = searchHit || selection.backward
         for cell in index.selected(selection, in: text) {
-            scan.append(cell, on: .scan, backward: selection.backward)
-            replica.append(cell, on: .replica, backward: selection.backward)
+            scan.append(cell, on: .scan, backward: first)
+            replica.append(cell, on: .replica, backward: first)
             if !cell.replicaBox.isNull { replicaIDs.insert(cell.id) }
+        }
+        guard matches.count > 1 else { return }
+        var marked = Set<String>()
+        for match in matches where match.range != selection.range {
+            textMarks.append(match.range)
+            for cell in index.selected(match, in: text) {
+                // 合字内的多处文本命中共享纸面格，主选区优先。
+                guard NSIntersectionRange(cell.range, selection.range).length == 0,
+                      marked.insert(cell.id).inserted else { continue }
+                if !cell.scanBox.isNull {
+                    scanMarks.addLines(cell.polygon)
+                    scanMarks.closeSubpath()
+                }
+                if !cell.replicaBox.isNull { replicaMarks.addRect(cell.replicaBox) }
+            }
         }
     }
 }

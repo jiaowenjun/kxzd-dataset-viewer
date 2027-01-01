@@ -18,6 +18,7 @@ struct ContentView: View {
     @State private var reading: ReadingPosition?
     @State private var scanSettings = ScanSettings()
     @State private var selection = SelectionController()
+    @State private var search = BookSearchSession()
     @State private var preferences = ReaderPreferences.load()
     @State private var outlines = AnnotationOptions.load()
     @State private var fullScreen: Bool?
@@ -63,11 +64,12 @@ struct ContentView: View {
         }
         .searchable(text: $query, placement: .sidebar, prompt: "筛选集、卷或部首")
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
-        .windowToolbarFullScreenVisibility(.onHover)
+        .windowToolbarFullScreenVisibility(search.presented ? .visible : .onHover)
         .frame(minWidth: 760, minHeight: 500)
         .onChange(of: outlines.enabled) { outlines.save() }
         .onChange(of: preferences) { preferences.save() }
         .focusedSceneValue(\.readerPreferences, reading == nil ? nil : $preferences)
+        .focusedSceneValue(\.bookSearch, reading == nil || isLoading ? nil : search)
         .task {
             guard let data = startupBookmark else { return }
             startupBookmark = nil
@@ -102,6 +104,12 @@ struct ContentView: View {
             Button("好", role: .cancel) {}
         } message: {
             Text("本次可以继续阅读。下次启动时可能需要重新选择文件夹。")
+        }
+        .alert("无法定位搜索结果", isPresented: $search.invalidLocation) {
+            Button("重建索引") { search.open(rebuilding: true) }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("本页正文缺失或与索引不一致。请检查数据集，也可以从本地标注重新建立索引。")
         }
     }
 
@@ -204,6 +212,9 @@ struct ContentView: View {
             .navigationSubtitle(subtitle)
             .toolbar(removing: reading == nil ? nil : .title)
             .toolbar {
+                if let reading {
+                    BookSearchToolbar(search: search, target: reading.target, choose: chooseHit)
+                }
                 ToolbarSpacer(.flexible, placement: .primaryAction)
                 if reading != nil {
                     ToolbarItem(placement: .primaryAction) {
@@ -216,6 +227,23 @@ struct ContentView: View {
                         .help("打开本地数据集（⌘O）")
                 }
             }
+            .task(id: search.loadID) {
+                if let dataset { await search.prepare(for: dataset) }
+            }
+            .task(id: search.queryID) {
+                await search.run { reading?.target ?? 0 }
+            }
+            .onChange(of: search.term) { reading?.cancelSearchRequest() }
+    }
+
+    private func chooseHit(_ hit: SearchHit) {
+        guard !search.busy, let position = reading else { return }
+        search.choose(hit)
+        readerFocused = true
+        var next = position
+        let accepted = next.locate(.search(hit.destination), on: hit.page) { selection.locate($0) }
+        reading = next
+        if !accepted { search.invalidLocation = true }
     }
 
     @ViewBuilder
@@ -247,6 +275,7 @@ struct ContentView: View {
             ScanPageView(
                 page: position.page, scan: position.scan, settings: $scanSettings, outlines: $outlines,
                 preferences: $preferences, selection: selection,
+                searchNavigation: !search.results.hits.isEmpty,
                 turn: { reading?.turn($0) }, fullScreen: fullScreen == true,
                 root: position.dataset.root, focusReader: { readerFocused = true },
                 retry: { reading?.retry() }
@@ -257,7 +286,8 @@ struct ContentView: View {
             .focused($readerFocused)
             .onAppear { readerFocused = true }
             .onKeyPress { event in
-                guard readerFocused, !(NSApp.keyWindow?.firstResponder is NSTextView) else { return .ignored }
+                guard readerFocused, !search.presented,
+                      !(NSApp.keyWindow?.firstResponder is NSTextView) else { return .ignored }
                 if event.key == .escape, selection.value != nil {
                     selection.clear()
                     return .handled
@@ -303,11 +333,15 @@ struct ContentView: View {
         reading?.finish(request, with: result)
         if case .loaded(let loaded) = result {
             let session = SelectionController(document: loaded.document)
-            if let target = request.selectionTarget { session.locate(target) }
+            session.onSearch = { [weak search] text in search?.open(text: text) }
+            if let target = request.selectionTarget, !session.locate(target), case .search = target {
+                search.invalidLocation = true
+            }
             selection = session
             ReadingBookmark(page: request.page, settings: scanSettings).save(for: book.root)
         } else {
             selection = SelectionController()
+            if case .search = request.selectionTarget { search.invalidLocation = true }
         }
     }
 
@@ -346,6 +380,7 @@ struct ContentView: View {
             let bookmark = ReadingBookmark.load(for: loaded)
             scanSettings = bookmark?.settings ?? ScanSettings()
             selection = SelectionController()
+            search = BookSearchSession()
             outlines.preview = nil
             reading = ReadingPosition(dataset: loaded, restoring: bookmark?.page)
         } catch {
