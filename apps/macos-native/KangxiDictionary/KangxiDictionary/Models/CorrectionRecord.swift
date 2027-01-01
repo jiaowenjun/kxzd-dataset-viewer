@@ -5,7 +5,9 @@ nonisolated struct CorrectionLocation: Codable, Sendable, Equatable {
     var volume = ""
     var radical = ""
     var headword = ""
-    var label: String { [volume, radical, headword].filter { !$0.isEmpty }.joined(separator: " · ") }
+    private var parts: [String] { [volume, radical, headword].filter { !$0.isEmpty } }
+    var label: String { parts.joined(separator: " · ") }
+    var verticalLabel: String { parts.joined(separator: "·") }
 }
 
 nonisolated struct CorrectionRange: Codable, Sendable {

@@ -49,7 +49,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 
 ### 3. 复跑单元测试
 
-在 Xcode 按 ⌘U 即可运行测试。单元测试目标共 176 个测试，包含[下载清单与重试](KangxiDictionary/KangxiDictionaryTests/DownloadTests.swift)、[下载事务、续传与在线缓存](KangxiDictionary/KangxiDictionaryTests/DatasetTransactionTests.swift)、[阅读链接与应用更新](KangxiDictionary/KangxiDictionaryTests/ReaderLinkTests.swift)、[分集索引与全文检索](KangxiDictionary/KangxiDictionaryTests/BookSearchTests.swift)、[读序选字、定位与勘误](KangxiDictionary/KangxiDictionaryTests/ReaderSelectionTests.swift)、[复制规则](KangxiDictionary/KangxiDictionaryTests/SelectionTextTests.swift)、[复刻、纯文本及对照](KangxiDictionary/KangxiDictionaryTests/ReaderTests.swift)、[标注图层与坐标映射](KangxiDictionary/KangxiDictionaryTests/AnnotationTests.swift)、[目录授权与恢复](KangxiDictionary/KangxiDictionaryTests/DatasetSourceTests.swift)、[目录、原图和布局](KangxiDictionary/KangxiDictionaryTests/KangxiDictionaryTests.swift)、[翻页、跳页和悬浮控件](KangxiDictionary/KangxiDictionaryTests/ReadingPositionTests.swift)以及[缩放、版框与恢复](KangxiDictionary/KangxiDictionaryTests/ScanViewportTests.swift)，无需安装真实数据集。若只想运行单元测试，可在 Viewer 仓库根目录使用下列命令。它只为当前命令指定完整的 Xcode，适用于默认开发工具仍指向 Command Line Tools 的机器。
+在 Xcode 按 ⌘U 即可运行测试。单元测试目标共 177 个测试，包含[下载清单与重试](KangxiDictionary/KangxiDictionaryTests/DownloadTests.swift)、[下载事务、续传与在线缓存](KangxiDictionary/KangxiDictionaryTests/DatasetTransactionTests.swift)、[阅读链接与应用更新](KangxiDictionary/KangxiDictionaryTests/ReaderLinkTests.swift)、[分集索引与全文检索](KangxiDictionary/KangxiDictionaryTests/BookSearchTests.swift)、[读序选字、定位与勘误](KangxiDictionary/KangxiDictionaryTests/ReaderSelectionTests.swift)、[复制规则](KangxiDictionary/KangxiDictionaryTests/SelectionTextTests.swift)、[复刻、纯文本及对照](KangxiDictionary/KangxiDictionaryTests/ReaderTests.swift)、[标注图层与坐标映射](KangxiDictionary/KangxiDictionaryTests/AnnotationTests.swift)、[目录授权与恢复](KangxiDictionary/KangxiDictionaryTests/DatasetSourceTests.swift)、[目录、原图和布局](KangxiDictionary/KangxiDictionaryTests/KangxiDictionaryTests.swift)、[翻页、跳页和悬浮控件](KangxiDictionary/KangxiDictionaryTests/ReadingPositionTests.swift)以及[缩放、版框与恢复](KangxiDictionary/KangxiDictionaryTests/ScanViewportTests.swift)，无需安装真实数据集。若只想运行单元测试，可在 Viewer 仓库根目录使用下列命令。它只为当前命令指定完整的 Xcode，适用于默认开发工具仍指向 Command Line Tools 的机器。
 
 以下路径遵循仓库的外置工作卷规范。先运行 `df -h /Volumes/WD-2T/kxzd-workdir/kxzd-dataset-viewer/{tmp,var}`，确认两个目录均位于已挂载的外置卷。如果换了卷名，请同步调整检查路径和 `work`。
 
@@ -75,6 +75,8 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 **第 15 步编译修复**　Xcode 27.3 在为 `CorrectionService.NoRedirect` 的异步重定向委托生成 Objective-C 桥接代码时崩溃。同批次的 `CorrectionService.dia` 和 `DownloadManifest.dia` 因此未生成。改用 `completionHandler(nil)` 拒绝重定向。复用失败构建的 Debug 参数和预编译依赖，在内存中重跑原三文件批次，再逐一编译 52 个应用源文件和 1 个生成文件，均成功生成 arm64 目标代码。离线模拟 GET、POST 的 301、302、303、307、308 重定向，10 组均仅回调一次并拒绝跳转。完整链接、签名、运行与 ⌘U 仍待 Xcode 验收。
 
 **勘误裁片高亮**　按桌面版的单列与跨列规则调整勘误预览。新增 4 个测试，覆盖单列和合字边界、同起点的大小字、书名框开口及深浅色像素。应用的 53 个编译单元均生成 arm64 目标代码，Swift 解释器运行 99 组内存检查均通过。使用本机第 312 页离屏检查单列选文和跨列标记，在独立的透明测试窗口模拟点击原图与复刻图的「韻」，两侧均命中同一字格。未向服务器提交勘误。完整构建、键盘操作及界面体验待实机验收。
+
+**勘误位置竖排**　应用与合并测试源码通过类型检查，改动的两个 Swift 文件均生成 arm64 目标代码。新增位置字段顺序和缺项测试，100 组内存检查通过。用第 400 页在深浅色模式下离屏检查竖排位置和对比图，完整构建与实机验收待完成。
 
 **第 14 步的检查记录**　Xcode 27.3 工具链以 macOS 27.2 为目标，应用和合并测试源码的 Swift 类型检查通过。新增 13 个测试，用 Swift 解释器在内存中执行了 52 组断言，其中含 12 组新增断言。需要写入临时目录的缓存替换与损坏恢复测试留待 ⌘U。离屏验证了输入法、键盘导航、清除按钮、右键选文、多处高亮切换、原图缩放平移后的高亮像素和工具栏避让。未在 Xcode 构建或运行完整测试。
 
@@ -119,7 +121,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 - [ ] 选择「備考總目」应显示第 7536 页。它和「補遺」共用一个分集包，因此 13 个包会生成 14 个顶层目录，共 62 卷、214 个部首。
 - [ ] 拖动窗口边缘，确认扫描图等比完整显示。缺图时应有说明，读取失败时可重试。用 ⌘O 选错目录时，保留上次成功打开的数据集。
 - [ ] 收起、展开侧边栏并缩窄窗口，检查顶部按钮是否避开书页。进入全屏，工具栏应自动隐藏，指针移到屏幕顶部时重新显示。
-- [ ] 在新 Mac 上确认 176 个单元测试全部通过。UI 测试仍是模板，窗口交互需手动检查。
+- [ ] 在新 Mac 上确认 177 个单元测试全部通过。UI 测试仍是模板，窗口交互需手动检查。
 
 ### 目录恢复验收清单
 
@@ -518,7 +520,7 @@ AppKit 只读 `NSTextView` 支持原生拖选、⇧ 加方向键扩选、⌘A �
 
 ### 15.6 勘误记录、阅读链接与外部定位
 
-- 在原图、复刻排版或纯文本选中正文，右键「提交勘误…」。弹窗并排显示原图与复刻裁片，点击任一侧字格可同步标记。提交面板省去图下的选文和常驻提示，将高度留给对比图。勘误详情仍显示选文和修订前原文。卷、部和字头由当前文档及可用的前页标注推算。缺少对应资源或原文不符时禁止提交。
+- 在原图、复刻排版或纯文本选中正文，右键「提交勘误…」。提交面板与勘误详情在原图左侧竖排显示「集名·部名·字头」，字形直立，与对比图垂直居中。优先使用配套大字字体，缺项时省略对应分隔点。提交时点击任一侧字格可同步标记。提交面板省去图下的选文和常驻提示，将高度留给对比图。勘误详情仍显示选文和修订前原文。卷、部和字头由当前文档及可用的前页标注推算。缺少对应资源或原文不符时禁止提交。
 - 裁片沿用桌面版的[选区判断](../dataset-viewer/src/proofread.ts)和[高亮样式](../dataset-viewer/src/selection-crops.css)。同列时紧贴选中文字裁切。跨列时四周各留 0.1 格，原图压暗选区外的部分，复刻图的未选字、圈线及对应书名框使用 24% 不透明度。保留选中文字的原墨色，不加阅读器黄底。重点字只描 3 pt 浅红边（`#f09696`），原图按字格实际轮廓描边。勘误详情共用裁片。
 - 仅点击「公开提交」才向 `https://weimo.ink/kxzd-dataset/__app/corrections` 发送选文、页码、UTF-16 半开区间、字格标识、相对范围和位置。请求上限 64 KiB，不发送图片或本地路径，不自动重发。网络错误时先核对记录，避免重复提交。
 - 侧边栏切到「勘误」或使用「文件 → 查看勘误记录」。按状态和关键词筛选，按页码或时间排序，打开详情查看原图、标记及可复原的修订前后排版。点「查看原文」定位，再从阅读区返回详情。详情可用系统分享。⌘L 支持网页端的 `?view=corrections` 链接，恢复 `correction`、`status`、`q`、`sort` 和 `order`。接口使用 `kxzd-correction-record/v7` 和 `utf-16-half-open`。
@@ -535,7 +537,7 @@ AppKit 只读 `NSTextView` 支持原生拖选、⇧ 加方向键扩选、⌘A �
 - [ ] 在测试副本中移走一个受管文件，检查更新应只补所需资源。复查更新结果。用 `DatasetTransactionTests` 验证 206 续传、200 重传、切换失败、断电恢复和回滚，不在正式数据上制造故障。
 - [ ] 默认构建手动检查应用更新应提示缺少配置。具备签名测试源后，用两个不同构建号检查主备源、签名、安装重启和一次性提示。
 - [ ] 第 312 页选「廣韻同也禮樂記禮樂」，确认两侧只显示这一列的九个字。再选「切集韻正韻益悉切𠀤漪入聲說文惟初」，确认跨列时选文清晰、周围字变淡。点击「集」检查两侧浅红空心描边，再点另一侧取消。切换深浅色复测，关闭面板后普通阅读高亮应保持原样。
-- [ ] 第 400 页跨列选中「之交鬼神之會五行之秀氣也 又一人君也書呂𠛬一人有慶兆民」。在提交面板中标记「鬼」，核对原图与复刻图等高、两侧描边一致，图下直接显示操作按钮。580 × 550 pt 面板离屏实测，对比图高度由 243.5 pt 增至 379.5 pt。
+- [ ] 第 400 页跨列选中「之交鬼神之會五行之秀氣也 又一人君也書呂𠛬一人有慶兆民」。在提交面板中标记「鬼」，核对「子集中·人部·人」在左侧自上而下显示，原图与复刻图等高、两侧描边一致，图下直接显示操作按钮。580 × 550 pt 面板离屏实测，位置文字改为竖排后，对比图高度由 379.5 pt 增至 409.5 pt。
 - [ ] 第 316 页选「韻」，在三种视图进入勘误预览，核对字头「七」和标记联动，点击取消。检查记录筛选、详情、定位和返回。公开提交只用于确有必要的勘误。
 - [ ] 用 ⇧⌘L 和 ⌘L 往返页码、反向选区和扩展区汉字。再用 `open 'kxzd://reader?page=316'` 检查冷启动和运行中定位，测试空白页、缺失分集、正文不符和非法链接。
 

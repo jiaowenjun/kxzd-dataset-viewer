@@ -1,5 +1,6 @@
 import AppKit
 import CoreGraphics
+import CoreText
 import Foundation
 import Observation
 import SwiftUI
@@ -103,8 +104,44 @@ struct CorrectionRequest: Identifiable {
     var draft: Bool { record.id == nil }
 }
 
+/// 字形保持直立，按完整字符排版，避免拆开扩展区汉字或异体字序列。
+private struct ProofLocation: View {
+    static let width: CGFloat = 28
+    let title: String
+    let fonts: BookFonts
+    let availableHeight: CGFloat
+
+    var body: some View {
+        let characters = Array(title)
+        let pitch = min(20 * 1.06, availableHeight / CGFloat(max(1, characters.count)))
+        VStack(spacing: 0) {
+            ForEach(characters.indices, id: \.self) { index in
+                let character = characters[index]
+                Text(verbatim: String(character))
+                    .font(font(for: character, size: pitch / 1.06))
+                    .foregroundStyle(character == "·" ? .secondary : .primary)
+                    .fixedSize()
+                    .frame(height: pitch)
+            }
+        }
+        .frame(width: Self.width)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("选文位置，\(title)")
+    }
+
+    private func font(for character: Character, size: CGFloat) -> Font {
+        guard character != "·", let scalar = character.unicodeScalars.first else {
+            return .system(size: size, weight: .medium)
+        }
+        let face = fonts.resolve(scalar, large: true)
+        return Font(CTFontCreateCopyWithAttributes(face.font, size, nil, nil))
+    }
+}
+
 /// 两侧按同一高度适配各自的裁片，缩放与点击使用同一组坐标。
 private struct ProofComparison: View {
+    let location: CorrectionLocation
+    let fonts: BookFonts
     let image: CGImage
     let replica: ReplicaPage
     let before: ReplicaPage?
@@ -117,10 +154,17 @@ private struct ProofComparison: View {
             let scanRatio = crop.scanBounds.width / crop.scanBounds.height
             let replicaRatio = crop.replicaBounds.width / crop.replicaBounds.height
             let copies: CGFloat = before == nil ? 1 : 2
-            let spacing: CGFloat = 24
-            let width = max(1, proxy.size.width - copies * spacing)
-            let height = min(max(1, proxy.size.height - 24), width / (scanRatio + copies * replicaRatio))
-            HStack(alignment: .top, spacing: spacing) {
+            let title = location.verticalLabel
+            let spacing: CGFloat = 28
+            let titleSpace = title.isEmpty ? 0 : ProofLocation.width + spacing
+            let width = max(1, proxy.size.width - copies * spacing - titleSpace)
+            let availableHeight = max(1, proxy.size.height - 24)
+            let height = min(availableHeight, width / (scanRatio + copies * replicaRatio))
+            HStack(spacing: spacing) {
+                if !title.isEmpty {
+                    ProofLocation(title: title, fonts: fonts, availableHeight: availableHeight)
+                        .padding(.top, 20) // 对齐图像中心，避开上方图注。
+                }
                 ProofCrop(image: image, replica: nil, crop: crop, marked: marked, toggle: toggle,
                           caption: "原图", height: height)
                 if let before {
@@ -225,7 +269,7 @@ struct CorrectionDialog: View {
     @State private var marked: Set<String> = []
     @State private var location = CorrectionLocation()
     @State private var image: CGImage?
-    @State private var replica: ReplicaPage?
+    @State private var prepared: PreparedPage?
     @State private var before: ReplicaPage?
     @State private var crop: CorrectionCrop?
     @State private var document: PageDocument?
@@ -241,9 +285,9 @@ struct CorrectionDialog: View {
                 Spacer()
                 Text("第 \(String(record.page)) 页").monospacedDigit()
             }
-            Text(location.label).font(.headline)
-            if let image, let replica, let crop {
-                ProofComparison(image: image, replica: replica, before: before, crop: crop, marked: marked, toggle: handler)
+            if let image, let prepared, let replica = prepared.replica, let crop {
+                ProofComparison(location: location, fonts: prepared.fonts, image: image, replica: replica,
+                                before: before, crop: crop, marked: marked, toggle: handler)
                     .frame(minHeight: 220)
                 if crop.cells.contains(where: { $0.scanBox.isNull }) {
                     Label("部分字格缺少原图坐标", systemImage: "exclamationmark.triangle")
@@ -308,7 +352,7 @@ struct CorrectionDialog: View {
             let prepared: PreparedPage
             if let ready = current.prepared { prepared = ready }
             else { prepared = try await PreparedPage.prepare(doc, root: request.book.fontRoot) }
-            guard let paper = prepared.replica else { throw LibraryError("无法加载复刻排版。") }
+            guard prepared.replica != nil else { throw LibraryError("无法加载复刻排版。") }
             let cells = Array(doc.selectionIndex.selected(selection, in: text))
             let bounds = CorrectionCrop(cells: cells, layout: layout, scanSize: CGSize(width: scan.width, height: scan.height))
             guard !bounds.scanBounds.isEmpty, !bounds.replicaBounds.isEmpty,
@@ -317,7 +361,7 @@ struct CorrectionDialog: View {
             }
             crop = bounds
             image = scanCrop
-            replica = paper
+            self.prepared = prepared
             if request.draft {
                 location.headword = await CorrectionHeadword.find(doc, selection: selection, book: request.book, page: record.page)
             } else if record.status == "resolved", let original = record.original, original != record.selectedText {

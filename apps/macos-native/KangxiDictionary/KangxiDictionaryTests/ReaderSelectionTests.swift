@@ -45,6 +45,15 @@ struct ReaderSelectionTests {
             marked: ["a", "c", "d"], location: .init(volume: "子集上", radical: "一部", headword: "甲")))
     }
 
+    @Test func correctionLocationPreservesOrderAndOmitsMissingParts() {
+        let location = CorrectionLocation(volume: "子集中", radical: "人部", headword: "人")
+        #expect(location.verticalLabel == "子集中·人部·人")
+        #expect(location.label == "子集中 · 人部 · 人")
+        #expect(CorrectionLocation(volume: "子集上", headword: "𠀤").verticalLabel == "子集上·𠀤")
+        #expect(CorrectionLocation(radical: "一部").verticalLabel == "一部")
+        #expect(CorrectionLocation().verticalLabel.isEmpty)
+    }
+
     @Test func correctionUsesOnlyTheSelectedCellIDsAndRelativeUTF16Spans() throws {
         let record = try correction()
         #expect(record.pageId == "kwyd-00312")
