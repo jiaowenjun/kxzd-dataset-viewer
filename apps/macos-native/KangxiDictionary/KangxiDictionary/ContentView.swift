@@ -11,6 +11,8 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @State private var reading: ReadingPosition?
+    @State private var scanSettings = ScanSettings()
+    @State private var fullScreen: Bool?
     @State private var slowRequest: ReadingPosition.Request?
     @FocusState private var readerFocused: Bool
     @State private var roots: [ContentsNode] = []
@@ -132,11 +134,25 @@ struct ContentView: View {
         return (title + ["第 \(page) 页"]).joined(separator: " · ")
     }
 
+    // 复用胶囊所在窗口的 AppKit 状态。首次确认窗口模式时保留刚恢复的页内位置。
+    private var windowFullScreen: Binding<Bool> {
+        Binding(
+            get: { fullScreen ?? true },
+            set: { value in
+                guard fullScreen != value else { return }
+                if fullScreen != nil, scanSettings.zoom == .frame {
+                    scanSettings.progress = nil
+                }
+                fullScreen = value
+            }
+        )
+    }
+
     private var detail: some View {
         readingArea
             .overlay(alignment: .bottom) {
                 if !isLoading, let position = Binding($reading) {
-                    PageControls(position: position) { readerFocused = true }
+                    PageControls(position: position, fullScreen: windowFullScreen) { readerFocused = true }
                         .id(dataset?.id)
                 }
             }
@@ -167,10 +183,13 @@ struct ContentView: View {
                 Button("选择文件夹…", action: chooseDataset)
                     .buttonStyle(.borderedProminent)
             }
-        } else if let page = reading?.page, let scan = reading?.scan {
-            ScanPageView(page: page, scan: scan) {
-                reading?.retry()
-            }
+        } else if let position = reading {
+            ScanPageView(
+                page: position.page, scan: position.scan, settings: $scanSettings,
+                fullScreen: fullScreen == true,
+                root: position.dataset.root, focusReader: { readerFocused = true },
+                retry: { reading?.retry() }
+            )
             .contentShape(Rectangle())
             .focusable()
             .focusEffectDisabled()
@@ -205,8 +224,15 @@ struct ContentView: View {
         } catch {
             result = .failed(error.localizedDescription)
         }
-        guard !Task.isCancelled, dataset?.id == book.id else { return }
+        guard !Task.isCancelled, dataset?.id == book.id, reading?.request == request else { return }
+        if reading?.page != request.page, scanSettings.zoom == .frame {
+            // 版框的位置因页而异。手动缩放时则沿用上页的相对滚动位置。
+            scanSettings.progress = nil
+        }
         reading?.finish(request, with: result)
+        if case .loaded = result {
+            ReadingBookmark(page: request.page, settings: scanSettings).save(for: book.root)
+        }
     }
 
     private func chooseDataset() {
@@ -236,7 +262,9 @@ struct ContentView: View {
             query = ""
             skippedAnnotations = 0
             indexing = "正在整理目录…"
-            reading = ReadingPosition(dataset: loaded)
+            let bookmark = ReadingBookmark.load(for: loaded)
+            scanSettings = bookmark?.settings ?? ScanSettings()
+            reading = ReadingPosition(dataset: loaded, restoring: bookmark?.page)
         } catch {
             errorMessage = error.localizedDescription
         }

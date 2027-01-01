@@ -46,6 +46,7 @@ nonisolated enum PageControlsLayout {
 
 struct PageControls: View {
     @Binding var position: ReadingPosition
+    @Binding var fullScreen: Bool
     let focusReader: () -> Void
 
     private enum Control { case next, page, previous }
@@ -53,8 +54,6 @@ struct PageControls: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focus: Control?
-    // 等 AppKit 确认窗口模式后再显示，避免在已全屏的窗口打开数据集时闪现紧凑态。
-    @State private var fullScreen = true
     @State private var pointerInside = false
     @State private var displayed = PageControlsMode(fullScreen: true)
     @State private var draft: String?

@@ -158,7 +158,7 @@ struct ReadingPositionTests {
         )
         let image = try #require(context?.makeImage())
         let first = try #require(position.request)
-        position.finish(first, with: .loaded(image))
+        position.finish(first, with: .loaded(LoadedScan(image: image, bodyFrame: nil)))
         position.turn(.next)
         let pending = try #require(position.request)
         position.turn(.previous)
@@ -169,7 +169,7 @@ struct ReadingPositionTests {
             Issue.record("回翻时丢失了已显示的原图")
             return
         }
-        #expect(displayed === image)
+        #expect(displayed.image === image)
     }
 
     @Test func missingScanAndRetryDoNotBlockNavigation() async throws {
@@ -199,6 +199,18 @@ struct ReadingPositionTests {
         second.turn(.next)
         #expect(second.target == 311)
         #expect(first.target == 7536)
+    }
+
+    @Test func restoreStartsAtExactReadablePageOrFirstAvailablePage() throws {
+        let dataset = try book(includeChou: false)
+        let restored = try #require(ReadingPosition(dataset: dataset, restoring: 313))
+        #expect(restored.page == 313)
+        #expect(restored.request?.page == 313)
+        for invalid in [309, 329, 792, 9999] {
+            let fallback = try #require(ReadingPosition(dataset: dataset, restoring: invalid))
+            #expect(fallback.page == 310)
+            #expect(fallback.request?.page == 310)
+        }
     }
 
     @Test func keyboardDirectionsMatchDesktopReader() {

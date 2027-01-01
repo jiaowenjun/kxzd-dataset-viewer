@@ -4,10 +4,15 @@ import CryptoKit
 import Foundation
 import ImageIO
 
+nonisolated struct LoadedScan {
+    let image: CGImage
+    let bodyFrame: CGRect?
+}
+
 extension DatasetService {
     /// 只解码选中页。没有登记原图时返回 nil，读盘和校验失败则保留具体原因。
     @concurrent
-    static func loadScan(page number: Int, in dataset: LocalDataset) async throws -> CGImage? {
+    static func loadScan(page number: Int, in dataset: LocalDataset) async throws -> LoadedScan? {
         try Task.checkCancellation()
         guard let page = dataset.page(number) else { throw ScanError.unknownPage }
         guard page.entry.image_status == "available", let scan = page.entry.image else { return nil }
@@ -32,7 +37,38 @@ extension DatasetService {
             throw ScanError.invalidImage
         }
         guard image.width == scan.width, image.height == scan.height else { throw ScanError.mismatch }
-        return image
+        try Task.checkCancellation()
+        let frame: CGRect? = await withAccess(to: dataset.root) {
+            let url = page.folder.appending(path: "labels/annotations/\(page.entry.page_id).json")
+            guard let data = try? Data(contentsOf: url) else { return nil }
+            return bodyFrame(in: data, pageID: page.entry.page_id, scan: scan)
+        }
+        return LoadedScan(image: image, bodyFrame: frame)
+    }
+
+    // 标注是可选数据。只使用与本次已校验原图匹配的像素坐标，失败时仍可查看整页。
+    nonisolated static func bodyFrame(
+        in data: Data, pageID: String, scan: CollectionManifest.Page.Scan
+    ) -> CGRect? {
+        struct Annotation: Decodable {
+            struct Frame: Decodable {
+                let coordinate_space: String
+                let bbox_xyxy: [CGFloat]
+            }
+            let page_id: String
+            let image: CollectionManifest.Page.Scan
+            let frame_annotation: Frame
+        }
+        guard let label = try? JSONDecoder().decode(Annotation.self, from: data),
+              label.page_id == pageID, label.image.width == scan.width, label.image.height == scan.height,
+              label.image.sha256.lowercased() == scan.sha256.lowercased(),
+              label.frame_annotation.coordinate_space == "original-image-pixels" else { return nil }
+        let box = label.frame_annotation.bbox_xyxy
+        guard box.count == 4, box[0] >= 0, box[1] >= 0,
+              box[2] <= CGFloat(scan.width), box[3] <= CGFloat(scan.height),
+              box[2] - box[0] >= CGFloat(scan.width) / 8,
+              box[3] - box[1] >= CGFloat(scan.height) / 8 else { return nil }
+        return CGRect(x: box[0], y: box[1], width: box[2] - box[0], height: box[3] - box[1])
     }
 }
 

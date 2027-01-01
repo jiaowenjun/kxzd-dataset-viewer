@@ -1,0 +1,170 @@
+import Foundation
+import SwiftUI
+
+/// 百分比以当前窗口适合整页时的比例为基准，档位与桌面阅读器一致。
+nonisolated enum ScanZoom: Codable, Equatable {
+    case page, frame, actual
+    case custom(CGFloat)
+
+    static let steps: [CGFloat] = [
+        0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8
+    ]
+
+    static func step(from ratio: CGFloat, larger: Bool) -> Self? {
+        let next = larger
+            ? steps.first { $0 > ratio * 1.05 }
+            : steps.last { $0 < ratio * 0.95 }
+        guard let next else { return nil }
+        return next == 1 ? .page : .custom(next)
+    }
+}
+
+nonisolated struct ScanSettings: Equatable, Codable {
+    var zoom: ScanZoom = .page
+    // 以各轴可滚动距离的比例记录位置。nil 代表由当前适配方式决定初始落点。
+    var progress: CGPoint?
+
+    var isValid: Bool {
+        if case .custom(let value) = zoom, !(0.5...8).contains(value) { return false }
+        guard let progress else { return true }
+        return (0...1).contains(progress.x) && (0...1).contains(progress.y)
+    }
+}
+
+/// 原图像素和阅读区均以左上角为原点。只改变显示矩形，不重采样或重新载入原图。
+nonisolated struct ScanViewport {
+    let page: CGRect
+    let bodyFrame: CGRect?
+    let size: CGSize
+    let safeArea: EdgeInsets
+    let fullScreen: Bool
+
+    private var bounds: CGRect {
+        CGRect(x: 0, y: 0, width: size.width, height: size.height + safeArea.top)
+    }
+
+    // 全屏适合版框时，工具栏和胶囊均悬浮在原图上，显隐不参与适配和平移。
+    private func overlayInsets(for zoom: ScanZoom) -> (top: CGFloat, bottom: CGFloat) {
+        if fullScreen && zoom == .frame { return (0, 0) }
+        return (safeArea.top, PageControlsLayout.height + PageControlsLayout.bottomInset)
+    }
+
+    private func available(for source: CGRect, zoom: ScanZoom) -> CGRect {
+        let overlays = overlayInsets(for: zoom)
+        let bottom = zoom == .frame ? overlays.bottom : 0
+        var safe = safeArea
+        safe.top = overlays.top
+        let insets = ScanPageView.pageInsets(
+            aspectRatio: source.width / source.height,
+            size: CGSize(width: size.width, height: size.height - bottom), safeArea: safe
+        )
+        return CGRect(
+            x: insets.leading, y: insets.top,
+            width: max(1, bounds.width - insets.leading - insets.trailing),
+            height: max(1, bounds.height - insets.top - insets.bottom - bottom)
+        )
+    }
+
+    private func fit(_ source: CGRect, into area: CGRect) -> CGFloat {
+        min(area.width / source.width, area.height / source.height)
+    }
+
+    private var pageScale: CGFloat { fit(page, into: available(for: page, zoom: .page)) }
+
+    // 标注为内框，额外保留外侧粗线和鱼尾。
+    private var frameFit: (source: CGRect, area: CGRect)? {
+        guard let bodyFrame else { return nil }
+        let source = bodyFrame.insetBy(dx: -bodyFrame.width * 0.06, dy: -bodyFrame.height * 0.03)
+            .intersection(page)
+        return (source, available(for: source, zoom: .frame))
+    }
+
+    func ratio(for zoom: ScanZoom) -> CGFloat {
+        switch zoom {
+        case .page: return 1
+        case .actual: return 1 / pageScale
+        case .custom(let factor): return factor
+        case .frame:
+            guard let frameFit else { return 1 }
+            return fit(frameFit.source, into: frameFit.area) / pageScale
+        }
+    }
+
+    func rect(for settings: ScanSettings) -> CGRect {
+        let scale = pageScale * ratio(for: settings.zoom)
+        let paper = CGSize(width: page.width * scale, height: page.height * scale)
+        let area = available(for: page, zoom: .page)
+        var origin = CGPoint(x: area.midX - paper.width / 2, y: area.midY - paper.height / 2)
+        if settings.zoom == .frame, let frameFit {
+            origin = CGPoint(
+                x: frameFit.area.midX - frameFit.source.midX * scale,
+                y: frameFit.area.midY - frameFit.source.midY * scale
+            )
+        } else if settings.zoom == .actual || scale > pageScale {
+            origin = CGPoint(x: bounds.midX - paper.width / 2, y: bounds.midY - paper.height / 2)
+        }
+        let rect = CGRect(origin: origin, size: paper)
+        guard let progress = settings.progress else { return rect }
+        let range = scrollRange(for: rect, zoom: settings.zoom)
+        return CGRect(
+            x: range.maxX - progress.x * range.width, y: range.maxY - progress.y * range.height,
+            width: paper.width, height: paper.height
+        )
+    }
+
+    // 可平移时允许把最上、下方的字移出工具栏和底部胶囊。放得下的轴保持原位。
+    private func scrollRange(for paper: CGRect, zoom: ScanZoom) -> CGRect {
+        let overlays = overlayInsets(for: zoom)
+        let dx = paper.width > bounds.width - 24 + 0.5 ? paper.width - bounds.width + 24 : 0
+        let dy = paper.height > bounds.height - 8 + 0.5
+            ? paper.height - bounds.height + overlays.top + overlays.bottom + 8 : 0
+        return CGRect(
+            x: dx > 0 ? 12 - dx : paper.minX,
+            y: dy > 0 ? overlays.top + 4 - dy : paper.minY,
+            width: dx, height: dy
+        )
+    }
+
+    private func progress(for origin: CGPoint, paper: CGRect, zoom: ScanZoom) -> CGPoint? {
+        let range = scrollRange(for: paper, zoom: zoom)
+        guard range.width > 0 || range.height > 0 else { return nil }
+        func fraction(_ distance: CGFloat, _ length: CGFloat) -> CGFloat {
+            length > 0 ? min(1, max(0, distance / length)) : 0.5
+        }
+        return CGPoint(
+            x: fraction(range.maxX - origin.x, range.width),
+            y: fraction(range.maxY - origin.y, range.height)
+        )
+    }
+
+    func pan(_ settings: ScanSettings, by delta: CGPoint) -> ScanSettings {
+        guard settings.zoom != .page, delta != .zero else { return settings }
+        let paper = rect(for: settings)
+        let origin = CGPoint(x: paper.minX + delta.x, y: paper.minY + delta.y)
+        guard let progress = progress(for: origin, paper: paper, zoom: settings.zoom) else { return settings }
+        return ScanSettings(zoom: settings.zoom, progress: progress)
+    }
+
+    func changing(_ settings: ScanSettings, to zoom: ScanZoom, anchor: CGPoint? = nil) -> ScanSettings {
+        var result = ScanSettings(zoom: zoom)
+        guard zoom != .page, zoom != .frame else { return result }
+        let point = anchor ?? CGPoint(x: bounds.midX, y: bounds.midY)
+        let old = rect(for: settings)
+        let new = rect(for: result)
+        let factor = new.width / old.width
+        let origin = CGPoint(
+            x: point.x - (point.x - old.minX) * factor,
+            y: point.y - (point.y - old.minY) * factor
+        )
+        result.progress = progress(for: origin, paper: new, zoom: zoom)
+        return result
+    }
+
+    func magnify(_ settings: ScanSettings, by factor: CGFloat, at anchor: CGPoint) -> ScanSettings {
+        guard factor.isFinite, factor > 0, factor != 1 else { return settings }
+        let old = ratio(for: settings.zoom)
+        let ratio = min(8, max(0.5, old * factor))
+        guard factor > 1 ? ratio > old : ratio < old else { return settings }
+        return changing(settings, to: ratio == 1 ? .page : .custom(ratio), anchor: anchor)
+    }
+}

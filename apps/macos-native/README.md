@@ -1,6 +1,6 @@
 # 康熙字典 · macOS 原生客户端
 
-**第 8 步已实现普通窗口下翻页胶囊自动展开和收缩，待 Xcode 构建、测试和实机验收。** 阅读区底部居中显示可编辑的页码，把鼠标移到页码附近即可展开左右翻页按钮。全屏时胶囊自动隐藏，将鼠标移到阅读区底边即可唤出。换机后先按[第 8 步验收清单](#实机验收清单)复测目录联动、原图切换和胶囊交互。
+**第 10 步已实现原图缩放、平移、整页与版框适配，以及按数据集恢复阅读位置，待 Xcode 构建、测试和实机验收。** 通过「显示」菜单或在原图上点按右键选择缩放方式。按 ⌘0 看整页，按 ⌘9 看版框。换机后先按[第 10 步验收清单](#缩放与恢复验收清单)验证阅读体验，再复测[翻页和胶囊交互](#实机验收清单)。
 
 本目录是从 Xcode 的 macOS App 模板开始搭建的 **KangxiDictionary**。用 SwiftUI 实现原生窗口、菜单和阅读界面，交互参考 macOS 的 Liquid Glass 风格与 Apple 人机交互规范。阅读功能对标 [Tauri 桌面端](../dataset-desktop/README.md)，首页 iframe 不在计划内。[KangxiReader](../dataset-macos/README.md) 是另一套可参考的实现，两套工程独立构建。
 
@@ -25,7 +25,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 
 也可直接选择 Tauri 下载器使用的目录。当前换机时核对的是 `~/Library/Application Support/ink.weimo.kxzd-dataset/modelscope/65d464d8`，已安装 v0.0.8 的「子集」和「補遺」。其他机器以下载器显示的实际目录为准。原生客户端只读用户选择的目录，不会自动下载缺失的分集。
 
-在 Xcode 按 ⌘R，随后按 ⌘O 或点击右上角的文件夹按钮，选择**包含 `data/catalog.json` 的根目录**。可在文件选择器按 ⇧⌘G 输入路径。目前每次启动都要重新选择目录，无需启动 Web 服务。以子集第 310 页为例。
+在 Xcode 按 ⌘R，随后按 ⌘O 或点击右上角的文件夹按钮，选择**包含 `data/catalog.json` 的根目录**。可在文件选择器按 ⇧⌘G 输入路径。每次启动都要重新选择目录，重新打开同一目录时自动恢复进度，无需启动 Web 服务。以子集第 310 页为例。
 
 ```text
 数据集根目录/
@@ -41,7 +41,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 
 ### 3. 复跑单元测试
 
-在 Xcode 按 ⌘U 即可运行测试。单元测试目标包括[目录、原图和布局测试](KangxiDictionary/KangxiDictionaryTests/KangxiDictionaryTests.swift)与[翻页、跳页和悬浮控件测试](KangxiDictionary/KangxiDictionaryTests/ReadingPositionTests.swift)，共 27 个测试，无需安装真实数据集。若只想运行单元测试，可在 Viewer 仓库根目录使用下列命令。它只为当前命令指定完整的 Xcode，适用于默认开发工具仍指向 Command Line Tools 的机器。
+在 Xcode 按 ⌘U 即可运行测试。单元测试目标共 43 个测试，包含[目录、原图和布局](KangxiDictionary/KangxiDictionaryTests/KangxiDictionaryTests.swift)、[翻页、跳页和悬浮控件](KangxiDictionary/KangxiDictionaryTests/ReadingPositionTests.swift)以及[缩放、版框与恢复](KangxiDictionary/KangxiDictionaryTests/ScanViewportTests.swift)，无需安装真实数据集。若只想运行单元测试，可在 Viewer 仓库根目录使用下列命令。它只为当前命令指定完整的 Xcode，适用于默认开发工具仍指向 Command Line Tools 的机器。
 
 以下路径沿用原工作盘。先运行 `df -h /Volumes/GujiOCR-Work/kxzd-dataset-viewer/{tmp,var}`，确认两个目录均位于已挂载的外置卷。如果换了卷名，请同步调整检查路径和 `work`。
 
@@ -62,6 +62,8 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 
 ## 当前进度与换机验收
 
+**第 10 步的检查记录**　应用源码和合并测试源码的 Swift 类型检查均通过。使用 Swift 解释器在内存中复核了本步新增的 16 组断言，其中 5 组覆盖全屏版框、普通窗口预留和其他缩放模式。已从本机数据集抽查第 310、312、313、328、330、776、7390、7495、7536、7731 页，均完成原图校验、解码和版框读取。完整的 Xcode 测试和全屏交互仍待验收。
+
 **第 8 步的检查记录**　本机系统为 macOS 27.2，Xcode 和 SDK 为 27.3。移动翻页控件前，Xcode 已成功构建最低系统版本为 27.2 的应用。加入胶囊自动收缩后，分别对应用源码、合并了单元测试的应用源码做了 Swift 类型检查，两次均通过。检查复用了本机为 27.3 预编译的 Clang 模块。另用 Swift 解释器在内存中复核了 6 组断言，覆盖两种窗口模式的显隐与延迟、模式切换、焦点和辅助功能、鼠标感应范围，均通过。
 
 **待验收**　检查时外置工作盘未接入，尚未在 Xcode 中构建新版、运行完整测试或验收界面。工作卷就绪后，在本机选择 `KangxiDictionary` 和 `My Mac`，按 ⌘R 重新构建并验收悬浮胶囊，按 ⌘U 运行测试。
@@ -79,17 +81,17 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 
 用完整的 v0.0.8 数据检查以下行为。若只安装了部分分集，数量和首个可读页会随之变化。当前没有持久化目录索引，每次打开都会重新读取标注。移动硬盘上可能需要等待，已显示的分集可以先选，程序会优先整理选中的分集。
 
-- [ ] 打开数据集后先显示第 310 页。后台整理目录时，进度占用侧边栏底部的独立区域。完成后应有 13 个分集包、6,774 个可读页。
+- [ ] 首次打开数据集后显示第 310 页。已有记录时恢复上次阅读页。后台整理目录时，进度占用侧边栏底部的独立区域。完成后应有 13 个分集包、6,774 个可读页。
 - [ ] 展开「子集 → 子集上」，依次选择「一部」「丨部」「亠部」，原图和侧边栏底部的页码应同步切换到第 312、330、374 页。快速切换后只显示最后选中的页。
 - [ ] 筛选「人部」，应能看到上级路径「子集 → 子集中」。清空筛选后恢复原来的展开状态。这里搜索的是目录名，正文检索尚未实现。
 - [ ] 选择「備考總目」应显示第 7536 页。它和「補遺」共用一个分集包，因此 13 个包会生成 14 个顶层目录，共 62 卷、214 个部首。
 - [ ] 拖动窗口边缘，确认扫描图等比完整显示。缺图时应有说明，读取失败时可重试。用 ⌘O 选错目录时，保留上次成功打开的数据集。
 - [ ] 收起、展开侧边栏并缩窄窗口，检查顶部按钮是否避开书页。进入全屏，工具栏应自动隐藏，指针移到屏幕顶部时重新显示。
-- [ ] 在新 Mac 上确认 27 个单元测试全部通过。UI 测试仍是模板，窗口交互需手动检查。
+- [ ] 在新 Mac 上确认 43 个单元测试全部通过。UI 测试仍是模板，窗口交互需手动检查。
 
 ## 分步实现计划
 
-下一步先完成第 7～9 步的换机验收，修复反馈并记录结果。随后进入第 10 步，加入缩放、平移和阅读位置恢复。
+下一步先验收第 10 步并复测第 7～9 步，修复反馈并记录结果。随后进入第 11 步，沿用原图显示矩形，将标注映射到阅读区，逐步添加图层。
 
 | 步骤 | 状态 | 目标 |
 | --- | --- | --- |
@@ -100,7 +102,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 | 7 | 已实现，待验收 | 按起始页定位原图，校验 SHA-256 和尺寸，后台解码，处理快速切换、缺图和重试。 |
 | 8 | 已实现，待验收 | 独立维护当前页，实现前后翻页、页码输入、快捷键和目录联动。底部胶囊在普通窗口自动收缩，全屏自动隐藏。 |
 | 9 | 已实现，待复测 | 透明工具栏、原生悬浮按钮、全屏自动隐藏和扫描图避让。 |
-| 10 | 计划 | 支持缩放、平移、适合整页与版框，恢复上次阅读位置和显示设置。 |
+| 10 | 已实现，待验收 | 支持缩放、平移、适合整页与版框、实际尺寸，重新选择目录时恢复上次阅读位置和显示设置。 |
 | 11 | 计划 | 解析单页标注，将原图坐标映射到显示区域，支持版框、行、字格和书名框等图层。 |
 | 12 | 计划 | 接入配套字体，提供原图、复刻排版和纯文本模式，支持左右对照。 |
 | 13 | 计划 | 按读序选字、跨列拖选、复制和定位。两侧选区联动，连续高亮选区内部的空格。 |
@@ -153,13 +155,44 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 
 保留系统窗口按钮、侧边栏开关和右上角的「打开数据集」按钮。工具栏背景透明，按钮沿用系统 Liquid Glass 样式，全屏时由系统管理显隐。目录筛选位于侧边栏顶部，当前目录和页码显示在侧边栏底部。
 
-扫描图等比显示，上下各留 4 pt，左右至少各留 12 pt。顶部只避开系统控件和文件夹按钮。优先让书页在两侧控件之间居中，必要时横移。窄窗口下若放到按钮下方能显示更大的书页，就为工具栏留出高度。全屏隐藏工具栏后恢复整页可用高度。
+适合整页时扫描图等比显示，上下各留 4 pt，左右至少各留 12 pt。顶部只避开系统控件和文件夹按钮。优先让书页在两侧控件之间居中，必要时横移。窄窗口下若放到按钮下方能显示更大的书页，就为工具栏留出高度。全屏隐藏工具栏后恢复整页可用高度。
 
 底部胶囊使用 SwiftUI 的 `overlay(alignment: .bottom)` 和 `glassEffect(.regular, in: .capsule)`，高 36 pt、距底边 12 pt，不给扫描图增加底部边距。普通窗口下，胶囊用约 180 毫秒在 64 pt 和 136 pt 两种宽度之间过渡，始终保留同一个居中的页码框。开启「减弱动态效果」后取消过渡动画，保留移出延迟。
 
 每个窗口用 AppKit 的 `NSTrackingArea` 独立跟踪鼠标。普通窗口的感应区固定为展开时的 136 × 36 pt，与胶囊宽度动画无关。全屏时覆盖阅读区底部整条 72 pt。跟踪视图不拦截书页点击。切换全屏或调整阅读区大小时会重新计算感应范围和鼠标位置。
 
-已用独立脚本按本机 748 页的机器标注、6 种窗口尺寸和 4 种侧边栏宽度估算整页布局。760 × 500 pt 下第 7495 页的余量最小，版框底边到窗口底边约 51 pt，扣除胶囊及下方间距 48 pt 后约剩 3 pt。估算未计玻璃阴影。其他分集和第 10 步放大、平移后的页面需另行验证。
+已用独立脚本按本机 748 页的机器标注、6 种窗口尺寸和 4 种侧边栏宽度估算整页布局。760 × 500 pt 下第 7495 页的余量最小，版框底边到窗口底边约 51 pt，扣除胶囊及下方间距 48 pt 后约剩 3 pt。估算未计玻璃阴影。其他分集和手动放大、平移后的页面需另行验证。
+
+## 第 10 步 缩放、平移和阅读位置恢复
+
+使用系统「显示」菜单或原图右键菜单，查看当前模式和百分比。翻页胶囊和透明工具栏保持原样。手动缩放沿用[桌面端的档位](../dataset-viewer/src/use-scan-view.ts)，以适合整页为 100%，范围为 50%～800%。
+
+| 操作 | 行为 |
+| --- | --- |
+| ⌘+、⌘− | 以阅读区中心为基准放大、缩小，跳过相差不到 5% 的档位 |
+| 触控板捏合、⌘ 加滚轮 | 以手势位置或鼠标指向的内容为中心连续缩放 |
+| 按住鼠标拖动、触控板双指滚动、滚轮 | 在超出阅读区的方向平移，抵达边缘后停止 |
+| ⌘0 适合整页 | 恢复完整原图和原有工具栏避让，清除平移 |
+| ⌘9 适合版框 | 逐页对齐标注内框。普通窗口为胶囊预留 48 pt，全屏时上下等距，胶囊悬浮显示 |
+| ⌘1 实际尺寸 | 每个原图像素对应 1 pt，百分比随窗口大小变化 |
+
+**版框**　后台从当前页的 `frame_annotation.bbox_xyxy` 读取左上原点的像素坐标，核对页标识、图像尺寸和摘要。缺标注、坐标异常或匹配失败时禁用本页的「适合版框」。已选择版框模式时暂用整页，翻到有有效标注的页面后重新适配。适合版框和手动缩放都沿用已解码的原图。
+
+**全屏阅读**　⌘9 在全屏下使用整个阅读区，保留上下各 4 pt 基础边距和版框外侧的对称保护空间。鼠标移到底部时胶囊可暂时覆盖书页，显隐过程中版框位置和比例保持不变。进入或退出全屏时，版框模式重新居中，退出后恢复普通窗口底部预留。⌘0、⌘1 和手动缩放沿用原有布局。
+
+**进度**　每个窗口保留自己的显示状态。手动放大后翻页，按可滚动距离的比例保留页内位置。版框模式翻页时按新页标注对齐。仅在原图成功显示后记录页码，连续调整停止约 250 毫秒后保存缩放和平移。进度保存在本机应用的 `UserDefaults`，按标准化目录路径的摘要区分，不在数据集内写文件。同一目录有多个窗口时，下次打开使用最近保存的记录。换路径、记录损坏、上次页已变成空白或分集已移除时，回到首个可读页和整页模式。
+
+**布局复核**　对本机 748 个可读页进行了 17,952 次布局计算，使用 760 × 500、1100 × 710、850 × 940、760 × 910、780 × 960 pt 和 1920 × 1080 pt 全屏，分别搭配 0、190、250、360 pt 侧栏。整页均在阅读区内。普通窗口适合版框时，标注内框底边距胶囊顶边最少约 16.6 pt。2,992 次全屏计算中，标注内框均上下等距。第 316 页在 1920 × 1080 pt 全屏下内框高约 1,011.3 pt，上下各留约 34.3 pt。该结果不包括玻璃阴影、框外文字或手动平移。
+
+### 缩放与恢复验收清单
+
+- [ ] 在第 312、313 页交替按 ⌘0、⌘9、⌘1，核对左右页对齐、粗线、鱼尾和菜单中的比例。切换侧栏并拖动窗口，检查整页完整性和版框位置。
+- [ ] 在第 316 页按 ⌘9 后进入全屏，确认版框上下等距。反复唤出底部胶囊和顶部工具栏，确认原图不缩放、不跳动。退出全屏应恢复 48 pt 预留。再在已全屏的窗口内打开数据集复测。
+- [ ] 将指针停在一个字上捏合或用 ⌘ 加滚轮缩放，再拖动、双指滚动到四角。检查边缘可达、缩放上下限和 ⌘0 复位。
+- [ ] 在 760 × 500 pt 窗口打开第 7495 页，对比整页、版框和放大后的胶囊位置。全屏时复测底部唤出、自动隐藏、跳页和翻页键。
+- [ ] 放大后快速跨页、反向翻页，再切换版框模式。检查页码与原图对应，旧页的标注和位置不会覆盖当前页。
+- [ ] 放大第 313 页并移到一角，退出应用后重新用 ⌘O 选择同一目录，核对页码、目录、比例和位置。再试一次版框模式。
+- [ ] 用 ⌘N 打开第二个窗口，分别调整比例和页码，确认菜单操作只影响当前窗口。切换到另一份数据集，检查进度隔离。
 
 ## 代码定位
 
@@ -172,5 +205,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 | 页码查找、清单解码、沙盒访问和目录提取 | [DatasetCatalog.swift](KangxiDictionary/KangxiDictionary/Models/DatasetCatalog.swift) · [DatasetService.swift](KangxiDictionary/KangxiDictionary/Services/DatasetService.swift) |
 | 三级目录、筛选和展开状态 | [ContentsNode.swift](KangxiDictionary/KangxiDictionary/Models/ContentsNode.swift) · [ContentsSidebar.swift](KangxiDictionary/KangxiDictionary/Views/ContentsSidebar.swift) |
 | 原图校验、后台解码和等比展示 | [ScanLoader.swift](KangxiDictionary/KangxiDictionary/Services/ScanLoader.swift) · [ScanPageView.swift](KangxiDictionary/KangxiDictionary/Views/ScanPageView.swift) |
+| 缩放、平移、手势和菜单 | [ScanViewport.swift](KangxiDictionary/KangxiDictionary/Models/ScanViewport.swift) · [ScanInteraction.swift](KangxiDictionary/KangxiDictionary/Views/ScanInteraction.swift) · [ScanZoomMenu.swift](KangxiDictionary/KangxiDictionary/Views/ScanZoomMenu.swift) |
+| 按目录保存和恢复阅读进度 | [ReadingBookmark.swift](KangxiDictionary/KangxiDictionary/Models/ReadingBookmark.swift) · [ContentView.swift](KangxiDictionary/KangxiDictionary/ContentView.swift) |
 
 目录数据来自 `layout_detection.fish_tail_column.source_register`。清单的 `manifest` 路径相对 `data/`，图片的 `image.path` 相对所属分集目录。定位原图时沿用 `LocalDataset.page(_:)`，通过实际页码确定所属分集，尤其要保留「備考」存放在「補遺」包内的情况。

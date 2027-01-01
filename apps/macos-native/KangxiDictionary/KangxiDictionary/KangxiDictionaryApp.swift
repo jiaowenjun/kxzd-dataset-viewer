@@ -15,6 +15,7 @@ struct KangxiDictionaryApp: App {
         }
         .commands {
             DatasetCommands()
+            ScanZoomCommands()
         }
     }
 }

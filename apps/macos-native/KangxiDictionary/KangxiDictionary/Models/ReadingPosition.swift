@@ -30,7 +30,7 @@ nonisolated struct ReadingPosition {
 
     enum Scan {
         case loading
-        case loaded(CGImage)
+        case loaded(LoadedScan)
         case unavailable
         case failed(String)
     }
@@ -40,11 +40,11 @@ nonisolated struct ReadingPosition {
     private(set) var scan: Scan = .loading
     private(set) var request: Request?
 
-    init?(dataset: LocalDataset) {
+    init?(dataset: LocalDataset, restoring savedPage: Int? = nil) {
         guard let first = dataset.pageNumbers.first else { return nil }
         self.dataset = dataset
-        page = first
-        request = Request(page: first)
+        page = savedPage.flatMap { dataset.page($0)?.entry.page } ?? first
+        request = Request(page: page)
     }
 
     var target: Int { request?.page ?? page }

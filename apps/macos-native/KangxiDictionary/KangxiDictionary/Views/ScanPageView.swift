@@ -5,13 +5,38 @@ import SwiftUI
 struct ScanPageView: View {
     let page: Int
     let scan: ReadingPosition.Scan
+    @Binding var settings: ScanSettings
+    let fullScreen: Bool
+    let root: URL
+    let focusReader: () -> Void
     let retry: () -> Void
+    @Environment(\.scenePhase) private var phase
+    @State private var pending: ReadingBookmark?
 
     var body: some View {
         ZStack {
             content
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onChange(of: page) { pending = nil }
+        .onChange(of: settings) {
+            guard case .loaded = scan else { return }
+            pending = ReadingBookmark(page: page, settings: settings)
+        }
+        .task(id: pending) {
+            // 连续手势结束后只保存最后的位置，避免每一帧都写偏好设置。
+            guard pending != nil else { return }
+            try? await Task.sleep(for: .milliseconds(250))
+            if !Task.isCancelled { savePending() }
+        }
+        .onChange(of: phase) { if phase != .active { savePending() } }
+        .onDisappear(perform: savePending)
+    }
+
+    private func savePending() {
+        guard let pending, pending.page == page else { return }
+        pending.save(for: root)
+        self.pending = nil
     }
 
     @ViewBuilder
@@ -21,17 +46,30 @@ struct ScanPageView: View {
             ProgressView("正在读取第 \(String(page)) 页…")
         case .loaded(let scan):
             GeometryReader { proxy in
-                let insets = Self.pageInsets(
-                    aspectRatio: CGFloat(scan.width) / CGFloat(scan.height),
-                    size: proxy.size, safeArea: proxy.safeAreaInsets
+                let viewport = ScanViewport(
+                    page: CGRect(x: 0, y: 0, width: scan.image.width, height: scan.image.height),
+                    bodyFrame: scan.bodyFrame,
+                    size: proxy.size, safeArea: proxy.safeAreaInsets, fullScreen: fullScreen
                 )
-                Image(scan, scale: 1, label: Text("康熙字典第 \(String(page)) 页扫描原图"))
+                let rect = viewport.rect(for: settings)
+                let actions = ScanZoomActions(
+                    selected: settings.zoom, ratio: viewport.ratio(for: settings.zoom),
+                    hasFrame: scan.bodyFrame != nil
+                ) { zoom in
+                    settings = viewport.changing(settings, to: zoom)
+                }
+                Image(scan.image, scale: 1, label: Text("康熙字典第 \(String(page)) 页扫描原图"))
                     .resizable()
                     .interpolation(.high)
-                    .scaledToFit()
-                    .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
-                    .padding(insets)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(width: rect.width, height: rect.height)
+                    .shadow(color: .black.opacity(0.18), radius: actions.ratio <= 1 ? 3 : 0, y: 1)
+                    .position(x: rect.midX, y: rect.midY)
+                    .clipped()
+                    .overlay {
+                        ScanInteraction(viewport: viewport, settings: $settings, focusReader: focusReader)
+                    }
+                    .contextMenu { ScanZoomMenu(actions: actions) }
+                    .focusedSceneValue(\.scanZoomActions, actions)
                     .ignoresSafeArea(.container, edges: .top)
             }
         case .unavailable:
