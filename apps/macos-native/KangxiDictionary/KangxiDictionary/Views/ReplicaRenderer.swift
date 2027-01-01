@@ -5,19 +5,22 @@ import SwiftUI
 struct ReplicaRenderer: View {
     let replica: ReplicaPage
     let transform: CGAffineTransform
+    let selection: SelectionProjection
 
     var body: some View {
         // 仅为可见阅读区创建画布，放大时重绘矢量字形。
         Canvas { context, _ in
             context.withCGContext { cg in
-                replica.draw(in: cg, transform: transform)
+                replica.draw(in: cg, transform: transform, selection: selection)
             }
         }
     }
 }
 
 extension ReplicaPage {
-    nonisolated func draw(in context: CGContext, transform: CGAffineTransform) {
+    nonisolated func draw(
+        in context: CGContext, transform: CGAffineTransform, selection: SelectionProjection = SelectionProjection()
+    ) {
         guard transform.a > 0 else { return }
         context.saveGState()
         defer { context.restoreGState() }
@@ -25,6 +28,12 @@ extension ReplicaPage {
         context.clip(to: ReplicaPaper.page)
         context.setFillColor(red: 0.993, green: 0.977, blue: 0.933, alpha: 1)
         context.fill(ReplicaPaper.page)
+        // 实心底色必须先于书名框、圈线和字形绘制，合字共用同一格。
+        if !selection.caret, !selection.replica.path.isEmpty {
+            context.setFillColor(SelectionPalette.background)
+            context.addPath(selection.replica.path.cgPath)
+            context.fillPath()
+        }
         context.setStrokeColor(gray: 0.13, alpha: 1)
         context.setFillColor(gray: 0.13, alpha: 1)
         context.setLineJoin(.round)
@@ -42,11 +51,20 @@ extension ReplicaPage {
             var glyph = letter.face.glyph
             var origin = letter.origin
             context.saveGState()
+            if !selection.caret, let id = letter.cellID, selection.replicaIDs.contains(id) {
+                context.setFillColor(SelectionPalette.ink)
+            }
             context.translateBy(x: center.x, y: center.y)
             context.scaleBy(x: letter.width, y: -letter.height)
             context.textMatrix = .identity
             CTFontDrawGlyphs(font, &glyph, &origin, 1, context)
             context.restoreGState()
+        }
+        if selection.caret {
+            context.setBlendMode(.difference)
+            context.setFillColor(gray: 1, alpha: 1)
+            context.addPath(selection.replica.path.cgPath)
+            context.fillPath()
         }
     }
 }

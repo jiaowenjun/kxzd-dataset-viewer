@@ -49,7 +49,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 
 ### 3. 复跑单元测试
 
-在 Xcode 按 ⌘U 即可运行测试。单元测试目标共 96 个测试，包含[读序选字与定位](KangxiDictionary/KangxiDictionaryTests/ReaderSelectionTests.swift)、[复制规则](KangxiDictionary/KangxiDictionaryTests/SelectionTextTests.swift)、[复刻、纯文本及对照](KangxiDictionary/KangxiDictionaryTests/ReaderTests.swift)、[标注图层与坐标映射](KangxiDictionary/KangxiDictionaryTests/AnnotationTests.swift)、[目录授权与恢复](KangxiDictionary/KangxiDictionaryTests/DatasetSourceTests.swift)、[目录、原图和布局](KangxiDictionary/KangxiDictionaryTests/KangxiDictionaryTests.swift)、[翻页、跳页和悬浮控件](KangxiDictionary/KangxiDictionaryTests/ReadingPositionTests.swift)以及[缩放、版框与恢复](KangxiDictionary/KangxiDictionaryTests/ScanViewportTests.swift)，无需安装真实数据集。若只想运行单元测试，可在 Viewer 仓库根目录使用下列命令。它只为当前命令指定完整的 Xcode，适用于默认开发工具仍指向 Command Line Tools 的机器。
+在 Xcode 按 ⌘U 即可运行测试。单元测试目标共 99 个测试，包含[读序选字与定位](KangxiDictionary/KangxiDictionaryTests/ReaderSelectionTests.swift)、[复制规则](KangxiDictionary/KangxiDictionaryTests/SelectionTextTests.swift)、[复刻、纯文本及对照](KangxiDictionary/KangxiDictionaryTests/ReaderTests.swift)、[标注图层与坐标映射](KangxiDictionary/KangxiDictionaryTests/AnnotationTests.swift)、[目录授权与恢复](KangxiDictionary/KangxiDictionaryTests/DatasetSourceTests.swift)、[目录、原图和布局](KangxiDictionary/KangxiDictionaryTests/KangxiDictionaryTests.swift)、[翻页、跳页和悬浮控件](KangxiDictionary/KangxiDictionaryTests/ReadingPositionTests.swift)以及[缩放、版框与恢复](KangxiDictionary/KangxiDictionaryTests/ScanViewportTests.swift)，无需安装真实数据集。若只想运行单元测试，可在 Viewer 仓库根目录使用下列命令。它只为当前命令指定完整的 Xcode，适用于默认开发工具仍指向 Command Line Tools 的机器。
 
 以下路径沿用原工作盘。先运行 `df -h /Volumes/GujiOCR-Work/kxzd-dataset-viewer/{tmp,var}`，确认两个目录均位于已挂载的外置卷。如果换了卷名，请同步调整检查路径和 `work`。
 
@@ -71,6 +71,8 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 ## 当前进度与换机验收
 
 **第 13 步的检查记录**　使用 Xcode 27.3 工具链，以 macOS 27.2 为目标，应用及合并测试源码的 Swift 类型检查通过。用 Swift 解释器在内存中执行了 20 组新增测试断言，在未显示的 AppKit 窗口中核对了图像拖选与平移、原生文本选区通知、反向扩选及右键菜单项。另复测了第 11、12 步图层、正文、翻页、17,952 种原图布局和 22,440 种双栏布局。对本机 748 页的核对结果见[第 13 步](#第-13-步-读序选字复制与定位)。未通过 Xcode 运行完整测试目标，也未改写系统剪贴板。
+
+**选区配色复核**　应用和合并测试源码的类型检查通过。用 Swift 解释器复核了 23 组选区断言，含 3 组新增样式测试。离屏核对了复刻合字的底色与字色，并在隐藏的 AppKit 窗口确认纯文本选区失焦后保持黄底、取消选区后恢复原色。完整 Xcode 测试和实机外观仍待验收。
 
 **第 12 步的检查记录**　使用 Xcode 27.3 工具链，以 macOS 27.2 为目标，应用及合并测试源码的类型检查通过。用 Swift 解释器在内存中执行了新增的 13 组断言，复测了图层、翻页、缩放和 17,952 种原图布局。偏好存储使用内存替身。另用本机两包数据核对了 748 页正文和字格、22,440 种双栏布局，并抽查 16 页的原图解码和复刻页离屏绘制。详见[第 12 步](#第-12-步-复刻排版纯文本与对照阅读)。这些检查未运行签名应用或 Xcode 测试目标。
 
@@ -105,7 +107,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 - [ ] 选择「備考總目」应显示第 7536 页。它和「補遺」共用一个分集包，因此 13 个包会生成 14 个顶层目录，共 62 卷、214 个部首。
 - [ ] 拖动窗口边缘，确认扫描图等比完整显示。缺图时应有说明，读取失败时可重试。用 ⌘O 选错目录时，保留上次成功打开的数据集。
 - [ ] 收起、展开侧边栏并缩窄窗口，检查顶部按钮是否避开书页。进入全屏，工具栏应自动隐藏，指针移到屏幕顶部时重新显示。
-- [ ] 在新 Mac 上确认 96 个单元测试全部通过。UI 测试仍是模板，窗口交互需手动检查。
+- [ ] 在新 Mac 上确认 99 个单元测试全部通过。UI 测试仍是模板，窗口交互需手动检查。
 
 ### 目录恢复验收清单
 
@@ -350,7 +352,9 @@ AppKit 只读 `NSTextView` 支持原生拖选、⇧ 加方向键扩选、⌘A �
 
 把鼠标位置逆变换到当前纸面。原图先筛选外接矩形，再用多边形判断实际落点。复刻页使用投影后的逻辑字格。单击有字的格子显示定位框，双击选中整格。显式空格不能作为纸面选字的起点，拖选经过时保留高亮。单击留白或空格清除选区。
 
-选区使用单独的 SwiftUI Canvas，绘制在七层标注上方，采用系统强调色，窗口失活时减淡。关闭线框或悬停预览图层不会清除选区。缩放、平移时复用纸面路径，只更新显示变换。
+选区颜色与桌面端的[扫描图和纯文本](../dataset-viewer/src/dataset.css)、[复刻排版](../dataset-viewer/src/renderer/matrix.css)一致。原图在七层标注上方叠加亮黄色 `#ffed27`，不透明度 45%，每个字格用棕色 `#713605` 描边。线宽固定为 1.8 pt，缩放时保持不变。
+
+复刻页与纯文本选区均为淡黄底 `#ffdf78`、深棕字 `#261900`。复刻页先铺选区底色，再绘制圈线、书名框和字形。标注图层在选区内保留轮廓，底色不叠加。纯文本使用 TextKit 临时绘制属性，左右切换焦点时保留黄底，不修改正文。单击定位时，原图保持黄底棕框，复刻页和纯文本显示静态反色方块。
 
 ### 13.3 跨列拖选
 
@@ -378,6 +382,7 @@ AppKit 只读 `NSTextView` 支持原生拖选、⇧ 加方向键扩选、⌘A �
 #### 选区验收清单
 
 - [ ] 第 316 页按 ⌘5，单击、双击原图字格。普通拖动只平移，双击并按住第二次开始跨列拖选。右侧从文字开始拖选，按住 ⌥ 或从留白开始拖动时平移。
+- [ ] 第 316 页跨列选字，核对原图的半透明黄底和棕色边框。复刻页与纯文本应为淡黄底、深棕字。切换 ⌘5 和 ⌘6、改变字号、开启七层线框并缩放，确认文字清晰，选区不会变蓝或变灰。按 Esc 后应恢复原色。
 - [ ] 先从右向左跨三列，再反向拖选并用 ⇧ 单击延长或缩短选区。检查首尾整格、双行小注与内部空位，单击空白或按 Esc 清除。
 - [ ] 打开、关闭七个线框并悬停预览，再按 ⌘6、⌘4、⌘3、⌘2、⌘5 切换。核对选区内容与方向，调整字号、窗口宽度、分隔线、侧栏及全屏时不应错位。
 - [ ] 第 312 页检查「𠀤」，第 348、349 页检查私用区文字。第 328 页双击「十五」合字应复制两个字，在纯文本中只选「五」时，原图仍高亮一格，复制仅有「五」。

@@ -25,18 +25,24 @@ struct ScanAnnotationOverlay: View {
     let annotations: ScanAnnotations
     let visible: Set<AnnotationLayer>
     let transform: CGAffineTransform
+    let excludingFill: Path?
 
     var body: some View {
         // 画布只占阅读区。变换路径的坐标系，避免在 800% 时创建整张放大图大小的画布。
         Canvas { context, size in
             context.clip(to: Path(CGRect(origin: .zero, size: size)))
             context.concatenate(transform)
+            // 复刻字格的选区盖住标注底色，轮廓线仍完整显示。
+            var fills = context
+            if let excludingFill, !excludingFill.isEmpty {
+                fills.clip(to: excludingFill, options: .inverse)
+            }
             for layer in AnnotationLayer.drawOrder where visible.contains(layer) {
                 guard let drawing = annotations.layers[layer] else { continue }
                 let color = layer.color
                 if layer != .frame {
                     let fill = layer == .bookTitle ? drawing.titleFill : drawing.outline
-                    context.fill(fill, with: .color(color.opacity(layer == .body ? 0.12 : 0.18)))
+                    fills.fill(fill, with: .color(color.opacity(layer == .body ? 0.12 : 0.18)))
                 }
                 // 抵消坐标缩放，屏幕上的描边始终为 1 或 2 pt。
                 let width: CGFloat = layer == .body ? 2 : 1

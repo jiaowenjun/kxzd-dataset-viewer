@@ -137,7 +137,8 @@ struct ScanPageView: View {
                     .padding(.bottom, PageControlsLayout.height + PageControlsLayout.bottomInset)
                 } else if let replica, let viewport = replicaView {
                     paper(.replica, viewport, annotations: replica.annotations) { rect in
-                        ReplicaRenderer(replica: replica, transform: viewport.annotationTransform(in: rect))
+                        ReplicaRenderer(replica: replica, transform: viewport.annotationTransform(in: rect),
+                                        selection: selection.projection)
                             .accessibilityLabel("康熙字典第 \(String(page)) 页复刻排版")
                     }
                 } else {
@@ -236,16 +237,14 @@ struct ScanPageView: View {
                 if let annotations, !outlines.visible.isEmpty {
                     ScanAnnotationOverlay(
                         annotations: annotations, visible: outlines.visible,
-                        transform: viewport.annotationTransform(in: rect)
+                        transform: viewport.annotationTransform(in: rect),
+                        excludingFill: side == .replica ? selection.projection.replica.path : nil
                     )
                 }
             }
             .overlay {
-                if let value = selection.value {
-                    SelectionOverlay(
-                        drawing: selection.projection[side], transform: viewport.annotationTransform(in: rect),
-                        caret: value.caret
-                    )
+                if side == .scan, selection.value != nil {
+                    ScanSelectionOverlay(drawing: selection.projection.scan, transform: viewport.annotationTransform(in: rect))
                 }
             }
             .overlay {

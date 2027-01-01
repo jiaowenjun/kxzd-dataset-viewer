@@ -86,21 +86,20 @@ struct SelectionMenu: View {
     }
 }
 
-struct SelectionOverlay: View {
+struct ScanSelectionOverlay: View {
     let drawing: SelectionProjection.Drawing
     let transform: CGAffineTransform
-    let caret: Bool
-    @Environment(\.appearsActive) private var active
 
     var body: some View {
         Canvas { context, size in
+            guard transform.a > 0 else { return }
             context.clip(to: Path(CGRect(origin: .zero, size: size)))
             context.concatenate(transform)
-            let tint = active ? Color.accentColor : .secondary
-            context.fill(drawing.path, with: .color(tint.opacity(active ? 0.32 : 0.2)))
-            if caret {
-                context.stroke(drawing.path, with: .color(tint), lineWidth: 1 / transform.a)
-            }
+            context.fill(drawing.path, with: .color(Color(cgColor: SelectionPalette.scanFill)))
+            context.stroke(
+                drawing.path, with: .color(Color(cgColor: SelectionPalette.scanBorder)),
+                style: StrokeStyle(lineWidth: SelectionPalette.scanLineWidth / transform.a, lineJoin: .round)
+            )
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)

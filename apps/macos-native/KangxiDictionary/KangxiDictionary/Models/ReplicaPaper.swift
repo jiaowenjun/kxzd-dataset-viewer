@@ -67,12 +67,14 @@ private extension CGRect {
 /// 预先计算字形、基线和版心位置，缩放时只需变换整个纸面。
 nonisolated struct ReplicaPage: Sendable {
     struct Letter: Sendable {
+        let cellID: String?
         let face: BookFonts.Face
         let center: CGPoint
         let width, height: CGFloat
         let origin: CGPoint
 
-        init(face: BookFonts.Face, center: CGPoint, width: CGFloat, height: CGFloat) {
+        init(cellID: String?, face: BookFonts.Face, center: CGPoint, width: CGFloat, height: CGFloat) {
+            self.cellID = cellID
             self.face = face
             self.center = center
             self.width = width
@@ -96,11 +98,12 @@ nonisolated struct ReplicaPage: Sendable {
         annotations = sheet.outlines(for: layout)
         var text: [Letter] = []
         var circles: [CGRect] = []
-        func vertical(_ string: String, x: CGFloat, y: CGFloat, size: CGFloat, pitch: CGFloat, large: Bool) {
+        func vertical(_ string: String, x: CGFloat, y: CGFloat, size: CGFloat, pitch: CGFloat,
+                      large: Bool, cellID: String? = nil) {
             for (index, scalar) in string.unicodeScalars.enumerated() {
                 if scalar.properties.isWhitespace { continue }
                 let center = CGPoint(x: x, y: y + pitch * (CGFloat(index) + 0.5))
-                text.append(Letter(face: fonts.resolve(scalar, large: large), center: center,
+                text.append(Letter(cellID: cellID, face: fonts.resolve(scalar, large: large), center: center,
                                    width: size, height: min(size, pitch * 0.94)))
             }
         }
@@ -116,7 +119,7 @@ nonisolated struct ReplicaPage: Sendable {
                 // 多码位合字与抬头共用一个大字格，每个字形纵向压缩。
                 let count = max(1, cell.text.unicodeScalars.count)
                 vertical(cell.text, x: box.midX, y: box.minY, size: box.width * factor,
-                         pitch: box.height / CGFloat(count), large: cell.large)
+                         pitch: box.height / CGFloat(count), large: cell.large, cellID: cell.id)
             }
         }
         let spine = sheet.spine

@@ -20,7 +20,7 @@ struct TranscriptView: NSViewRepresentable {
         private var tracking: SelectionController?
         private var dragStart = 0
         private var lastReveal: UUID?
-        private var caretHighlight: NSRange?
+        private var highlight: ReaderSelection?
 
         override func mouseDown(with event: NSEvent) {
             guard let session else { super.mouseDown(with: event); return }
@@ -68,7 +68,37 @@ struct TranscriptView: NSViewRepresentable {
             }
             let next = ReaderSelection(range: range, backward: backward)
             if dragging && session.value == next { return }
+            updateHighlight(next)
             session.set(next, dragging: dragging)
+        }
+
+        // AppKit 会把失焦选区的系统背景改成灰色。用 TextKit 的临时绘制属性着色，
+        // 使原图联动、拖选和窗口切换时颜色一致，不修改转写或粘贴板内容。
+        private func updateHighlight(_ current: ReaderSelection?, refreshed: Bool = false) {
+            guard refreshed || current != highlight else { return }
+            let ink = NSColor(cgColor: SelectionPalette.ink)!
+            let yellow = NSColor(cgColor: SelectionPalette.background)!
+            guard let layout = textLayoutManager, let content = layout.textContentManager else {
+                selectedTextAttributes = [.foregroundColor: ink, .backgroundColor: yellow]
+                return
+            }
+            if refreshed { selectedTextAttributes = [.foregroundColor: ink] }
+            func textRange(_ selection: ReaderSelection?) -> NSTextRange? {
+                guard let span = selection?.projectedRange(in: string),
+                      let start = content.location(content.documentRange.location, offsetBy: span.location),
+                      let end = content.location(start, offsetBy: span.length) else { return nil }
+                return NSTextRange(location: start, end: end)
+            }
+            if !refreshed, let previous = textRange(highlight) {
+                layout.removeRenderingAttribute(.backgroundColor, for: previous)
+                if highlight?.caret == true { layout.removeRenderingAttribute(.foregroundColor, for: previous) }
+            }
+            highlight = current
+            guard let current, let range = textRange(current) else { return }
+            if current.caret {
+                layout.addRenderingAttribute(.foregroundColor, value: NSColor.textBackgroundColor, for: range)
+            }
+            layout.addRenderingAttribute(.backgroundColor, value: current.caret ? NSColor.textColor : yellow, for: range)
         }
 
         func synchronize(_ controller: SelectionController, refreshed: Bool) {
@@ -81,16 +111,7 @@ struct TranscriptView: NSViewRepresentable {
             if moved || (range.length > 0 && selectionAffinity != affinity) {
                 setSelectedRange(range, affinity: affinity, stillSelecting: false)
             }
-            // 只读文本在失焦时不画插入点，用浅色标记纸面光标所指的字。
-            let highlighted = current?.caret == true ? current?.projectedRange(in: string) : nil
-            if refreshed || highlighted != caretHighlight {
-                if let old = caretHighlight, !refreshed { textStorage?.removeAttribute(.backgroundColor, range: old) }
-                if let highlighted {
-                    textStorage?.addAttribute(.backgroundColor, value: NSColor.controlAccentColor.withAlphaComponent(0.22),
-                                              range: highlighted)
-                }
-                caretHighlight = highlighted
-            }
+            updateHighlight(current, refreshed: refreshed)
             let newRequest = lastReveal != request?.id
             lastReveal = request?.id
             guard let current, refreshed || newRequest else { return }
@@ -100,7 +121,7 @@ struct TranscriptView: NSViewRepresentable {
                 let head = current.backward ? range.location : max(range.location, NSMaxRange(range) - 1)
                 let target = head < (string as NSString).length
                     ? (string as NSString).rangeOfComposedCharacterSequence(at: head) : range
-                scrollRangeToVisible(highlighted ?? target)
+                scrollRangeToVisible(current.caret ? current.projectedRange(in: string) ?? target : target)
             }
         }
 

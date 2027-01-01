@@ -75,6 +75,47 @@ struct ReaderSelectionTests {
         #expect(drawing.replica.path.contains(CGPoint(x: gap.midX, y: gap.midY)))
     }
 
+    @Test func scanHighlightUsesDesktopFillAndFixedBrownBorder() {
+        let fill: [CGFloat] = [1, 237.0 / 255, 39.0 / 255, 0.45]
+        let border: [CGFloat] = [113.0 / 255, 54.0 / 255, 5.0 / 255, 1]
+        #expect(SelectionPalette.scanFill.components == fill)
+        #expect(SelectionPalette.scanBorder.components == border)
+        #expect(SelectionPalette.scanLineWidth == 1.8)
+    }
+
+    @Test func replicaRendersBothLigatureGlyphsOverSolidYellow() throws {
+        let doc = try document()
+        let text = try #require(doc.transcript)
+        let layout = try #require(doc.layout)
+        let replica = ReplicaPage(layout: layout, fonts: BookFonts(large: nil, small: nil))
+        let cell = try #require(doc.selectionIndex["d"])
+        let selection = ReaderSelection(range: NSRange(location: cell.range.location + 1, length: 1))
+        let drawing = SelectionProjection(selection, index: doc.selectionIndex, text: text.text)
+        #expect(drawing.replicaIDs == ["d"])
+        let box = cell.replicaBox
+        let width = Int(box.width), height = Int(box.height)
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        let context = try #require(CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: space, bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        replica.draw(in: context, transform: CGAffineTransform(translationX: -box.minX, y: -box.minY), selection: drawing)
+        context.flush()
+        let bytes = try #require(context.data?.assumingMemoryBound(to: UInt8.self))
+        for half in 0...1 {
+            var paper = 0, ink = 0
+            for y in (height * half / 2)..<(height * (half + 1) / 2) {
+                for x in 0..<width {
+                    let i = 4 * (y * width + x)
+                    let rgb = (bytes[i], bytes[i + 1], bytes[i + 2])
+                    if rgb == (255, 223, 120) { paper += 1 }
+                    if rgb == (38, 25, 0) { ink += 1 }
+                }
+            }
+            #expect(paper > 0 && ink > 0)
+        }
+    }
+
     @Test func partialLigatureProjectsToOneCellButCopiesOneCharacter() throws {
         let doc = try document()
         let transcript = try #require(doc.transcript)
@@ -237,6 +278,35 @@ struct ReaderSelectionTests {
         text.synchronize(session, refreshed: false)
         #expect(text.selectedRange().length == 0)
         #expect(text.window == nil)
+    }
+
+    @Test @MainActor func linkedTextHighlightIsTemporaryAndClearsWithoutChangingTheText() throws {
+        let doc = try document()
+        let session = SelectionController(document: doc)
+        let view = TranscriptView.TextView(frame: CGRect(x: 0, y: 0, width: 360, height: 480))
+        let body = try #require(doc.transcript?.text)
+        view.string = body
+        view.isEditable = false
+        view.isSelectable = true
+        let layout = try #require(view.textLayoutManager)
+        let content = try #require(layout.textContentManager)
+        func background() -> NSColor? {
+            var color: NSColor?
+            layout.enumerateRenderingAttributes(from: content.documentRange.location, reverse: false) { _, attrs, _ in
+                color = attrs[.backgroundColor] as? NSColor
+                return false
+            }
+            return color
+        }
+        #expect(session.locate(.cell("a")))
+        view.synchronize(session, refreshed: true)
+        #expect(background() == NSColor(srgbRed: 1, green: 223 / 255, blue: 120 / 255, alpha: 1))
+        let ink = view.selectedTextAttributes[.foregroundColor] as? NSColor
+        #expect(ink == NSColor(srgbRed: 38 / 255, green: 25 / 255, blue: 0, alpha: 1))
+        #expect(view.textStorage?.attribute(.backgroundColor, at: 0, effectiveRange: nil) == nil)
+        session.clear()
+        view.synchronize(session, refreshed: false)
+        #expect(background() == nil && view.string == body)
     }
 
     @Test @MainActor func nativeMouseEventsDistinguishPanningFromSelection() throws {
