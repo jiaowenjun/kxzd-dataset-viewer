@@ -281,17 +281,56 @@ struct ReadingPositionTests {
         }
     }
 
+    @Test func independentButtonsKeepPageCenteredAndPreserveBottomClearance() {
+        let diameter = PageControlsLayout.buttonSize
+        let gap = PageControlsLayout.spacing
+        let field = PageControlsLayout.pageWidth
+        #expect(diameter == 36)
+        #expect(diameter == PageControlsLayout.height)
+        #expect(field == 64)
+        #expect(gap == 8)
+        #expect(diameter + gap + field / 2 == PageControlsLayout.expandedWidth / 2)
+        #expect(PageControlsLayout.height + PageControlsLayout.bottomInset == 48)
+    }
+
     @Test func windowedTrackingCoversBothArrowsAndStaysCentered() {
-        #expect(PageControlsLayout.compactWidth == 64)
         for width: CGFloat in [510, 850, 1100] {
             let bounds = CGRect(x: 0, y: 0, width: width, height: PageControlsLayout.trackingHeight)
             let region = PageControlsRegion.trackingRect(in: bounds, fullScreen: false)
-            #expect(region == CGRect(x: bounds.midX - 68, y: 12, width: 136, height: 36))
-            for offset: CGFloat in [-46, 0, 46] {
+            #expect(region == CGRect(x: bounds.midX - 76, y: 12, width: 152, height: 36))
+            for offset: CGFloat in [-75, -58, 0, 58, 75] {
                 #expect(region.contains(CGPoint(x: bounds.midX + offset, y: 30)))
             }
-            #expect(!region.contains(CGPoint(x: 10, y: 30)))
+            #expect(!region.contains(CGPoint(x: bounds.midX - 77, y: 30)))
+            #expect(!region.contains(CGPoint(x: bounds.midX + 77, y: 30)))
             #expect(!region.contains(CGPoint(x: bounds.midX, y: 55)))
+        }
+    }
+
+    @Test func pointerCrossingEitherGlassGapKeepsButtonsExpanded() {
+        let bounds = CGRect(x: 0, y: 0, width: 850, height: PageControlsLayout.trackingHeight)
+        let region = PageControlsRegion.trackingRect(in: bounds, fullScreen: false)
+        // 从页码中心经过 8 pt 间隙到两个圆形按钮的中心，途中不应启动收缩计时。
+        for offset: CGFloat in [0, -32, -36, -40, -58, 32, 36, 40, 58] {
+            let point = CGPoint(x: bounds.midX + offset, y: region.midY)
+            let mode = PageControlsMode(fullScreen: false, pointerInside: region.contains(point))
+            #expect(mode.expanded)
+        }
+    }
+
+    @Test func eachButtonTracksThePendingPageAtBothEnds() throws {
+        let dataset = try book()
+        var position = try #require(ReadingPosition(dataset: dataset))
+        for (edge, inward, outward) in [(310, PageTurn.next, PageTurn.previous), (7731, .previous, .next)] {
+            try position.jump(String(edge))
+            #expect(position.neighbor(outward) == nil)
+            #expect(position.neighbor(inward) != nil)
+            position.turn(inward)
+            #expect(position.neighbor(outward) == edge)
+            position.turn(outward)
+            #expect(position.target == edge)
+            #expect(position.neighbor(outward) == nil)
+            #expect(position.neighbor(inward) != nil)
         }
     }
 
@@ -305,7 +344,9 @@ struct ReadingPositionTests {
 
     @Test @MainActor func trackingRegionPassesClicksThroughToReader() {
         let view = PageControlsRegion.TrackingView(frame: NSRect(x: 0, y: 0, width: 850, height: 72))
-        #expect(view.hitTest(NSPoint(x: 425, y: 30)) == nil)
+        for offset: CGFloat in [-58, -36, 0, 36, 58] {
+            #expect(view.hitTest(NSPoint(x: 425 + offset, y: 30)) == nil)
+        }
         #expect(view.hitTest(NSPoint(x: 30, y: 50)) == nil)
     }
 }

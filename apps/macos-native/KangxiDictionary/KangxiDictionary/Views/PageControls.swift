@@ -36,12 +36,10 @@ nonisolated enum PageControlsLayout {
     static let trackingHeight: CGFloat = 72
     static let height: CGFloat = 36
     static let bottomInset: CGFloat = 12
-    static let fieldWidth: CGFloat = 52
-    static let buttonSize: CGFloat = 32
-    static let spacing: CGFloat = 4
-    static let horizontalInset: CGFloat = 6
-    static let compactWidth = fieldWidth + 2 * horizontalInset
-    static let expandedWidth = compactWidth + 2 * (buttonSize + spacing)
+    static let pageWidth: CGFloat = 64
+    static let buttonSize = height
+    static let spacing: CGFloat = 8
+    static let expandedWidth = pageWidth + 2 * (buttonSize + spacing)
 }
 
 struct PageControls: View {
@@ -49,8 +47,9 @@ struct PageControls: View {
     @Binding var fullScreen: Bool
     let focusReader: () -> Void
 
-    private enum Control { case next, page, previous }
+    private nonisolated enum Control: Hashable, Sendable { case page, turn(PageTurn) }
 
+    @Namespace private var glassNamespace
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focus: Control?
@@ -70,7 +69,7 @@ struct PageControls: View {
             .accessibilityHidden(true)
             .overlay(alignment: .bottom) {
                 if displayed.visible {
-                    capsule
+                    controls
                         .padding(.bottom, PageControlsLayout.bottomInset)
                         .transition(.opacity)
                 }
@@ -97,43 +96,45 @@ struct PageControls: View {
             }
     }
 
-    private var capsule: some View {
-        HStack(spacing: PageControlsLayout.spacing) {
-            if displayed.expanded {
-                turnButton(.next, label: "下一页", symbol: "chevron.left")
-                    .focused($focus, equals: .next)
-                    .help("下一页（← 或 Page Down）")
-                    .transition(.opacity)
-            }
-            // 两侧按钮对称地插入和移除，保留同一个输入框及其编辑焦点。
-            TextField("页码", text: Binding(
-                get: { draft ?? String(position.page) },
-                set: { draft = $0 }
-            ))
-            .textFieldStyle(.plain)
-            .multilineTextAlignment(.center)
-            .monospacedDigit()
-            .frame(width: PageControlsLayout.fieldWidth)
-            .accessibilityLabel("跳至页码")
-            .help("输入原书页码，按回车跳转，按 Esc 取消")
-            .focused($focus, equals: .page)
-            .onSubmit(submit)
-            .onExitCommand { endEditing() }
-            .onChange(of: focus) {
-                if focus != .page { draft = nil }
-            }
-            if displayed.expanded {
-                turnButton(.previous, label: "上一页", symbol: "chevron.right")
-                    .focused($focus, equals: .previous)
-                    .help("上一页（→ 或 Page Up）")
-                    .transition(.opacity)
+    private var controls: some View {
+        // 融合距离与控件间距相同，展开后保留三个独立的玻璃形状。
+        GlassEffectContainer(spacing: PageControlsLayout.spacing) {
+            HStack(spacing: PageControlsLayout.spacing) {
+                if displayed.expanded {
+                    turnButton(.next, label: "下一页", symbol: "chevron.left")
+                        .help("下一页（← 或 Page Down）")
+                }
+                pageField
+                if displayed.expanded {
+                    turnButton(.previous, label: "上一页", symbol: "chevron.right")
+                        .help("上一页（→ 或 Page Up）")
+                }
             }
         }
-        .frame(
-            width: displayed.expanded ? PageControlsLayout.expandedWidth : PageControlsLayout.compactWidth,
-            height: PageControlsLayout.height
-        )
+        .frame(width: PageControlsLayout.expandedWidth, height: PageControlsLayout.height)
+    }
+
+    // 展开和收缩只插入或移除两侧按钮，保留同一个居中的输入框及其编辑焦点。
+    private var pageField: some View {
+        TextField("页码", text: Binding(
+            get: { draft ?? String(position.page) },
+            set: { draft = $0 }
+        ))
+        .textFieldStyle(.plain)
+        .multilineTextAlignment(.center)
+        .monospacedDigit()
+        .padding(.horizontal, 6)
+        .frame(width: PageControlsLayout.pageWidth, height: PageControlsLayout.height)
         .glassEffect(.regular, in: .capsule)
+        .glassEffectID(Control.page, in: glassNamespace)
+        .accessibilityLabel("跳至页码")
+        .help("输入原书页码，按回车跳转，按 Esc 取消")
+        .focused($focus, equals: .page)
+        .onSubmit(submit)
+        .onExitCommand { endEditing() }
+        .onChange(of: focus) {
+            if focus != .page { draft = nil }
+        }
     }
 
     private func turnButton(_ direction: PageTurn, label: String, symbol: String) -> some View {
@@ -143,10 +144,16 @@ struct PageControls: View {
         } label: {
             Image(systemName: symbol)
                 .font(.body.weight(.semibold))
-                .frame(width: PageControlsLayout.buttonSize, height: PageControlsLayout.buttonSize)
-                .contentShape(Rectangle())
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
+        .buttonSizing(.flexible)
+        .frame(width: PageControlsLayout.buttonSize, height: PageControlsLayout.buttonSize)
+        .contentShape(.interaction, Circle())
+        .glassEffectID(Control.turn(direction), in: glassNamespace)
+        .glassEffectTransition(reduceMotion ? .identity : .matchedGeometry)
+        .focused($focus, equals: .turn(direction))
         .accessibilityLabel(Text(label))
         .disabled(position.neighbor(direction) == nil)
     }

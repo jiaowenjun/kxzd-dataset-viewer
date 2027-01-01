@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// 胶囊隐藏后仍保留底部跟踪区域。只观察所属窗口，不拦截书页上的点击。
+/// 控件隐藏后仍保留底部跟踪区域。只观察所属窗口，不拦截书页上的点击。
 struct PageControlsRegion: NSViewRepresentable {
     @Binding var fullScreen: Bool
     @Binding var pointerInside: Bool
@@ -19,7 +19,7 @@ struct PageControlsRegion: NSViewRepresentable {
         proposal.replacingUnspecifiedDimensions()
     }
 
-    // 普通窗口始终跟踪展开后的范围，玻璃胶囊的动画不会改变鼠标进出的边界。
+    // 始终覆盖两个圆形按钮、页码胶囊及其间隙，避免鼠标在三者间移动时触发收缩。
     nonisolated static func trackingRect(in bounds: CGRect, fullScreen: Bool) -> CGRect {
         if fullScreen { return bounds }
         return CGRect(
