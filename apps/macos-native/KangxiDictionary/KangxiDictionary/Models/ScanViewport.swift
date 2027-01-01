@@ -11,7 +11,7 @@ nonisolated enum ScanZoom: Codable, Equatable {
         0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8
     ]
 
-    // 工具栏只列常用比例，逐档缩放沿用完整档位。
+    // 「显示 → 常用比例」只列常用档位，逐档缩放沿用完整档位。
     static let presets: [CGFloat] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8]
 
     static func percentage(_ ratio: CGFloat) -> String {

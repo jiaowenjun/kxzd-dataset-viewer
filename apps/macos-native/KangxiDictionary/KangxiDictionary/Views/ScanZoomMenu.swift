@@ -86,16 +86,13 @@ struct ScanZoomMenu: View {
         Toggle("实际尺寸", isOn: selected(.actual))
             .keyboardShortcut("1")
             .disabled(actions == nil)
-        if placement == .toolbar {
+        if placement == .menuBar, actions != nil {
             Divider()
             Menu("常用比例") {
                 ForEach(ScanZoom.presets, id: \.self) { ratio in
                     Toggle(ScanZoom.percentage(ratio), isOn: selected(.atRatio(ratio)))
                 }
             }
-            .disabled(actions == nil)
-        } else if placement == .menuBar, let actions {
-            Text("\(actions.mode) · \(actions.percentage)")
         }
     }
 

@@ -101,7 +101,12 @@ struct KangxiDictionaryUITests {
         app.typeKey("d", modifierFlags: [.command, .shift])
         let done = element("dataset.done", in: app)
         try #require(done.waitForExistence(timeout: 4))
+        // 样书只有阅读来源。打开面板不自动把阅读目录设为下载目录。
+        #expect(element("dataset.readingPath", in: app).exists)
+        #expect(!element("dataset.downloadPath", in: app).exists)
         #expect(element("dataset.downloadFolder", in: app).exists)
+        #expect(!app.buttons["检查数据集更新…"].exists)
+        #expect(!app.buttons["开始下载…"].exists)
         app.typeKey(.escape, modifierFlags: [])
         try #require(done.waitForNonExistence(timeout: 4))
         try await expectPage(312, in: app)

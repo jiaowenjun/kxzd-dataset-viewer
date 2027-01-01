@@ -1,6 +1,6 @@
 # 康熙字典 · macOS 原生客户端
 
-**第 18.4 步已实现，待 Xcode 实机验收。** 先按[跳页就地提示清单](#184-跳页错误就地提示)核对错误提示、直接改写和 Esc，再按[第 18 步清单](#第-18-步-目录选文和对照阅读)核对文字目录、选文右键菜单和宽屏对照间距。按[第 17.6 步清单](#176-阅读界面与交互回归)检查键盘、多窗口、全屏和离线阅读，复测[第 17 步各项精简](#第-17-步-阅读界面与交互精简)。随后继续[第 16 步验收清单](#第-16-步验收清单)中的全量数据与分发验证。用 ⌘O 验证离线阅读，下载和更新请另选测试目录。参见[下载更新勘误与阅读链接验收清单](#下载更新勘误与阅读链接验收清单)。应用更新还需原生发布源与公钥。随后复测[全文检索](#全文检索验收清单)、[选区](#选区验收清单)、[深色阅读](#深色阅读)、[阅读模式](#阅读模式验收清单)、[图层](#线框验收清单)、[缩放](#缩放与恢复验收清单)和[翻页](#实机验收清单)。
+**第 18.5 步已实现，待 Xcode 实机验收。** 先按[缩放和数据集管理清单](#185-缩放菜单和数据集管理)核对菜单、目录授权与下载状态，再按[跳页就地提示清单](#184-跳页错误就地提示)核对错误提示、直接改写和 Esc，再按[第 18 步清单](#第-18-步-目录选文和对照阅读)核对文字目录、选文右键菜单和宽屏对照间距。按[第 17.6 步清单](#176-阅读界面与交互回归)检查键盘、多窗口、全屏和离线阅读，复测[第 17 步各项精简](#第-17-步-阅读界面与交互精简)。随后继续[第 16 步验收清单](#第-16-步验收清单)中的全量数据与分发验证。用 ⌘O 验证离线阅读，下载和更新请另选测试目录。参见[下载更新勘误与阅读链接验收清单](#下载更新勘误与阅读链接验收清单)。应用更新还需原生发布源与公钥。随后复测[全文检索](#全文检索验收清单)、[选区](#选区验收清单)、[深色阅读](#深色阅读)、[阅读模式](#阅读模式验收清单)、[图层](#线框验收清单)、[缩放](#缩放与恢复验收清单)和[翻页](#实机验收清单)。
 
 本目录是从 Xcode 的 macOS App 模板开始搭建的 **KangxiDictionary**。用 SwiftUI 实现原生窗口、菜单和阅读界面，交互参考 macOS 的 Liquid Glass 风格与 Apple 人机交互规范。阅读功能对标 [Tauri 桌面端](../dataset-desktop/README.md)，首页 iframe 不在计划内。[KangxiReader](../dataset-macos/README.md) 是另一套可参考的实现，两套工程独立构建。
 
@@ -49,7 +49,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 
 ### 3. 复跑单元测试
 
-在 Xcode 按 ⌘U 即可运行测试。单元测试目标共 241 个测试，包含[阅读交互回归](KangxiDictionary/KangxiDictionaryTests/ReaderInteractionTests.swift)、[数据集管理、勘误和分享入口](KangxiDictionary/KangxiDictionaryTests/ReaderEntryTests.swift)、[阅读模式和缩放菜单](KangxiDictionary/KangxiDictionaryTests/ReaderMenuTests.swift)、[侧边栏、键盘、辅助功能、外观和大数据集](KangxiDictionary/KangxiDictionaryTests/ReaderRegressionTests.swift)、[离线恢复](KangxiDictionary/KangxiDictionaryTests/OfflineRecoveryTests.swift)、[分发配置](KangxiDictionary/KangxiDictionaryTests/DistributionValidationTests.swift)、[下载清单与重试](KangxiDictionary/KangxiDictionaryTests/DownloadTests.swift)、[下载事务、续传与在线缓存](KangxiDictionary/KangxiDictionaryTests/DatasetTransactionTests.swift)、[阅读链接与应用更新](KangxiDictionary/KangxiDictionaryTests/ReaderLinkTests.swift)、[分集索引与全文检索](KangxiDictionary/KangxiDictionaryTests/BookSearchTests.swift)、[读序选字、右键菜单、定位与勘误](KangxiDictionary/KangxiDictionaryTests/ReaderSelectionTests.swift)、[复制规则](KangxiDictionary/KangxiDictionaryTests/SelectionTextTests.swift)、[复刻、纯文本及对照](KangxiDictionary/KangxiDictionaryTests/ReaderTests.swift)、[标注图层与坐标映射](KangxiDictionary/KangxiDictionaryTests/AnnotationTests.swift)、[目录授权与恢复](KangxiDictionary/KangxiDictionaryTests/DatasetSourceTests.swift)、[目录、原图和布局](KangxiDictionary/KangxiDictionaryTests/KangxiDictionaryTests.swift)、[翻页、跳页和悬浮控件](KangxiDictionary/KangxiDictionaryTests/ReadingPositionTests.swift)以及[缩放、版框与恢复](KangxiDictionary/KangxiDictionaryTests/ScanViewportTests.swift)，无需安装真实数据集。若只想运行单元测试，可在 Viewer 仓库根目录使用下列命令。它只为当前命令指定完整的 Xcode，适用于默认开发工具仍指向 Command Line Tools 的机器。
+在 Xcode 按 ⌘U 即可运行测试。单元测试目标共 251 个测试，包含[阅读交互回归](KangxiDictionary/KangxiDictionaryTests/ReaderInteractionTests.swift)、[数据集管理、勘误和分享入口](KangxiDictionary/KangxiDictionaryTests/ReaderEntryTests.swift)、[阅读模式和缩放菜单](KangxiDictionary/KangxiDictionaryTests/ReaderMenuTests.swift)、[侧边栏、键盘、辅助功能、外观和大数据集](KangxiDictionary/KangxiDictionaryTests/ReaderRegressionTests.swift)、[离线恢复](KangxiDictionary/KangxiDictionaryTests/OfflineRecoveryTests.swift)、[分发配置](KangxiDictionary/KangxiDictionaryTests/DistributionValidationTests.swift)、[下载清单与重试](KangxiDictionary/KangxiDictionaryTests/DownloadTests.swift)、[下载事务、续传与在线缓存](KangxiDictionary/KangxiDictionaryTests/DatasetTransactionTests.swift)、[阅读链接与应用更新](KangxiDictionary/KangxiDictionaryTests/ReaderLinkTests.swift)、[分集索引与全文检索](KangxiDictionary/KangxiDictionaryTests/BookSearchTests.swift)、[读序选字、右键菜单、定位与勘误](KangxiDictionary/KangxiDictionaryTests/ReaderSelectionTests.swift)、[复制规则](KangxiDictionary/KangxiDictionaryTests/SelectionTextTests.swift)、[复刻、纯文本及对照](KangxiDictionary/KangxiDictionaryTests/ReaderTests.swift)、[标注图层与坐标映射](KangxiDictionary/KangxiDictionaryTests/AnnotationTests.swift)、[目录授权与恢复](KangxiDictionary/KangxiDictionaryTests/DatasetSourceTests.swift)、[目录、原图和布局](KangxiDictionary/KangxiDictionaryTests/KangxiDictionaryTests.swift)、[翻页、跳页和悬浮控件](KangxiDictionary/KangxiDictionaryTests/ReadingPositionTests.swift)以及[缩放、版框与恢复](KangxiDictionary/KangxiDictionaryTests/ScanViewportTests.swift)，无需安装真实数据集。若只想运行单元测试，可在 Viewer 仓库根目录使用下列命令。它只为当前命令指定完整的 Xcode，适用于默认开发工具仍指向 Command Line Tools 的机器。
 
 以下路径遵循仓库的外置工作卷规范。先运行 `df -h /Volumes/WD-2T/kxzd-workdir/kxzd-dataset-viewer/{tmp,var}`，确认两个目录均位于已挂载的外置卷。如果换了卷名，请同步调整检查路径和 `work`。
 
@@ -69,6 +69,8 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 ```
 
 ## 当前进度与换机验收
+
+**第 18.5 步的检查记录**　新增 10 个单元测试，更新缩放菜单与数据集管理 UI 测试。检查常用比例迁移、目录路径去重、分集状态、更新确认与任务操作。详见[第 18.5 步](#185-缩放菜单和数据集管理)。
 
 **第 18.4 步的检查记录**　新增 5 个单元测试和 1 个 Debug UI 测试，更新 2 个 UI 测试。检查跳页失败后的选择范围、再次输入、取消、失焦和全屏显隐。详见[第 18.4 步](#184-跳页错误就地提示)。
 
@@ -116,7 +118,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 
 **第 8 步的检查记录**　本机系统为 macOS 27.2，Xcode 和 SDK 为 27.3。移动翻页控件前，Xcode 已成功构建最低系统版本为 27.2 的应用。加入胶囊自动收缩后，分别对应用源码、合并了单元测试的应用源码做了 Swift 类型检查，两次均通过。检查复用了本机为 27.3 预编译的 Clang 模块。另用 Swift 解释器在内存中复核了 6 组断言，覆盖两种窗口模式的显隐与延迟、模式切换、焦点和辅助功能、鼠标感应范围，均通过。
 
-**待验收**　检查时外置工作盘未接入，尚未在 Xcode 中构建新版、运行完整测试或验收界面。工作卷就绪后，在本机选择 `KangxiDictionary` 和 `My Mac`，按 ⌘R 重新构建并验收第 18.1～18.4 步、第 17.1～17.6 步及第 15、16 步的各项功能，再复测全文检索、结果导航、多处高亮、深浅色切换、选字、复制、定位、阅读模式、线框、目录恢复、缩放菜单和悬浮控件，按 ⌘U 运行测试。
+**待验收**　检查时外置工作盘未接入，尚未在 Xcode 中构建新版、运行完整测试或验收界面。工作卷就绪后，在本机选择 `KangxiDictionary` 和 `My Mac`，按 ⌘R 重新构建并验收第 18.1～18.5 步、第 17.1～17.6 步及第 15、16 步的各项功能，再复测全文检索、结果导航、多处高亮、深浅色切换、选字、复制、定位、阅读模式、线框、目录恢复、缩放菜单和悬浮控件，按 ⌘U 运行测试。
 
 **加入翻页控件前的记录**　原开发机已确认第 6 步的三级目录，核对了第 7 步中 290 个目录项对应的 276 张起始页原图路径，并抽查 8 张原图的摘要和尺寸。当时 Xcode 27.3 构建和原有 8 个单元测试通过，其中 3 个覆盖阅读区布局。
 
@@ -137,7 +139,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 - [ ] 选择「備考總目」应显示第 7536 页。它和「補遺」共用一个分集包，因此 13 个包会生成 14 个顶层目录，共 62 卷、214 个部首。
 - [ ] 拖动窗口边缘，确认扫描图等比完整显示。缺图时应有说明，读取失败时可重试。用 ⌘O 选错目录时，保留上次成功打开的数据集。
 - [ ] 收起、展开侧边栏并缩窄窗口，检查顶部按钮是否避开书页。进入全屏，工具栏应自动隐藏，指针移到屏幕顶部时重新显示。
-- [ ] 在新 Mac 上运行 241 个单元测试和 11 个 Debug UI 用例，记录结果。VoiceOver、全屏和多窗口交互仍需手动检查。
+- [ ] 在新 Mac 上运行 251 个单元测试和 11 个 Debug UI 用例，记录结果。VoiceOver、全屏和多窗口交互仍需手动检查。
 
 ### 目录恢复验收清单
 
@@ -147,7 +149,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 
 ## 分步实现计划
 
-下一步先在 Xcode 验收第 18.1～18.4 步，复查第 17.1～17.6 步，再复测第 15、16 步，记录授权、续传、勘误、阅读链接、窗口交互和辅助功能结果。外置盘就绪后跑完整数据集。正式签名、更新密钥和更新源就绪后再做分发演练。
+下一步先在 Xcode 验收第 18.1～18.5 步，复查第 17.1～17.6 步，再复测第 15、16 步，记录授权、续传、勘误、阅读链接、窗口交互和辅助功能结果。外置盘就绪后跑完整数据集。正式签名、更新密钥和更新源就绪后再做分发演练。
 
 | 步骤 | 状态 | 目标 |
 | --- | --- | --- |
@@ -174,7 +176,8 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 | 18.2 | 已实现，待实机验收 | 选文右键保留复制、搜索和勘误，连续复制与阅读链接分开提供。 |
 | 18.3 | 已实现，待实机验收 | 宽屏对照时自动收拢纸面，保留缩放、平移和分栏比例。 |
 | 18.4 | 已实现，待实机验收 | 页码框上方就地提示错误，保留输入焦点，支持直接改写或按 Esc 取消。 |
-| 18.5–18.6 | 待确认 | 缩放与数据集管理精简、交互回归。 |
+| 18.5 | 已实现，待实机验收 | 缩放工具栏只列三种适配模式，数据集管理按目录及任务状态显示操作。 |
+| 18.6 | 待确认 | 回归精简后的界面、快捷键、多窗口、全屏与辅助功能。 |
 
 ## 第 8 步 翻页与跳页
 
@@ -235,7 +238,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 
 ## 第 10 步 缩放、平移和阅读位置恢复
 
-原图加载后，顶部工具栏通过 SwiftUI 的 [ToolbarItem](https://developer.apple.com/documentation/swiftui/toolbaritem) 和 [Menu](https://developer.apple.com/documentation/swiftui/menu) 显示当前比例。点按百分比可选适合整页、适合版框、实际尺寸或「常用比例」子菜单。放大、缩小保留在「显示」菜单和无选文时的纸面右键菜单中。比例随手势和窗口尺寸更新，与系统「显示」菜单以及无选文时的纸面右键菜单共用同一窗口的缩放状态。手动缩放沿用[桌面端的档位](../dataset-viewer/src/use-scan-view.ts)，以适合整页为 100%，范围为 50%～800%。
+原图加载后，顶部工具栏通过 SwiftUI 的 [ToolbarItem](https://developer.apple.com/documentation/swiftui/toolbaritem) 和 [Menu](https://developer.apple.com/documentation/swiftui/menu) 显示当前比例。点按百分比可选适合整页、适合版框和实际尺寸。固定比例位于「显示 → 常用比例」。放大、缩小保留在「显示」菜单和无选文时的纸面右键菜单中。比例随手势和窗口尺寸更新，与系统「显示」菜单以及无选文时的纸面右键菜单共用同一窗口的缩放状态。手动缩放沿用[桌面端的档位](../dataset-viewer/src/use-scan-view.ts)，以适合整页为 100%，范围为 50%～800%。
 
 | 操作 | 行为 |
 | --- | --- |
@@ -256,7 +259,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 
 ### 缩放与恢复验收清单
 
-- [ ] 在顶部比例菜单展开「常用比例」，依次选择 50%、125%、800%、100%。回到 100% 应恢复整页并清除平移。用触控板连续缩放，核对按钮与「显示」菜单的比例。无原图时不应显示上一页的比例。
+- [ ] 展开「显示 → 常用比例」，依次选择 50%、125%、800%、100%。回到 100% 应恢复整页并清除平移。用触控板连续缩放，核对顶部百分比和「显示」菜单中对应模式的勾选。无原图时不应显示上一页的比例。
 - [ ] 将窗口调到 850 × 940、760 × 910 pt 并展开侧边栏，再用 780 × 960 pt 收起侧边栏。确认阅读模式、线框和比例菜单均未覆盖整页和版框内正文。全屏时移到顶部唤出比例菜单并操作。
 - [ ] 在第 312、313 页交替按 ⌘0、⌘9、⌘1，核对左右页对齐、粗线、鱼尾和菜单中的比例。切换侧栏并拖动窗口，检查整页完整性和版框位置。
 - [ ] 在第 316 页按 ⌘9 后进入全屏，确认版框上下等距。反复唤出底部胶囊和顶部工具栏，确认原图不缩放、不跳动。退出全屏应恢复 48 pt 预留。再在已全屏的窗口内打开数据集复测。
@@ -515,7 +518,7 @@ AppKit 只读 `NSTextView` 支持原生拖选、⇧ 加方向键扩选、⌘A �
 ### 15.2 原生分集下载与续传
 
 - 工程直接引用桌面端的 [ModelScope 清单](../dataset-desktop/src/modelscope.json)和[三份旧版清单](../dataset-desktop/src/download/legacy)，换机时请保留 Viewer 仓库的相对目录结构。首次选择空目录时检查远端发布信息。查询失败时可使用内置清单。已有安装按记录的提交号补齐，避免混用版本。
-- 可以只装字体、勾选多个分集或全选剩余分集。先装字体，再装总目录和所选分集。每完成一集即可阅读。面板显示分集大小、可用空间、文件状态、速度、复用数量和预计剩余时间。关闭面板后任务继续。
+- 可以只装字体、勾选多个分集或全选剩余分集。先装字体，再装总目录和所选分集。每完成一集即可阅读。面板显示待选分集大小、可用空间、进度、速度和预计剩余时间。展开「已下载」可查看已安装内容，传输期间展开「传输详情」可查看复用数量和逐文件状态。关闭面板后任务继续。
 - `URLSession` 最多并发传输三个文件。使用 `.part` 和 HTTP Range，核对 206 的 `Content-Range`，收到 200 时从头写。网络中断、限流和临时服务错误按退避规则重试，遵守 `Retry-After`。完成后核对大小与 SHA-256。
 - 手动暂停需点击「继续下载」。本应用正在执行的普通下载若意外退出，重新启动后尝试继续。差量更新中断后重新检查并确认，可复用暂存文件。支持识别桌面端的下载记录、旧索引和普通下载断点。
 
@@ -702,7 +705,7 @@ python3 -B scripts/release.py finalize \
 
 **实机验收**
 
-- [ ] 第 316 页用 ⌘2、⌘3、⌘5 检查无选文、单击定位和 Esc 清除后的菜单。右键仅显示五个缩放命令，顶部比例按钮和「显示」菜单仍可查看当前比例。
+- [ ] 第 316 页用 ⌘2、⌘3、⌘5 检查无选文、单击定位和 Esc 清除后的菜单。右键仅显示五个缩放命令，顶部按钮显示当前比例，「显示」菜单标明当前适配模式。
 - [ ] 在 ⌘5、⌘6 下跨列反向拖选，在两侧分别右击。确认选文菜单一致，复查复制、搜索、「阅读 → 本页选区」中的连续复制和 ⇧⌘L 分享的选文范围。勘误面板核对后取消即可。
 - [ ] ⌘4 下右键调节字号并恢复默认。第 328 页只选合字「十五」中的「五」，反复右击后应只复制「五」。搜索有多处命中的词，右击纯文本中的次级命中，确认该处成为主选区。
 - [ ] 在两个窗口分别选字、定位、清除、翻页，确认窗口之间互不影响。测试「阅读 → 本页选区」和键盘操作，复查普通窗口工具栏常显与全屏自动隐藏。
@@ -721,7 +724,7 @@ python3 -B scripts/release.py finalize \
 
 含纯文本时显示「字号 · 当前值 pt」子菜单，提供增大、减小和恢复默认字号。只有对照比例偏离等宽时才显示「等宽对照」。继续使用原有的 `reader.preferences.v1`，无需迁移旧偏好。收窄窗口临时只显示右栏时，开关仍反映保存的对照选择。系统「显示 → 阅读模式」和 ⌘2～⌘6 始终直达对应模式。
 
-**缩放比例**　顶部比例按钮仍显示实时百分比。菜单首层保留「适合整页」「适合版框」「实际尺寸」和「常用比例」。子菜单保留 50%、75%、100%、125%、150%、200%、300%、400%、600%、800%。100% 对应适合整页，选择后清除平移。勾选跟随实际模式，按版框或实际尺寸显示 125% 时不会同时勾选手动 125%。若当前页缺版框，已选的版框模式保持勾选并暂时禁用，本页按整页显示。
+**缩放比例**　顶部比例按钮仍显示实时百分比。点按可选「适合整页」「适合版框」「实际尺寸」。「显示 → 常用比例」提供 50%、75%、100%、125%、150%、200%、300%、400%、600%、800%。100% 对应适合整页，选择后清除平移。勾选跟随实际模式，按版框或实际尺寸显示 125% 时不会同时勾选手动 125%。若当前页缺版框，已选的版框模式保持勾选并暂时禁用，本页按整页显示。
 
 逐档放大、缩小仍可用 ⌘+、⌘−、系统「显示」菜单和无选文的纸面右键菜单。捏合、⌘ 加滚轮、⌘0、⌘9、⌘1 及全屏布局保持原有行为。
 
@@ -731,7 +734,7 @@ python3 -B scripts/release.py finalize \
 
 - [ ] 第 316 页从原图打开对照，拖宽左栏，切换到纯文本。确认页码、选区和分栏比例保持，字号子菜单可用。复位等宽后该命令应消失。关闭对照应只剩纯文本，选择原图后应回到扫描页。
 - [ ] 对照时按 ⌘3、⌘4 直达单栏，再按 ⌘5、⌘6 直达双栏。用窄窗口、第二个窗口和重新启动复测偏好、勾选和快捷键。
-- [ ] 展开「常用比例」，试用 125%、800%、100%。核对上下限、平移复位、缺版框页和 ⌘9 全屏布局。复查「显示」、纸面右键和选文菜单。
+- [ ] 展开「显示 → 常用比例」，试用 125%、800%、100%。核对上下限、平移复位、缺版框页和 ⌘9 全屏布局。复查「显示」、纸面右键和选文菜单。
 
 ### 17.5 数据集管理、勘误和分享入口
 
@@ -747,7 +750,7 @@ python3 -B scripts/release.py finalize \
 
 **数据集管理**　空白窗口保留「选择文件夹…」和「数据集管理…」，上次的目录不可用时另有「重试」。管理面板的「当前窗口」区可只读打开其他数据集，空白窗口可开启「在线阅读」，本地阅读时可开启「联网补缺」。切换来源时先收起面板。单纯打开面板不会开启联网阅读。
 
-「下载目录（读写）」区单独授权，分集状态、下载、暂停、续传和检查数据集更新由所有窗口共享。至少一个分集已就绪且当前窗口尚未使用该目录时，才显示「打开已下载的数据集」。点「完成」或按 Esc 可返回阅读，后台任务继续。如果另一窗口在确认期间换了目录、分集或更新方案，旧确认失效。应用更新仍在应用菜单。
+下载目录单独授权，分集状态、下载、暂停、续传和检查数据集更新由所有窗口共享。阅读目录与下载目录相同时只显示一次路径，详见[第 18.5 步](#185-缩放菜单和数据集管理)。至少一个分集已就绪且当前窗口尚未使用该目录时，才显示「打开已下载的数据集」。点「完成」或按 Esc 可返回阅读，后台任务继续。如果另一窗口在确认期间换了目录、分集或更新方案，旧确认失效。应用更新仍在应用菜单。
 
 **勘误**　侧栏默认显示目录，去掉常驻的「目录／勘误」切换控件。从菜单、勘误链接或「返回勘误详情」进入记录。点左上角返回目录，或收起侧栏后再展开，保留目录关键词、勘误筛选与排序。离开列表时取消待打开的详情，迟到的请求不会重新弹窗。
 
@@ -789,7 +792,7 @@ python3 -B scripts/release.py finalize \
 
 外置工作盘未挂载，未执行完整应用构建、⌘U、真实系统全屏切换或系统断网。以上数据覆盖本机已安装的三个分集。全量 6,774 页、外置盘拔插和分发仍按[第 16 步验收清单](#第-16-步验收清单)执行。
 
-- [ ] 工作盘就绪后用 My Mac、Debug 执行 ⌘R 和 ⌘U，核对 241 个单元测试、11 个 UI 用例。运行全屏自动隐藏用例时关闭 VoiceOver，另行验证开启 VoiceOver 时控件保持可见。
+- [ ] 工作盘就绪后用 My Mac、Debug 执行 ⌘R 和 ⌘U，核对 251 个单元测试、11 个 UI 用例。运行全屏自动隐藏用例时关闭 VoiceOver，另行验证开启 VoiceOver 时控件保持可见。
 - [ ] 普通窗口核对工具栏常显。分别从 ⌘F、⇧⌘F、⌥⌘G、⇧⌘D 和勘误记录返回阅读，用方向键翻页。中文组字、选文、右键菜单和纯文本扩选应保持原行为。
 - [ ] 双窗口分别使用不同模式、缩放和筛选。让其中一个进入全屏，切换 ⌘0、⌘9 和 ⌘1，检查顶部显隐、底部悬浮、选区和搜索定位。退出全屏后复查普通窗口的安全区。
 - [ ] 断网重启并只读打开本地目录，验证翻页、查找、复制和链接定位。用仅安装「子集」的测试目录单独复测联网补缺、关闭补缺与重启恢复。不要移除原数据中的分集。
@@ -851,7 +854,43 @@ python3 -B scripts/release.py finalize \
 - [ ] 在第 328 页输入 0 后按回车，再按一次 Esc。确认恢复 328，按 ← 到 330。输入 9999 后按回车，点击纸面或切换目录，确认提示和草稿清除。新建窗口复查输入互不影响。
 - [ ] 全屏 ⌘9 下用 ⌥⌘G 唤出，提交无效页码后移开指针，提示和控件应保持可见。更正或取消后应恢复自动隐藏。复查深浅色、窄窗口、中文输入法和 VoiceOver 朗读。
 
-下一步记录验收结果，按确认的范围继续第 18.5 步精简缩放菜单和数据集管理。全量数据和签名分发仍按第 16 步清单验收。
+### 18.5 缩放菜单和数据集管理
+
+**缩放菜单**
+
+- 工具栏实时显示百分比。点按只有「适合整页」⌘0、「适合版框」⌘9 和「实际尺寸」⌘1。无版框的页面禁用对应项，工具栏的辅助朗读仍包含当前模式和百分比。
+- 「显示 → 常用比例」保留 50% 至 800% 的十档预设，取代菜单中重复的比例状态行。选择 100% 回到整页并清除平移。空白窗口和纯文本单栏隐藏预设子菜单。⌘+、⌘−、手势以及无选文时的纸面右键菜单保持原有行为。
+
+**数据集管理**
+
+空白窗口保留选择本地目录、下载和在线阅读入口。选错目录后再提示如何找到 `data/catalog.json`。按 ⇧⌘D 打开面板，当前窗口的只读目录与共享下载目录相同时只显示一次路径，并标明下载使用读写权限。不同目录分别显示。路径比较只用于界面展示，两个安全作用域书签仍独立保存和恢复。
+
+| 状态 | 面板内容 |
+| --- | --- |
+| 未授权或目录不可用 | 选择下载目录，恢复失败时显示原因和「重新选择下载目录…」。 |
+| 可下载 | 优先列出未下载和待校验项目。字体随分集下载，也可单独下载。展开「已下载」查看名称及大小。空目录不显示检查更新。 |
+| 字体及全部分集就绪 | 下载操作区只保留「检查数据集更新…」，已下载清单可展开。 |
+| 下载中 | 收起分集列表，显示进度、速度、预计剩余时间和「暂停」。展开「传输详情」查看复用数量和文件状态。关闭面板不停止任务。 |
+| 批次未完成 | 展示上次的批次及「继续下载」。手动暂停仍保留断点。 |
+| 检查或更新 | 检查时可取消检查。有更新时核对版本、下载量、移除数量，选择「稍后」或「下载更新…」。更新期间可取消更新，暂存文件留待复用。 |
+
+开始下载或更新仍需确认。打开面板不会自动把当前阅读目录用作下载目录，也不会开启联网补缺。选择目录、切换来源及多窗口确认规则沿用[第 17.5 步](#175-数据集管理勘误和分享入口)。
+
+**本地检查**
+
+- [菜单测试](KangxiDictionary/KangxiDictionaryTests/ReaderMenuTests.swift)和[数据集入口测试](KangxiDictionary/KangxiDictionaryTests/ReaderEntryTests.swift)共新增 10 个单元测试。更新已有菜单断言及 1 个 [Debug UI 测试](KangxiDictionary/KangxiDictionaryUITests/KangxiDictionaryUITests.swift)，复查仅有阅读目录时不出现下载路径和无关操作。
+- Xcode 27.3 工具链，目标 macOS 27.2。应用 Debug、Release、应用合并单元测试和 UI 测试源码通过类型检查，Debug 通过 Swift 中间代码生成检查。用 Swift 解释器运行上述两组共 24 个测试的逻辑，156 条内存检查通过。
+- 使用合成清单在离屏 `NSHostingView` 检查 9 种面板状态的适配尺寸。全部装齐且目录相同时面板约 590 × 295 pt，两个目录不同时约 590 × 315 pt。未下载时选好空目录后约 590 × 529 pt。
+- 外置工作盘未挂载，未执行完整 Xcode 构建、⌘U、真实授权、联网下载或更新。未写入用户数据集。
+
+**待 Xcode 实机验收**
+
+- [ ] 打开原图或复刻页，对比顶部比例菜单、「显示 → 常用比例」和无选文右键菜单。试用 125%、800%、100%，再检查 ⌘0、⌘9、⌘1、逐档缩放、捏合及多窗口切换。
+- [ ] 用 ⇧⌘D 检查空白窗口、只读本地窗口、同一目录及不同目录。复查路径、授权说明、重新选择目录、关闭面板后的焦点和联网开关。
+- [ ] 在可丢弃的下载目录验证仅字体、部分分集、全选剩余分集和已装齐状态。展开已下载清单与传输详情，检查暂停、继续及后台下载。
+- [ ] 验证取消检查、稍后更新、取消更新和重新确认。另一个窗口改变下载目录或勾选后，旧确认应失效。不要在唯一数据副本上测试写入。
+
+下一步记录实机验收结果，确认后执行第 18.6 步交互回归。全量数据和签名分发仍按第 16 步清单验收。
 
 ## 代码定位
 

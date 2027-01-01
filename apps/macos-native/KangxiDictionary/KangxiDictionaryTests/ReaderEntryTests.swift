@@ -8,11 +8,128 @@ import Testing
     private let local = URL.temporaryDirectory.appending(path: "local", directoryHint: .isDirectory)
     private let installed = URL.temporaryDirectory.appending(path: "installed", directoryHint: .isDirectory)
 
-    private func inventory(_ root: URL, completed: Set<String>) -> LibraryInventory {
+    private func inventory(_ root: URL, completed: Set<String>, pending: Set<String> = [],
+                           record: InstallRecord? = nil) -> LibraryInventory {
         let manifest = DownloadManifest(version: "v0.0.8", revision: "test", base: "", files: [])
-        return LibraryInventory(root: root, manifest: manifest, record: nil,
-                                present: completed.union(["子集"]), completed: completed,
+        return LibraryInventory(root: root, manifest: manifest, record: record,
+                                present: completed.union(pending), completed: completed,
                                 free: nil, minimum: nil, warning: nil)
+    }
+
+    private func downloadMenu(_ manager: DownloadManager,
+                              confirm: @escaping (DownloadManager.Confirmation) -> Void = { _ in }) -> NSMenu {
+        NSHostingMenu(rootView: DownloadActions(manager: manager, confirm: confirm))
+    }
+
+    // NSHostingMenu 会把面板中用于左右对齐的 Spacer 映射为空项。
+    private func titles(_ menu: NSMenu) -> [String] {
+        menu.items.map(\.title).filter { !$0.isEmpty }
+    }
+
+    @Test func sharedDirectoryUsesOnePathWithoutConfusingDifferentFolders() {
+        let same = installed.appending(path: "data/..", directoryHint: .isDirectory)
+        #expect(LibraryInventory.isCurrentDirectory(installed, localRoot: same))
+        #expect(!LibraryInventory.isCurrentDirectory(installed, localRoot: nil))
+        #expect(!LibraryInventory.isCurrentDirectory(installed, localRoot: local))
+        #expect(!LibraryInventory.isCurrentDirectory(installed, localRoot: installed.appending(path: "data")))
+    }
+
+    @Test func pendingGroupsIncludeUnverifiedFilesAndKeepBookOrder() {
+        let book = inventory(installed, completed: ["丑集", "字体", "補遺"], pending: ["子集"])
+        #expect(book.downloadedGroups == ["字体", "丑集", "補遺"])
+        #expect(book.pendingGroups.first == "子集")
+        #expect(book.pendingGroups == DownloadManifest.names.filter { !book.completed.contains($0) })
+        #expect(Set(book.pendingGroups).isDisjoint(with: book.downloadedGroups))
+        #expect(book.pendingGroups.count + book.downloadedGroups.count == DownloadManifest.names.count + 1)
+    }
+
+    @Test func missingWriteAuthorizationOffersReselectionWithoutChangingTheReadingFolder() {
+        let manager = DownloadManager()
+        #expect(manager.folderButtonTitle == "选择下载目录…")
+        manager.failure = "下载文件夹不可用。"
+        #expect(manager.folderButtonTitle == "重新选择下载目录…")
+        #expect(manager.installedRoot == nil && downloadMenu(manager).items.isEmpty)
+        manager.inventory = inventory(installed, completed: ["子集"])
+        #expect(manager.folderButtonTitle == "更改下载目录…")
+        #expect(manager.installedRoot == installed)
+    }
+
+    @Test func emptyFolderOffersFontOrBatchWithoutCheckingForUpdates() throws {
+        let manager = DownloadManager()
+        #expect(downloadMenu(manager).items.isEmpty)
+        manager.inventory = inventory(installed, completed: [])
+        var confirmation: DownloadManager.Confirmation?
+        let menu = downloadMenu(manager) { confirmation = $0 }
+        try #require(titles(menu) == ["全选剩余分集", "下载字体…"])
+        menu.performActionForItem(at: menu.indexOfItem(withTitle: "下载字体…"))
+        #expect(confirmation?.names == [] && confirmation?.update == false)
+        menu.performActionForItem(at: menu.indexOfItem(withTitle: "全选剩余分集"))
+        #expect(manager.selected == Set(DownloadManifest.names))
+        let all = downloadMenu(manager) { confirmation = $0 }
+        try #require(titles(all) == ["清空选择", "开始下载…"])
+        all.performActionForItem(at: all.indexOfItem(withTitle: "开始下载…"))
+        #expect(confirmation?.names == Set(DownloadManifest.names))
+        all.performActionForItem(at: all.indexOfItem(withTitle: "清空选择"))
+        #expect(manager.selected.isEmpty && !manager.busy)
+    }
+
+    @Test func fullInstallationOnlyNeedsAnUpdateCheckButMissingFontCanStillBeAdded() throws {
+        let manager = DownloadManager()
+        let names = Set(DownloadManifest.names)
+        manager.inventory = inventory(installed, completed: names)
+        #expect(manager.inventory?.pendingGroups == ["字体"])
+        #expect(titles(downloadMenu(manager)) == ["检查数据集更新…", "下载字体…"])
+        manager.inventory = inventory(installed, completed: names.union(["字体"]))
+        #expect(manager.inventory?.pendingGroups.isEmpty == true)
+        #expect(titles(downloadMenu(manager)) == ["检查数据集更新…"])
+        manager.inventory = inventory(installed, completed: ["字体", "子集"])
+        let partial = downloadMenu(manager)
+        try #require(titles(partial) == ["检查数据集更新…", "全选剩余分集", "开始下载…"])
+        #expect(partial.item(withTitle: "开始下载…")?.isEnabled == false)
+        partial.performActionForItem(at: partial.indexOfItem(withTitle: "全选剩余分集"))
+        #expect(manager.selected == names.subtracting(["子集"]))
+        #expect(downloadMenu(manager).items.last?.isEnabled == true)
+    }
+
+    @Test func interruptedBatchOnlyOffersResume() {
+        let manager = DownloadManager()
+        for state in ["paused", "failed", "running"] {
+            let record = InstallRecord(revision: "test", state: state, names: ["子集"], completed: ["字体"])
+            manager.inventory = inventory(installed, completed: ["字体"], record: record)
+            #expect(titles(downloadMenu(manager)) == ["继续下载"])
+        }
+    }
+
+    @Test func updateReplacesSelectionUntilDeferredAndStillRequiresConfirmation() throws {
+        let manager = DownloadManager()
+        let book = inventory(installed, completed: ["字体", "子集"])
+        manager.inventory = book
+        manager.selected = ["丑集"]
+        manager.offer = DownloadPlan(inventory: book, manifest: book.manifest, names: ["子集"], update: true,
+                                     assets: [], changes: [], removals: ["old"])
+        var pending: DownloadManager.Confirmation?
+        let actions = downloadMenu(manager) { pending = $0 }
+        try #require(titles(actions) == ["稍后", "下载更新…"])
+        actions.performActionForItem(at: actions.indexOfItem(withTitle: "下载更新…"))
+        #expect(pending == manager.confirmation && pending?.update == true && !manager.busy)
+        actions.performActionForItem(at: actions.indexOfItem(withTitle: "稍后"))
+        #expect(manager.offer == nil && manager.selected == ["丑集"])
+        #expect(manager.confirmation != pending)
+        #expect(downloadMenu(manager).items.last?.title == "开始下载…")
+    }
+
+    @Test func activeTaskHidesUnrelatedActionsAndDistinguishesPauseFromCancellation() {
+        let manager = DownloadManager()
+        manager.inventory = inventory(installed, completed: ["子集"])
+        let cases: [(DownloadManager.Activity, String?)] = [
+            (.choosing, nil), (.downloading, "暂停"), (.checking, "取消检查"),
+            (.updating, "取消更新"), (.stopping, nil)
+        ]
+        for (activity, label) in cases {
+            manager.activity = activity
+            #expect(manager.busy && activity.stopTitle == label)
+            #expect(downloadMenu(manager).items.isEmpty)
+        }
     }
 
     @Test func fileMenuGroupsSharingAndPreservesShortcuts() throws {

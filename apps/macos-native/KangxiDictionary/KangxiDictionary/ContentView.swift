@@ -426,7 +426,7 @@ struct ContentView: View {
                 if unavailableBookmark != nil {
                     Text("请确认磁盘已连接、目录可读后重试，或重新选择数据集文件夹。")
                 } else {
-                    Text("选择包含 data/catalog.json 的本地目录，或前往数据集管理下载分集、在线阅读。")
+                    Text("选择本地数据集，或在「数据集管理」中下载分集、在线阅读。")
                 }
             } actions: {
                 if let data = unavailableBookmark {

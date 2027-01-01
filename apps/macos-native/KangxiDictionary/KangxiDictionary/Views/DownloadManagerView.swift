@@ -11,6 +11,21 @@ enum DatasetAction: Equatable {
     case online(Bool)
 }
 
+extension LibraryInventory {
+    // 只比较展示路径。相同路径仍分别使用阅读书签和下载书签。
+    static func isCurrentDirectory(_ root: URL, localRoot: URL?) -> Bool {
+        root.standardizedFileURL.path == localRoot?.standardizedFileURL.path
+    }
+
+    var pendingGroups: [String] {
+        ([DownloadManifest.font] + DownloadManifest.names).filter { !completed.contains($0) }
+    }
+
+    var downloadedGroups: [String] {
+        ([DownloadManifest.font] + DownloadManifest.names).filter(completed.contains)
+    }
+}
+
 /// 只有这个对象保存写授权，阅读窗口使用单独的只读书签。
 @MainActor @Observable
 final class DownloadManager {
@@ -33,8 +48,20 @@ final class DownloadManager {
     var notice: String?
     var failure: String?
     var status = ""
-    var busy = false
-    var pausable = false
+    enum Activity {
+        case choosing, checking, downloading, updating, stopping
+
+        var stopTitle: String? {
+            switch self {
+            case .checking: "取消检查"
+            case .downloading: "暂停"
+            case .updating: "取消更新"
+            case .choosing, .stopping: nil
+            }
+        }
+    }
+    var activity: Activity?
+    var busy: Bool { activity != nil }
     var progress: [String: AssetProgress] = [:]
     var total: Int64 = 0
     var finished: Int64 = 0
@@ -53,6 +80,11 @@ final class DownloadManager {
     var installedRoot: URL? {
         guard let inventory, !inventory.completed.isDisjoint(with: DownloadManifest.names) else { return nil }
         return inventory.root
+    }
+
+    var folderButtonTitle: String {
+        if inventory != nil { return "更改下载目录…" }
+        return failure == nil ? "选择下载目录…" : "重新选择下载目录…"
     }
 
     // 另一个窗口可能在确认框打开期间切换下载目录、分集或更新方案。
@@ -78,7 +110,8 @@ final class DownloadManager {
 
     func choose(_ root: URL, restoring: Bool = false) async {
         guard !busy else { return }
-        busy = true
+        activity = .choosing
+        total = 0
         failure = nil
         notice = nil
         status = "正在识别已有资源…"
@@ -97,13 +130,13 @@ final class DownloadManager {
             offer = nil
             selected = []
             notice = snapshot.warning
-            busy = false
+            activity = nil
             if restoring && snapshot.record?.state == "running" && UserDefaults.standard.bool(forKey: Self.resumeKey) {
                 resume()
             }
         } catch {
             failure = error.localizedDescription
-            busy = false
+            activity = nil
         }
     }
 
@@ -128,10 +161,15 @@ final class DownloadManager {
         run(inventory, names: confirmed.names, checking: false, applying: offer)
     }
 
-    func pause() {
-        UserDefaults.standard.removeObject(forKey: Self.resumeKey)
-        pausable = false
-        status = "正在保存断点…"
+    func stop() {
+        guard let activity, activity.stopTitle != nil else { return }
+        if activity == .downloading {
+            UserDefaults.standard.removeObject(forKey: Self.resumeKey)
+            status = "正在保存断点…"
+        } else {
+            status = "正在取消…"
+        }
+        self.activity = .stopping
         task?.cancel()
     }
 
@@ -139,8 +177,7 @@ final class DownloadManager {
         guard !busy else { return }
         failure = nil
         notice = nil
-        busy = true
-        pausable = true
+        activity = checking ? .checking : (applying == nil ? .downloading : .updating)
         progress = [:]
         total = 0
         finished = 0
@@ -180,12 +217,14 @@ final class DownloadManager {
                     notice = "已完成校验并更新本地数据。"
                 }
             case .failure(let error):
-                if Task.isCancelled { notice = "已暂停。继续时会复用断点和已校验文件。" }
-                else { failure = error.localizedDescription }
+                if Task.isCancelled {
+                    if checking { notice = "已取消检查。" }
+                    else if applying != nil { notice = "已取消更新，保留已下载的文件。" }
+                    else { notice = "已暂停。继续时会复用断点和已校验文件。" }
+                } else { failure = error.localizedDescription }
             }
             progress = [:]
-            busy = false
-            pausable = false
+            activity = nil
             task = nil
         }
     }
@@ -195,6 +234,10 @@ final class DownloadManager {
     }
 
     private func receive(_ event: TransferEvent) {
+        // 停止期间仍须通知阅读窗口已经安装成功的分集。
+        if activity == .stopping {
+            guard case .installed = event else { return }
+        }
         switch event {
         case let .checking(current, all): status = "正在校验文件 \(current) / \(all)"
         case let .start(bytes, files, existing): total = bytes; count = files; reused = existing
@@ -224,6 +267,7 @@ struct DownloadManagerView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var picking = false
     @State private var pending: DownloadManager.Confirmation?
+    @State private var showDownloaded = false
 
     private func size(_ n: Int64) -> String {
         ByteCountFormatter.string(fromByteCount: n, countStyle: .binary)
@@ -250,42 +294,35 @@ struct DownloadManagerView: View {
                     Text("只读 · \(localRoot.path(percentEncoded: false))")
                         .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                         .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("dataset.readingPath")
                 }
             }
             Divider()
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("下载目录（读写）").font(.headline)
-                    if let book = manager.inventory {
-                        Text(book.root.path(percentEncoded: false))
-                            .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
-                        Text("\(book.manifest.version) · 可用空间 \(book.free.map(size) ?? "未知")")
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("选择空文件夹下载分集，或使用已有的桌面版数据目录。")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                Spacer()
-                Button(manager.inventory == nil ? "选择下载目录…" : "更改下载目录…") { picking = true }
-                    .disabled(manager.busy)
-                    .accessibilityIdentifier("dataset.downloadFolder")
-            }
-            if let inventory = manager.inventory {
-                groups(inventory)
-                    .frame(minHeight: 120, idealHeight: manager.busy ? 180 : 300)
-                if let plan = manager.offer, !manager.busy {
+            downloadDirectory
+            if manager.busy {
+                transfer
+            } else if let inventory = manager.inventory {
+                if manager.paused {
+                    let names = inventory.record?.names ?? []
+                    Text("未完成的下载 · " + (names.isEmpty ? DownloadManifest.font : names.joined(separator: "、")))
+                } else if let plan = manager.offer {
                     Text("更新至 \(plan.manifest.version) · 下载 \(plan.changes.count) 个文件（\(size(plan.bytes))）· 移除 \(plan.removals.count) 个旧文件")
+                } else {
+                    groups(inventory)
                 }
             }
-            if manager.busy { transfer }
             if let error = manager.failure { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.primary) }
             if let notice = manager.notice { Text(notice).foregroundStyle(.secondary) }
-            if manager.inventory != nil { actions }
+            if manager.inventory != nil && !manager.busy {
+                HStack {
+                    DownloadActions(manager: manager) { pending = $0 }
+                }
+            }
         }
         .frame(width: 550)
         .padding(20)
         .presentationSizing(.fitted)
+        .onChange(of: manager.inventory?.root) { showDownloaded = false }
         .fileImporter(isPresented: $picking, allowedContentTypes: [.folder]) { result in
             switch result {
             case .success(let url): Task { await manager.choose(url) }
@@ -303,65 +340,124 @@ struct DownloadManagerView: View {
         .task { await manager.launch() }
     }
 
-    private func groups(_ inventory: LibraryInventory) -> some View {
-        return List([DownloadManifest.font] + DownloadManifest.names, id: \.self) { name in
-            let ready = inventory.completed.contains(name)
-            let font = name == DownloadManifest.font
+    private var downloadDirectory: some View {
+        let book = manager.inventory
+        let shared = book.map { LibraryInventory.isCurrentDirectory($0.root, localRoot: localRoot) } ?? false
+        return VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Toggle(name, isOn: Binding(get: { ready || font || manager.selected.contains(name) }, set: { value in
-                    if value { manager.selected.insert(name) } else { manager.selected.remove(name) }
-                }))
-                .labelsHidden()
-                .accessibilityLabel(Text(name + "，" + size(manager.sizes[name, default: 0])))
-                .accessibilityHint(ready ? "已下载" : inventory.present.contains(name) ? "待校验" : "未下载")
-                .disabled(font || ready || manager.paused || manager.busy)
-                Text(name)
+                Text(shared ? "下载到当前目录（读写）" : "下载目录（读写）").font(.headline)
                 Spacer()
-                Text(size(manager.sizes[name, default: 0])).monospacedDigit()
-                Text(ready ? "已下载" : inventory.present.contains(name) ? "待校验" : "未下载")
-                    .foregroundStyle(ready ? Color.accentColor : .secondary).frame(width: 64)
+                if !manager.busy {
+                    Button(manager.folderButtonTitle) { picking = true }
+                        .accessibilityIdentifier("dataset.downloadFolder")
+                }
             }
-            .padding(.vertical, 2)
+            if let book {
+                if !shared {
+                    Text(book.root.path(percentEncoded: false))
+                        .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                        .accessibilityIdentifier("dataset.downloadPath")
+                }
+                Text("\(book.manifest.version) · 可用空间 \(book.free.map(size) ?? "未知")")
+                    .foregroundStyle(.secondary)
+            } else if !manager.busy && manager.failure == nil {
+                Text("选择空文件夹或已有的下载目录。").foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func groups(_ inventory: LibraryInventory) -> some View {
+        let missing = inventory.pendingGroups
+        let ready = inventory.downloadedGroups
+        let rows = missing.count + (ready.isEmpty ? 0 : 1) + (showDownloaded ? ready.count : 0)
+        return List {
+            ForEach(missing, id: \.self) { name in
+                let font = name == DownloadManifest.font
+                let bytes = size(manager.sizes[name, default: 0])
+                let status = inventory.present.contains(name) ? "待校验" : font ? "随分集下载" : "未下载"
+                HStack {
+                    Toggle(name, isOn: Binding(get: { font || manager.selected.contains(name) }, set: { value in
+                        if value { manager.selected.insert(name) } else { manager.selected.remove(name) }
+                    }))
+                    .toggleStyle(.checkbox)
+                    .accessibilityLabel(Text(name + "，" + bytes))
+                    .accessibilityHint(Text(status))
+                    .disabled(font)
+                    Spacer()
+                    Text(bytes).monospacedDigit()
+                    Text(status).foregroundStyle(.secondary)
+                }
+            }
+            if !ready.isEmpty {
+                DisclosureGroup("已下载 \(ready.count) 项", isExpanded: $showDownloaded) {
+                    ForEach(ready, id: \.self) { name in
+                        LabeledContent(name, value: size(manager.sizes[name, default: 0]))
+                    }
+                }
+            }
         }
         .listStyle(.inset)
+        .frame(height: min(260, CGFloat(rows) * 30 + 16))
     }
 
     private var transfer: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(manager.status).lineLimit(1)
+            HStack {
+                if manager.total == 0 { ProgressView().controlSize(.small) }
+                Text(manager.status).lineLimit(1)
+                Spacer()
+                if let title = manager.activity?.stopTitle {
+                    Button(title) { manager.stop() }
+                }
+            }
             if manager.total > 0 {
                 ProgressView(value: Double(manager.done), total: Double(manager.total))
                     .accessibilityLabel("数据集下载进度")
                     .accessibilityValue("已完成 \(size(manager.done))，共 \(size(manager.total))")
                 let seconds = Double(manager.total - manager.done) / max(1, manager.speed)
-                Text("\(size(manager.done)) / \(size(manager.total)) · 复用 \(manager.reused)/\(manager.count) · \(size(Int64(manager.speed)))/s" +
-                     (manager.speed > 0 ? " · 约 \(Int(seconds)) 秒" : ""))
-                ForEach(manager.progress.values.sorted { $0.path < $1.path }, id: \.path) { item in
-                    Text("\(item.path)  \(item.status)").lineLimit(1).truncationMode(.middle)
+                Text("\(size(manager.done)) / \(size(manager.total))" +
+                     (manager.speed > 0 ? " · \(size(Int64(manager.speed)))/s · 约 \(Int(seconds)) 秒" : ""))
+                DisclosureGroup("传输详情") {
+                    Text("复用文件 \(manager.reused) / \(manager.count)")
+                    ForEach(manager.progress.values.sorted { $0.path < $1.path }, id: \.path) { item in
+                        Text("\(item.path)  \(item.status)").lineLimit(1).truncationMode(.middle)
+                    }
                 }
-            } else { ProgressView().controlSize(.small).accessibilityLabel("正在准备下载") }
+            }
         }.font(.callout).monospacedDigit()
     }
+}
 
-    private var actions: some View {
-        HStack {
-            Button("检查数据集更新…") { manager.check() }.disabled(manager.busy || manager.paused)
-            Spacer()
-            if manager.busy {
-                Button("暂停") { manager.pause() }.disabled(!manager.pausable)
-            } else if manager.paused {
+struct DownloadActions: View {
+    let manager: DownloadManager
+    let confirm: (DownloadManager.Confirmation) -> Void
+
+    var body: some View {
+        if let inventory = manager.inventory, !manager.busy {
+            if manager.paused {
+                Spacer()
                 Button("继续下载") { manager.resume() }.buttonStyle(.glassProminent)
             } else if manager.offer != nil {
+                Spacer()
                 Button("稍后") { manager.offer = nil }
-                Button("下载更新…") { pending = manager.confirmation }.buttonStyle(.glassProminent)
-            } else if let inventory = manager.inventory {
-                let all = manager.selected == manager.remaining
-                Button(all ? "清空选择" : "全选剩余分集") { manager.selected = all ? [] : manager.remaining }
-                    .disabled(manager.remaining.isEmpty)
-                Button(manager.selected.isEmpty && !inventory.completed.contains(DownloadManifest.font) ? "下载字体…" : "开始下载…") {
-                    pending = manager.confirmation
-                }.disabled(manager.selected.isEmpty && inventory.completed.contains(DownloadManifest.font))
+                Button("下载更新…") { confirm(manager.confirmation) }.buttonStyle(.glassProminent)
+            } else {
+                if !inventory.present.isEmpty {
+                    Button("检查数据集更新…") { manager.check() }
+                }
+                Spacer()
+                if !manager.remaining.isEmpty {
+                    let all = manager.selected == manager.remaining
+                    Button(all ? "清空选择" : "全选剩余分集") { manager.selected = all ? [] : manager.remaining }
+                }
+                let needsFont = !inventory.completed.contains(DownloadManifest.font)
+                if needsFont || !manager.remaining.isEmpty {
+                    Button(manager.selected.isEmpty && needsFont ? "下载字体…" : "开始下载…") {
+                        confirm(manager.confirmation)
+                    }
+                    .disabled(manager.selected.isEmpty && !needsFont)
                     .buttonStyle(.glassProminent)
+                }
             }
         }
     }
@@ -375,7 +471,7 @@ struct DatasetReaderControls: View {
 
     var body: some View {
         Button("打开数据集…") { perform(.chooseFolder) }
-        if let installedRoot, installedRoot.standardizedFileURL.path != localRoot?.standardizedFileURL.path {
+        if let installedRoot, !LibraryInventory.isCurrentDirectory(installedRoot, localRoot: localRoot) {
             Button("打开已下载的数据集") { perform(.openInstalled(installedRoot)) }
         }
         Toggle(localRoot == nil ? "在线阅读" : "联网补缺",

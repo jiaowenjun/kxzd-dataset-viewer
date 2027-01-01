@@ -76,25 +76,44 @@ import Testing
         return NSHostingMenu(rootView: ScanZoomMenu(actions: actions, placement: placement))
     }
 
-    @Test func toolbarZoomGroupsAllPresetsAndResetsAtOneHundredPercent() throws {
+    @Test func toolbarOnlyOffersThreeFitModes() throws {
+        var chosen: [ScanZoom] = []
+        let menu = zoomMenu(.custom(1.25), ratio: 1.25) { chosen.append($0) }
+        try #require(menu.items.map(\.title) == ["适合整页", "适合版框", "实际尺寸"])
+        #expect(menu.items.map(\.keyEquivalent) == ["0", "9", "1"])
+        #expect(menu.items.allSatisfy { !$0.hasSubmenu && $0.state == .off })
+        for index in menu.items.indices { menu.performActionForItem(at: index) }
+        #expect(chosen == [.page, .frame, .actual])
+    }
+
+    @Test func menuBarGroupsAllPresetsAndResetsAtOneHundredPercent() throws {
         var chosen: ScanZoom?
-        let menu = zoomMenu(.custom(1.25), ratio: 1.25) { chosen = $0 }
-        try #require(menu.items.map(\.title) == ["适合整页", "适合版框", "实际尺寸", "", "常用比例"])
-        #expect(menu.items.prefix(3).allSatisfy { $0.state == .off })
+        let menu = zoomMenu(.custom(1.25), ratio: 1.25, placement: .menuBar) { chosen = $0 }
+        try #require(menu.items.map(\.title) == ["放大", "缩小", "", "适合整页", "适合版框", "实际尺寸", "", "常用比例"])
         let presets = try #require(menu.items.last?.submenu)
         try #require(presets.items.map(\.title) == ScanZoom.presets.map(ScanZoom.percentage))
         #expect(presets.items.filter { $0.state == .on }.map(\.title) == ["125%"])
-        presets.performActionForItem(at: 2)
-        #expect(chosen == .page)
-        presets.performActionForItem(at: 9)
-        #expect(chosen == .custom(8))
+        for (index, ratio) in ScanZoom.presets.enumerated() {
+            presets.performActionForItem(at: index)
+            #expect(chosen == ScanZoom.atRatio(ratio))
+        }
+        let fit = zoomMenu(.page, ratio: 1, placement: .menuBar)
+        let fitPresets = try #require(fit.items.last?.submenu)
+        #expect(fitPresets.items.filter { $0.state == .on }.map(\.title) == ["100%"])
+    }
+
+    @Test func menuBarDoesNotOfferZoomWithoutAPaper() {
+        let menu = NSHostingMenu(rootView: ScanZoomMenu(actions: nil, placement: .menuBar))
+        #expect(!menu.items.contains { $0.hasSubmenu })
+        #expect(menu.items.allSatisfy { $0.isSeparatorItem || !$0.isEnabled })
     }
 
     @Test func fitCheckmarkFollowsModeInsteadOfRoundedPercentage() throws {
         var chosen: ScanZoom?
         let actual = zoomMenu(.actual, ratio: 1.25) { chosen = $0 }
         #expect(actual.items.filter { $0.state == .on }.map(\.title) == ["实际尺寸"])
-        let presets = try #require(actual.items.last?.submenu)
+        let menuBar = zoomMenu(.actual, ratio: 1.25, placement: .menuBar)
+        let presets = try #require(menuBar.items.last?.submenu)
         #expect(presets.items.allSatisfy { $0.state == .off })
         actual.performActionForItem(at: 2)
         #expect(chosen == .actual)
@@ -110,7 +129,7 @@ import Testing
             #expect(!maximum.items[0].isEnabled && maximum.items[1].isEnabled)
             let minimum = zoomMenu(.custom(0.5), ratio: 0.5, placement: placement)
             #expect(minimum.items[0].isEnabled && !minimum.items[1].isEnabled)
-            #expect(!minimum.items.contains { $0.hasSubmenu })
+            #expect(minimum.items.contains { $0.hasSubmenu } == (placement == .menuBar))
         }
     }
 }
