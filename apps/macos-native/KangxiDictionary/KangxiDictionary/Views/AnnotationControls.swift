@@ -14,6 +14,8 @@ struct AnnotationControls: ToolbarContent {
             }
             .toggleStyle(.button)
             .labelStyle(.iconOnly)
+            .accessibilityLabel("显示勾选的标注图层")
+            .accessibilityHint(available ? "通过线框选项选择图层" : unavailable)
             .disabled(!available)
             .help(available ? (options.shown ? "隐藏全部线框" : "显示勾选的线框") : unavailable)
 
@@ -70,6 +72,8 @@ private struct AnnotationPanel: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
+                    .accessibilityLabel(Text(layer.title))
+                    .accessibilityHint(count.map { "本页 \($0) 处" } ?? "本页没有此图层")
                     .disabled(count == nil)
                     .padding(.leading, 20)
                     .contentShape(Rectangle())

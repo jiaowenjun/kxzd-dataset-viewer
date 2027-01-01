@@ -54,7 +54,14 @@ nonisolated struct CorrectionService: Sendable {
     @concurrent
     func submit(_ record: CorrectionRecord) async throws {
         let request = try Self.request(record)
-        let (_, response) = try await session.data(for: request, delegate: NoRedirect())
+        let response: URLResponse
+        do {
+            (_, response) = try await session.data(for: request, delegate: NoRedirect())
+        } catch let error as URLError where error.code == .notConnectedToInternet {
+            throw LibraryError("网络不可用。已保留此窗口中的选文和标记，联网后可重试。")
+        } catch let error as URLError where error.code == .timedOut || error.code == .networkConnectionLost {
+            throw LibraryError("暂时无法确认提交结果。请先查看公开记录，避免重复提交。")
+        }
         guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
             throw LibraryError("服务器未确认提交。请先检查公开记录，避免重复提交。")
         }

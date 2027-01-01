@@ -5,6 +5,7 @@
 //  Created by 焦文均 on 2027/1/1.
 //
 
+import Accessibility
 import AppKit
 import Foundation
 import SwiftUI
@@ -12,6 +13,8 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.appearsActive) private var active
     @Binding var startupBookmark: Data?
     @State private var unavailableBookmark: Data?
     @State private var bookmarkFailed = false
@@ -19,11 +22,12 @@ struct ContentView: View {
     @State private var scanSettings = ScanSettings()
     @State private var selection = SelectionController()
     @State private var search = BookSearchSession()
-    @State private var preferences = ReaderPreferences.load()
-    @State private var outlines = AnnotationOptions.load()
+    @State private var preferences = ReaderSample.active ? ReaderPreferences() : ReaderPreferences.load()
+    @State private var outlines = ReaderSample.active ? AnnotationOptions() : AnnotationOptions.load()
     @State private var fullScreen: Bool?
     @State private var slowRequest: ReadingPosition.Request?
     @FocusState private var readerFocused: Bool
+    @State private var requestingPage = false
     @State private var roots: [ContentsNode] = []
     @State private var indexing: String?
     @State private var skippedAnnotations = 0
@@ -53,6 +57,11 @@ struct ContentView: View {
         return page
     }
 
+    private var displayedPageID: UUID? {
+        guard reading?.request == nil, case .loaded(let page) = reading?.scan else { return nil }
+        return page.id
+    }
+
     private var selectedPath: [ContentsNode] {
         guard let page = reading?.page else { return [] }
         return ContentsNode.path(for: page, in: roots)
@@ -72,6 +81,10 @@ struct ContentView: View {
     var body: some View {
         readerWindow
             .focusedSceneValue(\.readerActions, isLoading ? nil : readerActions)
+            .focusedSceneValue(\.readerNavigation, navigation)
+            .onChange(of: search.presented) {
+                if !search.presented && !requestingPage && proof == nil { readerFocused = true }
+            }
             .onOpenURL(perform: openURL)
             .onChange(of: downloads.change?.id) { reloadInstalled() }
             .onChange(of: corrections.selected?.id) { showDetail() }
@@ -80,6 +93,7 @@ struct ContentView: View {
             }
             .sheet(item: $proof, onDismiss: {
                 corrections.selected = nil
+                readerFocused = true
                 if refreshAfterProof {
                     refreshAfterProof = false
                     reloadInstalled()
@@ -119,18 +133,25 @@ struct ContentView: View {
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .windowToolbarFullScreenVisibility(search.presented ? .visible : .onHover)
         .frame(minWidth: 760, minHeight: 500)
-        .onChange(of: outlines.enabled) { outlines.save() }
-        .onChange(of: preferences) { preferences.save() }
+        .onChange(of: outlines.enabled) { if !ReaderSample.active { outlines.save() } }
+        .onChange(of: preferences) { if !ReaderSample.active { preferences.save() } }
         .focusedSceneValue(\.readerPreferences, reading == nil ? nil : $preferences)
         .focusedSceneValue(\.bookSearch, reading == nil || isLoading ? nil : search)
         .task {
+            #if DEBUG
+            if ReaderSample.active {
+                if reading == nil { install(ReaderSample.book(), retain: false) }
+                return
+            }
+            #endif
             guard let data = startupBookmark else { return }
             startupBookmark = nil
             guard dataset == nil, !showingPicker else { return }
             await loadDataset(.saved(data))
         }
         .task(id: dataset?.id) {
-            if let dataset { await buildContents(for: dataset) }
+            if ReaderSample.active { indexing = nil }
+            else if let dataset { await buildContents(for: dataset) }
         }
         .task(id: reading?.request) {
             guard let request = reading?.request, let dataset else { return }
@@ -208,7 +229,7 @@ struct ContentView: View {
             }
             if let indexing {
                 HStack {
-                    ProgressView().controlSize(.small)
+                    ProgressView().controlSize(.small).accessibilityHidden(true)
                     Text(indexing).monospacedDigit()
                 }
             } else {
@@ -269,7 +290,7 @@ struct ContentView: View {
             }
             .overlay(alignment: .bottom) {
                 if !isLoading, let position = Binding($reading) {
-                    PageControls(position: position, fullScreen: windowFullScreen) { readerFocused = true }
+                    PageControls(position: position, fullScreen: windowFullScreen, requestingPage: $requestingPage) { readerFocused = true }
                         .id(dataset?.id)
                 }
             }
@@ -305,6 +326,13 @@ struct ContentView: View {
             }
             .task(id: search.queryID) {
                 await search.run { reading?.target ?? 0 }
+            }
+            .task(id: displayedPageID) {
+                // 快速翻页时只播报最后一张已交付的书页，后台窗口不抢读。
+                guard voiceOver, active, let id = displayedPageID else { return }
+                try? await Task.sleep(for: .milliseconds(320))
+                guard !Task.isCancelled, active, id == displayedPageID, !search.presented, proof == nil else { return }
+                AccessibilityNotification.Announcement(subtitle + "，" + preferences.mode.title).post()
             }
             .onChange(of: search.term) { reading?.cancelSearchRequest() }
     }
@@ -348,7 +376,7 @@ struct ContentView: View {
             }
         } else if let position = reading {
             ScanPageView(
-                page: position.page, scan: position.scan, settings: $scanSettings, outlines: $outlines,
+                page: position.page, location: subtitle, scan: position.scan, settings: $scanSettings, outlines: $outlines,
                 preferences: $preferences, selection: selection,
                 searchNavigation: !search.results.hits.isEmpty || returnLink != nil,
                 turn: { reading?.turn($0) }, fullScreen: fullScreen == true,
@@ -357,11 +385,10 @@ struct ContentView: View {
             )
             .contentShape(Rectangle())
             .focusable()
-            .focusEffectDisabled()
             .focused($readerFocused)
             .onAppear { readerFocused = true }
             .onKeyPress { event in
-                guard readerFocused, !search.presented,
+                guard readerFocused, !search.presented, !requestingPage, proof == nil,
                       !(NSApp.keyWindow?.firstResponder is NSTextView) else { return .ignored }
                 if event.key == .escape, selection.value != nil {
                     selection.clear()
@@ -410,7 +437,7 @@ struct ContentView: View {
             let session = SelectionController(document: loaded.document)
             session.onSearch = { [weak search] text in search?.open(text: text) }
             session.pageNumber = request.page
-            if loaded.image != nil, let doc = loaded.document, doc.layout != nil {
+            if !ReaderSample.active, loaded.image != nil, let doc = loaded.document, doc.layout != nil {
                 session.onProofread = { range in
                     let path = ContentsNode.path(for: request.page, in: roots)
                     let place = CorrectionLocation(volume: path.first { $0.level == .volume }?.title ?? doc.layout?.register.volume ?? "",
@@ -475,9 +502,10 @@ struct ContentView: View {
             return ContentsNode(level: .collection, title: collection.volume.name, page: first.page)
         }
         query = ""
+        requestingPage = false
         skippedAnnotations = 0
         indexing = "正在整理目录…"
-        let bookmark = ReadingBookmark.load(for: loaded)
+        let bookmark = ReaderSample.active ? nil : ReadingBookmark.load(for: loaded)
         let restored = retain ? reading?.page : bookmark?.page
         if !retain { scanSettings = bookmark?.settings ?? ScanSettings() }
         selection = SelectionController()
@@ -487,6 +515,22 @@ struct ContentView: View {
         outlines.preview = nil
         reading = ReadingPosition(dataset: loaded, restoring: restored)
         if let pendingLink { follow(pendingLink) }
+    }
+
+    private var navigation: ReaderNavigation? {
+        guard let reading, !isLoading, !showingPicker, proof == nil, !enteringLink else { return nil }
+        func action(_ direction: PageTurn) -> (() -> Void)? {
+            guard reading.neighbor(direction) != nil else { return nil }
+            return {
+                search.presented = false
+                self.reading?.turn(direction)
+                readerFocused = true
+            }
+        }
+        return ReaderNavigation(jump: {
+            requestingPage = true
+            search.presented = false
+        }, previous: action(.previous), next: action(.next), selection: selection)
     }
 
     private var readerActions: ReaderActions {

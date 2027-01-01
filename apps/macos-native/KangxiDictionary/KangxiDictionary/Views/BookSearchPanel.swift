@@ -1,3 +1,4 @@
+import Accessibility
 import AppKit
 import CoreText
 import SwiftUI
@@ -53,6 +54,7 @@ struct BookSearchToolbar: ToolbarContent {
 }
 
 private struct BookSearchPanel: View {
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     let search: BookSearchSession
     let choose: (SearchHit) -> Void
 
@@ -65,7 +67,7 @@ private struct BookSearchPanel: View {
                 retry(error)
             } else if search.busy {
                 HStack {
-                    ProgressView().controlSize(.small)
+                    ProgressView().controlSize(.small).accessibilityHidden(true)
                     Text(search.loadID == nil ? "正在搜索…" : "正在读取全书正文…")
                 }
                 .padding(8)
@@ -85,8 +87,22 @@ private struct BookSearchPanel: View {
                 }
             }
         }
+        .task(id: announcement) {
+            guard voiceOver, let message = announcement else { return }
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled, search.presented, message == announcement else { return }
+            AccessibilityNotification.Announcement(message).post()
+        }
         .frame(width: 350)
         .padding(10)
+    }
+
+    private var announcement: String? {
+        guard voiceOver, !search.busy, !search.term.isEmpty else { return nil }
+        if let error = search.error { return error }
+        let count = "共 \(search.results.total) 页命中"
+        guard let index = search.active, let hit = search.current else { return count }
+        return "\(count)，第 \(index + 1) 条，\(hit.spokenResult)"
     }
 
     private func retry(_ message: String) -> some View {
@@ -142,7 +158,9 @@ struct BookSearchField: NSViewRepresentable {
             override func keyDown(with event: NSEvent) {
                 guard let field = superview as? Field else { return }
                 switch event.keyCode {
-                case 48: window?.makeFirstResponder(field)
+                case 48:
+                    if event.modifierFlags.contains(.shift) { window?.makeFirstResponder(field) }
+                    else { window?.selectNextKeyView(self) }
                 case 36, 76, 49: field.clearQuery()
                 case 53: field.search?.presented = false
                 default: super.keyDown(with: event)
@@ -188,7 +206,8 @@ struct BookSearchField: NSViewRepresentable {
             case #selector(NSResponder.moveDown(_:)): search.move(1)
             case #selector(NSResponder.moveUp(_:)): search.move(-1)
             case #selector(NSResponder.insertTab(_:)), #selector(NSResponder.insertBacktab(_:)):
-                if !stringValue.isEmpty, let window {
+                guard selector == #selector(NSResponder.insertTab(_:)), !stringValue.isEmpty else { return false }
+                if let window {
                     clearButton.frame = cancelButtonBounds
                     clearButton.isHidden = false
                     window.makeFirstResponder(clearButton)
@@ -210,6 +229,7 @@ struct BookSearchField: NSViewRepresentable {
         view.sendsSearchStringImmediately = true
         view.placeholderString = "搜索本书内容"
         view.setAccessibilityLabel("搜索本书内容")
+        view.setAccessibilityIdentifier("reader.search")
         view.recentsAutosaveName = nil
         view.maximumRecents = 0
         return view
@@ -237,6 +257,8 @@ private struct SearchResultRow: View {
     let selected: Bool
     let choose: () -> Void
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiate
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var hovered = false
 
     var body: some View {
@@ -246,11 +268,12 @@ private struct SearchResultRow: View {
         return Button(action: choose) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
+                    if selected && differentiate { Image(systemName: "checkmark") }
                     Text(hit.heading).fontWeight(.semibold)
                     Spacer()
-                    Text(hit.pageLabel).monospacedDigit().opacity(0.78)
+                    Text(hit.pageLabel).monospacedDigit().opacity(contrast == .increased ? 1 : 0.78)
                 }
-                Text(SearchExcerpt.make(hit, term: term, fonts: fonts, dark: dark, selected: selected))
+                Text(SearchExcerpt.make(hit, term: term, fonts: fonts, dark: dark, selected: selected, underline: differentiate || contrast == .increased))
                     .font(.system(size: 16)).lineLimit(2).multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -262,7 +285,8 @@ private struct SearchResultRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .focusable(false)
+        .accessibilityLabel(Text(hit.spokenResult))
+        .accessibilityIdentifier("reader.hit.\(hit.page)")
         .onHover { hovered = $0 }
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -270,9 +294,9 @@ private struct SearchResultRow: View {
 
 /// 只为进入可见区域的行排版。武英殿小字优先，按 Unicode 标量补齐扩展区和私用区。
 enum SearchExcerpt {
-    static func make(_ hit: SearchHit, term: [UInt16], fonts: BookFonts?, dark: Bool, selected: Bool) -> AttributedString {
+    static func make(_ hit: SearchHit, term: [UInt16], fonts: BookFonts?, dark: Bool, selected: Bool, underline: Bool = false) -> AttributedString {
         let text = NSMutableAttributedString()
-        let yellow = NSColor(cgColor: dark ? SearchPalette.darkMark : SelectionPalette.background)!
+        let yellow = NSColor(cgColor: dark && !selected ? SelectionPalette.darkMark : SelectionPalette.background)!
         var highlights: [NSRange] = []
         var breaks: [NSRange] = []
         func append(_ string: String, match: Bool = false) {
@@ -311,6 +335,7 @@ enum SearchExcerpt {
         }
         for span in highlights {
             text.addAttribute(.backgroundColor, value: yellow, range: span)
+            if underline { text.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: span) }
             if selected { text.addAttribute(.foregroundColor, value: NSColor(cgColor: SearchPalette.darkInk)!, range: span) }
         }
         for span in breaks {

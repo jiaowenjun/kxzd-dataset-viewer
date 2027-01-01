@@ -1,30 +1,97 @@
-//
-//  KangxiDictionaryUITests.swift
-//  KangxiDictionaryUITests
-//
-//  Created by 焦文均 on 2027/1/1.
-//
-
+import Foundation
 import Testing
 import XCUIAutomation
 
-@MainActor
+#if DEBUG
+/// 同一个应用只能有一个前台键盘焦点。每例重新启动独立样书，禁止依赖用户的书签和网络。
+@Suite(.serialized) @MainActor
 struct KangxiDictionaryUITests {
-    let app = XCUIApplication()
-
-    init() {
-        // UI tests must launch the application that they test.
+    private func launch(dark: Bool = false) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["KXZD_UI_SAMPLE"] = "1"
+        app.launchEnvironment["KXZD_UI_DARK"] = dark ? "1" : "0"
+        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"]
         app.launch()
+        return app
     }
 
-    @Test func example() {
-        // Use APIs like `#expect(...)` to check expected conditions.
-
-        // XCUIAutomation Documentation
-        // https://developer.apple.com/documentation/xcuiautomation
-
-        // Swift Testing Documentation
-        // https://developer.apple.com/documentation/testing
+    private func element(_ id: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
+    private func expectPage(_ page: Int, in app: XCUIApplication) async throws {
+        let field = element("reader.page", in: app)
+        try #require(field.waitForExistence(timeout: 5))
+        let deadline = ContinuousClock.now + .seconds(5)
+        while field.value as? String != String(page), .now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try #require(field.value as? String == String(page))
+        let scan = element("reader.scan", in: app)
+        try #require(scan.waitForExistence(timeout: 5))
+        try #require(scan.label.contains("第 \(page) 页"))
+    }
+
+    private func jump(_ number: Int, in app: XCUIApplication) async throws {
+        app.typeKey("g", modifierFlags: [.command, .option])
+        try #require(element("reader.next", in: app).waitForExistence(timeout: 3))
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText(String(number))
+        app.typeKey(.return, modifierFlags: [])
+        try await expectPage(number, in: app)
+    }
+
+    @Test func keyboardTurnsAndSkipsGaps() async throws {
+        let app = launch()
+        defer { app.terminate() }
+        try await expectPage(310, in: app)
+        try await jump(312, in: app)
+        app.typeKey(.leftArrow, modifierFlags: [])
+        try await expectPage(313, in: app)
+        app.typeKey(.rightArrow, modifierFlags: [])
+        try await expectPage(312, in: app)
+        try await jump(328, in: app)
+        app.typeKey(.pageDown, modifierFlags: [])
+        try await expectPage(330, in: app)
+        app.typeKey(.pageUp, modifierFlags: [])
+        try await expectPage(328, in: app)
+        try await jump(776, in: app)
+        app.typeKey(.leftArrow, modifierFlags: [])
+        try await expectPage(792, in: app)
+    }
+
+    @Test func cancelDraftAndSearchReturnToReader() async throws {
+        let app = launch()
+        defer { app.terminate() }
+        try await expectPage(310, in: app)
+        app.typeKey("g", modifierFlags: [.command, .option])
+        try #require(element("reader.previous", in: app).waitForExistence(timeout: 3))
+        #expect(!element("reader.previous", in: app).isEnabled)
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText("329")
+        app.typeKey(.leftArrow, modifierFlags: [])
+        app.typeKey(.escape, modifierFlags: [])
+        try await expectPage(310, in: app)
+        app.typeKey("f", modifierFlags: [.command, .shift])
+        let search = element("reader.search", in: app)
+        try #require(search.waitForExistence(timeout: 4))
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(search.waitForNonExistence(timeout: 4))
+        app.typeKey(.pageDown, modifierFlags: [])
+        try await expectPage(312, in: app)
+    }
+
+    @Test(arguments: [false, true])
+    func appearanceAndAccessibility(dark: Bool) async throws {
+        let app = launch(dark: dark)
+        defer { app.terminate() }
+        try await expectPage(310, in: app)
+        for (key, id) in [("2", "reader.scan"), ("3", "reader.replica"), ("4", "reader.text"),
+                          ("5", "reader.replica"), ("6", "reader.text")] {
+            app.typeKey(key, modifierFlags: .command)
+            try #require(element(id, in: app).waitForExistence(timeout: 5))
+            try app.performAccessibilityAudit()
+        }
+    }
 }
+#endif

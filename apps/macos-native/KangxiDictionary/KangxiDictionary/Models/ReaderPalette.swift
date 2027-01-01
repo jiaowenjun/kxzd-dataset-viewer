@@ -12,6 +12,7 @@ nonisolated enum DarkReaderPalette {
     static let ink = srgb(0xddd5c3)
     static let paperBorder = srgb(0xf4f4f4, alpha: 0.32)
     static let text = srgb(0xf4f4f4)
+    static let opaquePanel = srgb(0x1c1c1c)
     static let glass = srgb(0x232323, alpha: 0.78)
     static let border = srgb(0xffffff, alpha: 0.10)
     // 纯文本方块光标反转正文和叠在阅读区上的玻璃底色（约 #1c1c1c）。
@@ -29,6 +30,7 @@ nonisolated enum SelectionPalette {
     static let background = srgb(0xffdf78)
     static let ink = srgb(0x261900)
     static let scanMark = srgb(0xffed27, alpha: 0.45 * 0.45)
+    static let darkMark = srgb(0x584621)
     static let mark = srgb(0xffdf78, alpha: 0.45)
 }
 
@@ -43,5 +45,4 @@ nonisolated enum SearchPalette {
     static let accent = srgb(0x18695c)
     static let darkAccent = srgb(0x86d9c4)
     static let darkInk = srgb(0x10241d)
-    static let darkMark = srgb(0xffd060, alpha: 0.34)
 }

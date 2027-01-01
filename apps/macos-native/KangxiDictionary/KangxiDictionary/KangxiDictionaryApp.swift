@@ -11,13 +11,16 @@ import SwiftUI
 @main
 struct KangxiDictionaryApp: App {
     // 启动时只恢复一次。⌘N 创建的窗口仍可独立选择另一份数据集。
-    @State private var startupBookmark = DatasetSource.lastBookmark()
+    @State private var startupBookmark = ReaderSample.isolated ? nil : DatasetSource.lastBookmark()
 
     var body: some Scene {
         WindowGroup {
             ContentView(startupBookmark: $startupBookmark)
+                #if DEBUG
+                .preferredColorScheme(ReaderSample.scheme)
+                #endif
                 .task {
-                    guard ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil else { return }
+                    guard !ReaderSample.isolated else { return }
                     AppUpdateService.shared.launch()
                     await DownloadManager.shared.launch()
                 }
@@ -25,6 +28,7 @@ struct KangxiDictionaryApp: App {
         .commands {
             DatasetCommands()
             BookSearchCommands()
+            NavigationCommands()
             ScanZoomCommands()
         }
         Window("下载数据集", id: "downloads") {
@@ -39,6 +43,32 @@ struct KangxiDictionaryApp: App {
 extension FocusedValues {
     @Entry var datasetPickerPresented: Binding<Bool>?
     @Entry var readerActions: ReaderActions?
+    @Entry var readerNavigation: ReaderNavigation?
+}
+
+struct ReaderNavigation {
+    let jump: () -> Void
+    let previous: (() -> Void)?
+    let next: (() -> Void)?
+    let selection: SelectionController
+}
+
+private struct NavigationCommands: Commands {
+    @FocusedValue(\.readerNavigation) private var navigation
+
+    var body: some Commands {
+        CommandMenu("阅读") {
+            Button("跳至页码…") { navigation?.jump() }
+                .keyboardShortcut("g", modifiers: [.command, .option])
+                .disabled(navigation == nil)
+            Button("上一页") { navigation?.previous?() }.disabled(navigation?.previous == nil)
+            Button("下一页") { navigation?.next?() }.disabled(navigation?.next == nil)
+            Divider()
+            Menu("本页选区") {
+                if let selection = navigation?.selection { SelectionMenu(selection: selection) }
+            }.disabled(navigation?.selection.transcript == nil)
+        }
+    }
 }
 
 struct ReaderActions {

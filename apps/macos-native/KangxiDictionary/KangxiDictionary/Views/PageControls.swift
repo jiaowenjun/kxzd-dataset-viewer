@@ -1,15 +1,24 @@
+import AppKit
 import Foundation
 import SwiftUI
 
 extension PageTurn {
     // 古籍从右向左翻阅。保留系统和文本编辑使用的组合键。
-    nonisolated init?(key: KeyEquivalent, modifiers: EventModifiers) {
+    nonisolated init?(key: KeyEquivalent, modifiers: EventModifiers, inTranscript: Bool = false) {
+        if inTranscript && (key == .leftArrow || key == .rightArrow) { return nil }
         guard modifiers.intersection([.command, .control, .option, .shift]).isEmpty else { return nil }
         switch key {
         case .leftArrow, .pageDown: self = .next
         case .rightArrow, .pageUp: self = .previous
         default: return nil
         }
+    }
+
+    // AppKit 特殊键和 SwiftUI KeyEquivalent 使用相同的功能键码。
+    init?(specialKey: NSEvent.SpecialKey?, flags: NSEvent.ModifierFlags, inTranscript: Bool) {
+        guard flags.intersection([.command, .control, .option, .shift]).isEmpty,
+              let specialKey, let scalar = Unicode.Scalar(specialKey.rawValue) else { return nil }
+        self.init(key: KeyEquivalent(Character(scalar)), modifiers: [], inTranscript: inTranscript)
     }
 }
 
@@ -45,6 +54,7 @@ nonisolated enum PageControlsLayout {
 struct PageControls: View {
     @Binding var position: ReadingPosition
     @Binding var fullScreen: Bool
+    @Binding var requestingPage: Bool
     let focusReader: () -> Void
 
     private nonisolated enum Control: Hashable, Sendable { case page, turn(PageTurn) }
@@ -55,12 +65,13 @@ struct PageControls: View {
     @FocusState private var focus: Control?
     @State private var pointerInside = false
     @State private var displayed = PageControlsMode(fullScreen: true)
+    @State private var textSelection: TextSelection?
     @State private var draft: String?
     @State private var inputError: String?
 
     var body: some View {
         let target = PageControlsMode(
-            fullScreen: fullScreen, pointerInside: pointerInside, focused: focus != nil,
+            fullScreen: fullScreen, pointerInside: pointerInside, focused: focus != nil || requestingPage,
             showingError: inputError != nil, voiceOver: voiceOver
         )
         PageControlsRegion(fullScreen: $fullScreen, pointerInside: $pointerInside)
@@ -119,7 +130,7 @@ struct PageControls: View {
         TextField("页码", text: Binding(
             get: { draft ?? String(position.page) },
             set: { draft = $0 }
-        ))
+        ), selection: $textSelection)
         .textFieldStyle(.plain)
         .multilineTextAlignment(.center)
         .monospacedDigit()
@@ -127,13 +138,23 @@ struct PageControls: View {
         .frame(width: PageControlsLayout.pageWidth, height: PageControlsLayout.height)
         .glassEffect(.regular, in: .capsule)
         .glassEffectID(Control.page, in: glassNamespace)
+        .accessibilityIdentifier("reader.page")
         .accessibilityLabel("跳至页码")
+        .accessibilityHint("输入原书页码，按回车跳转，按 Esc 取消")
         .help("输入原书页码，按回车跳转，按 Esc 取消")
         .focused($focus, equals: .page)
+        // 在全屏下先挂载输入框，再请求焦点。直接给隐藏的输入框写焦点会丢失请求。
+        .task(id: requestingPage) {
+            guard requestingPage else { return }
+            focus = .page
+            let text = draft ?? String(position.page)
+            textSelection = TextSelection(range: text.startIndex..<text.endIndex)
+            requestingPage = false
+        }
         .onSubmit(submit)
         .onExitCommand { endEditing() }
         .onChange(of: focus) {
-            if focus != .page { draft = nil }
+            if focus != .page { draft = nil; textSelection = nil }
         }
     }
 
@@ -154,7 +175,9 @@ struct PageControls: View {
         .glassEffectID(Control.turn(direction), in: glassNamespace)
         .glassEffectTransition(reduceMotion ? .identity : .matchedGeometry)
         .focused($focus, equals: .turn(direction))
+        .accessibilityIdentifier(direction == .next ? "reader.next" : "reader.previous")
         .accessibilityLabel(Text(label))
+        .accessibilityValue(position.neighbor(direction).map { "第 \($0) 页" } ?? "已到边界")
         .disabled(position.neighbor(direction) == nil)
     }
 
@@ -168,6 +191,7 @@ struct PageControls: View {
     }
 
     private func endEditing() {
+        textSelection = nil
         draft = nil
         focus = nil
         focusReader()

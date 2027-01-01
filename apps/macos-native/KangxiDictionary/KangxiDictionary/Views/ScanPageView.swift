@@ -4,6 +4,7 @@ import SwiftUI
 
 struct ScanPageView: View {
     let page: Int
+    let location: String
     let scan: ReadingPosition.Scan
     @Binding var settings: ScanSettings
     @Binding var outlines: AnnotationOptions
@@ -73,11 +74,7 @@ struct ScanPageView: View {
                     .ignoresSafeArea(.container, edges: .top)
             }
         case .unavailable:
-            ContentUnavailableView(
-                "本页暂无原图",
-                systemImage: "photo",
-                description: Text("分集清单未收录第 \(String(page)) 页的扫描图。")
-            )
+            unavailable("本页暂无可读内容", reason: "第 \(String(page)) 页缺少扫描图和可读取的标注。请检查分集和磁盘连接。")
         case .failed(let reason):
             ContentUnavailableView {
                 Label("无法显示第 \(String(page)) 页", systemImage: "exclamationmark.triangle")
@@ -120,7 +117,7 @@ struct ScanPageView: View {
 
         return HStack(spacing: 0) {
             if panes.divided {
-                original(current, viewport: scanView)
+                original(current, viewport: scanView, secondaryCopy: panes.mode.includesText || replica != nil)
                     .frame(width: panes.left)
                 Divider().frame(width: ReaderPanes.divider)
             }
@@ -195,9 +192,9 @@ struct ScanPageView: View {
     }
 
     @ViewBuilder
-    private func original(_ current: LoadedPage, viewport: ScanViewport?) -> some View {
+    private func original(_ current: LoadedPage, viewport: ScanViewport?, secondaryCopy: Bool = false) -> some View {
         if let image = current.image, let viewport {
-            paper(.scan, viewport, annotations: current.annotations) { rect in
+            paper(.scan, viewport, annotations: current.annotations, secondaryCopy: secondaryCopy) { rect in
                 Image(image, scale: 1, label: Text("康熙字典第 \(String(page)) 页扫描原图"))
                     .resizable()
                     .interpolation(.high)
@@ -229,7 +226,7 @@ struct ScanPageView: View {
     }
 
     private func paper<Content: View>(
-        _ side: SelectionPaper, _ viewport: ScanViewport, annotations: ScanAnnotations?,
+        _ side: SelectionPaper, _ viewport: ScanViewport, annotations: ScanAnnotations?, secondaryCopy: Bool = false,
         @ViewBuilder render: (CGRect) -> Content
     ) -> some View {
         let rect = viewport.rect(for: settings)
@@ -257,6 +254,18 @@ struct ScanPageView: View {
                     turn: turn, focusReader: focusReader
                 )
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityIdentifier(side == .scan ? "reader.scan" : "reader.replica")
+            .accessibilityLabel(Text(location + "，" + (side == .scan ? "扫描原图" : "复刻排版")))
+            .accessibilityValue(Text(ReaderAccessibility.paperValue(
+                zoom: ScanZoom.percentage(viewport.ratio(for: settings.zoom)),
+                text: selection.transcript?.text, secondaryCopy: secondaryCopy
+            )))
+            .accessibilityAddTraits(.isImage)
+            .accessibilityActions {
+                if selection.canCopy { Button("复制选文") { selection.copy() } }
+                if selection.value != nil { Button("定位选区") { selection.locate() } }
+            }
             .contextMenu {
                 if selection.transcript != nil {
                     SelectionMenu(selection: selection)
@@ -279,16 +288,27 @@ struct ScanPageView: View {
                     ).ratio
                 })
             .onTapGesture(count: 2) { preferences.split = 0.5 }
+            .focusable()
+            .onKeyPress(keys: [.leftArrow, .rightArrow, .return]) { press in
+                guard press.modifiers.intersection([.command, .option, .control, .shift]).isEmpty else { return .ignored }
+                if press.key == .return { preferences.split = 0.5 }
+                else { adjustDivider(press.key == .rightArrow, width: width) }
+                return .handled
+            }
             .accessibilityElement()
             .accessibilityLabel("对照分隔线")
+            .accessibilityHint("左右方向键调整宽度，回车恢复等宽")
             .accessibilityValue("原图占 \(Int(panes.ratio * 100))%")
             .accessibilityAdjustableAction { direction in
-                let delta: CGFloat = direction == .increment ? 0.05 : -0.05
-                preferences.split = ReaderPanes(
-                    width: width, preferences: preferences, translation: delta * width
-                ).ratio
+                adjustDivider(direction == .increment, width: width)
             }
             .offset(x: panes.left - 5)
+    }
+
+    private func adjustDivider(_ increase: Bool, width: CGFloat) {
+        preferences.split = ReaderPanes(
+            width: width, preferences: preferences, translation: (increase ? 0.05 : -0.05) * width
+        ).ratio
     }
 
     // 让图像阅读区延伸至标题栏。优先用书页两侧的空白容纳控件，空间不足时才避开整行。

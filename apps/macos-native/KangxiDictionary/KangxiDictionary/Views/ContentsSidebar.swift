@@ -32,6 +32,7 @@ struct ContentsSidebar: View {
                 }
             }
             .listStyle(.sidebar)
+            .accessibilityLabel("分集目录")
             .onChange(of: path.map(\.id), initial: true) {
                 let parents = path.dropLast().map(\.id)
                 if filter.isEmpty {
@@ -119,6 +120,8 @@ private struct ContentsRow: View {
                 .accessibilityLabel("第 \(String(node.page)) 页")
         }
         .contentShape(Rectangle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(node.spokenTitle))
         // 同一部内翻页后再次点已选行，List 不一定会重新写入相同的选中值。
         .simultaneousGesture(TapGesture().onEnded {
             if selection.wrappedValue == node.id { selection.wrappedValue = node.id }

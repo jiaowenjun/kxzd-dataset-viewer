@@ -11,7 +11,8 @@ nonisolated struct AppUpdateChannel {
     init?(info: [String: Any]) {
         func endpoint(_ key: String) -> URL? {
             guard let raw = info[key] as? String, let url = URL(string: raw), url.scheme == "https",
-                  url.host != nil, url.user == nil, url.password == nil, url.pathExtension == "xml" else { return nil }
+                  url.host?.isEmpty == false, url.user == nil, url.password == nil, url.fragment == nil,
+                  raw.rangeOfCharacter(from: .whitespacesAndNewlines) == nil, url.pathExtension == "xml" else { return nil }
             return url
         }
         guard let url = endpoint("SUFeedURL"), let key = info["SUPublicEDKey"] as? String,

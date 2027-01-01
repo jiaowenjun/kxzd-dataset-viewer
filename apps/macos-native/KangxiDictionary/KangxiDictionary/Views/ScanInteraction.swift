@@ -170,13 +170,13 @@ struct ScanInteraction: NSViewRepresentable {
         }
 
         override func keyDown(with event: NSEvent) {
-            if let interaction, event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty {
-                switch event.specialKey {
-                case .leftArrow, .pageDown: interaction.turn(.next); return
-                case .rightArrow, .pageUp: interaction.turn(.previous); return
-                default: break
-                }
-                if event.keyCode == 53 { cancelOperation(nil); return }
+            if let interaction, let direction = PageTurn(specialKey: event.specialKey, flags: event.modifierFlags, inTranscript: false) {
+                interaction.turn(direction)
+                return
+            }
+            if event.keyCode == 53, event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty {
+                cancelOperation(nil)
+                return
             }
             super.keyDown(with: event)
         }

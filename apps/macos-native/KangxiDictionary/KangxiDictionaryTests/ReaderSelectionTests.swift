@@ -45,6 +45,25 @@ struct ReaderSelectionTests {
             marked: ["a", "c", "d"], location: .init(volume: "子集上", radical: "一部", headword: "甲")))
     }
 
+    @Test func offlineSubmissionCanBeRetriedWithoutLosingMarks() async throws {
+        let record = try correction()
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [OfflineSubmission.self]
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        do {
+            try await CorrectionService(session: session).submit(record)
+            Issue.record("断网时不能显示提交成功")
+        } catch {
+            #expect(error.localizedDescription.contains("联网后可重试"))
+        }
+        let retry = try CorrectionService.request(record)
+        let body = try #require(retry.httpBody)
+        let payload = try JSONDecoder().decode(CorrectionRecord.self, from: body)
+        #expect(payload.selectedText == record.selectedText && !payload.markedCellIds.isEmpty)
+        #expect(payload.markedCellIds == record.markedCellIds)
+    }
+
     @Test func correctionLocationPreservesOrderAndOmitsMissingParts() {
         let location = CorrectionLocation(volume: "子集中", radical: "人部", headword: "人")
         #expect(location.verticalLabel == "子集中·人部·人")
@@ -661,4 +680,11 @@ struct ReaderSelectionTests {
         #expect(settings.progress != nil && session.value == selected)
         #expect(!window.isVisible)
     }
+}
+
+private final class OfflineSubmission: URLProtocol, @unchecked Sendable {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() { client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet)) }
+    override func stopLoading() {}
 }

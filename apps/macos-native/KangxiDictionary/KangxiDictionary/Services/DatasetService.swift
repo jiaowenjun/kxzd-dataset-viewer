@@ -6,6 +6,8 @@ nonisolated enum DatasetService {
 
     @concurrent
     static func open(_ source: DatasetSource) async throws -> (dataset: LocalDataset, bookmark: Data?) {
+        let finish = ReaderMetrics.begin("OpenDataset")
+        defer { finish() }
         let (root, currentBookmark) = try source.resolve()
         return try await withAccess(to: root) {
             try checkReadable(root)
@@ -155,12 +157,18 @@ nonisolated enum DatasetService {
     static func contents(
         for collection: LocalCollection, in root: URL
     ) async throws -> (nodes: [ContentsNode], skipped: Int) {
-        try await withAccess(to: root) {
+        let finish = ReaderMetrics.begin("BuildContents")
+        defer { finish() }
+        return try await withAccess(to: root) {
             try checkReadable(root)
             let directory = collection.folder.appending(path: "labels/annotations")
             // 武英殿本的右页没有鱼尾题名。无图页仍可能有标注。
             let pages = collection.pages.filter {
                 !collection.withoutAnnotation.contains($0.page) && $0.image?.path.hasSuffix("_R.jpg") != true
+            }
+            if let cached = try RegisterIndex.load(pages, collection: collection, root: root) {
+                let nodes = ContentsNode.build(from: cached)
+                if nodes.first?.title == collection.volume.name { return (nodes, 0) }
             }
             let size = max(1, (pages.count + 3) / 4)
             let result = try await withThrowingTaskGroup(of: Registers.self) { group in

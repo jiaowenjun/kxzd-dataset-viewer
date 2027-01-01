@@ -40,7 +40,7 @@ final class DownloadManager {
     var remaining: Set<String> { Set(DownloadManifest.names).subtracting(inventory?.completed ?? []) }
 
     func launch() async {
-        guard !launched else { return }
+        guard !launched, !ReaderSample.isolated else { return }
         launched = true
         guard let data = UserDefaults.standard.data(forKey: Self.bookmark) else { return }
         do {
@@ -222,7 +222,7 @@ struct DownloadManagerView: View {
                     description: Text("选择目录后可以分集安装，也可继续使用已有的桌面版数据。Git 仓库仅供阅读。"))
             }
             if manager.busy { transfer }
-            if let error = manager.failure { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+            if let error = manager.failure { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.primary) }
             if let notice = manager.notice { Text(notice).foregroundStyle(.secondary) }
             actions
         }
@@ -252,6 +252,8 @@ struct DownloadManagerView: View {
                     if value { manager.selected.insert(name) } else { manager.selected.remove(name) }
                 }))
                 .labelsHidden()
+                .accessibilityLabel(Text(name + "，" + size(manager.sizes[name, default: 0])))
+                .accessibilityHint(ready ? "已下载" : inventory.present.contains(name) ? "待校验" : "未下载")
                 .disabled(font || ready || manager.paused || manager.busy)
                 Text(name)
                 Spacer()
@@ -269,13 +271,15 @@ struct DownloadManagerView: View {
             Text(manager.status).lineLimit(1)
             if manager.total > 0 {
                 ProgressView(value: Double(manager.done), total: Double(manager.total))
+                    .accessibilityLabel("数据集下载进度")
+                    .accessibilityValue("已完成 \(size(manager.done))，共 \(size(manager.total))")
                 let seconds = Double(manager.total - manager.done) / max(1, manager.speed)
                 Text("\(size(manager.done)) / \(size(manager.total)) · 复用 \(manager.reused)/\(manager.count) · \(size(Int64(manager.speed)))/s" +
                      (manager.speed > 0 ? " · 约 \(Int(seconds)) 秒" : ""))
                 ForEach(manager.progress.values.sorted { $0.path < $1.path }, id: \.path) { item in
                     Text("\(item.path)  \(item.status)").lineLimit(1).truncationMode(.middle)
                 }
-            } else { ProgressView().controlSize(.small) }
+            } else { ProgressView().controlSize(.small).accessibilityLabel("正在准备下载") }
         }.font(.callout).monospacedDigit()
     }
 

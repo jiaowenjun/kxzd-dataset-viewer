@@ -13,6 +13,11 @@ actor BookSearchStore {
 
     func index(for dataset: LocalDataset, rebuild: Bool = false) throws -> BookSearchIndex {
         try Task.checkCancellation()
+        let finish = ReaderMetrics.begin("SearchIndex")
+        defer { finish() }
+        #if DEBUG
+        if ReaderSample.active && dataset.root == ReaderSample.root { return ReaderSample.index() }
+        #endif
         let granted = dataset.root.startAccessingSecurityScopedResource()
         defer { if granted { dataset.root.stopAccessingSecurityScopedResource() } }
         try DatasetService.checkReadable(dataset.root)

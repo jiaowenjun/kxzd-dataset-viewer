@@ -143,6 +143,8 @@ struct SelectionMenu: View {
 }
 
 struct ScanSelectionOverlay: View {
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiate
+    @Environment(\.colorSchemeContrast) private var contrast
     let drawing: SelectionProjection.Drawing
     let marks: Path
     let transform: CGAffineTransform
@@ -153,10 +155,14 @@ struct ScanSelectionOverlay: View {
             context.clip(to: Path(CGRect(origin: .zero, size: size)))
             context.concatenate(transform)
             context.fill(marks, with: .color(Color(cgColor: SelectionPalette.scanMark)))
+            if differentiate || contrast == .increased {
+                context.stroke(marks, with: .color(Color(cgColor: SelectionPalette.scanBorder)),
+                               style: StrokeStyle(lineWidth: 1.5 / transform.a, dash: [3 / transform.a, 2 / transform.a]))
+            }
             context.fill(drawing.path, with: .color(Color(cgColor: SelectionPalette.scanFill)))
             context.stroke(
                 drawing.path, with: .color(Color(cgColor: SelectionPalette.scanBorder)),
-                style: StrokeStyle(lineWidth: SelectionPalette.scanLineWidth / transform.a, lineJoin: .round)
+                style: StrokeStyle(lineWidth: (contrast == .increased ? 3 : SelectionPalette.scanLineWidth) / transform.a, lineJoin: .round)
             )
         }
         .allowsHitTesting(false)

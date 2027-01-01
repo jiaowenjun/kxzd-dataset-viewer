@@ -25,6 +25,7 @@ nonisolated struct ReadingBookmark: Codable, Equatable {
     }
 
     func save(for root: URL) {
+        guard !ReaderSample.active else { return }
         guard let data = try? JSONEncoder().encode(self) else { return }
         UserDefaults.standard.set(data, forKey: Self.key(for: root))
     }

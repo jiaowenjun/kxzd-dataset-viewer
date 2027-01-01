@@ -2,6 +2,19 @@ import CoreGraphics
 import SwiftUI
 
 extension AnnotationLayer {
+    // 不依赖色相时，各图层使用不同的线型。
+    nonisolated var dashPattern: [CGFloat] {
+        switch self {
+        case .frame: []
+        case .body: [8, 3]
+        case .small: [3, 2]
+        case .largeGlyph: [6, 2, 1, 2]
+        case .smallGlyph: [1, 2]
+        case .circledGlyph: [4, 2, 1, 2, 1, 2]
+        case .bookTitle: [10, 3, 3, 3]
+        }
+    }
+
     // 与桌面阅读器 layer-highlight.css 共用配色。
     nonisolated var color: Color {
         let rgb: Int = switch self {
@@ -22,6 +35,8 @@ extension AnnotationLayer {
 }
 
 struct ScanAnnotationOverlay: View {
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiate
+    @Environment(\.colorSchemeContrast) private var contrast
     let annotations: ScanAnnotations
     let visible: Set<AnnotationLayer>
     let transform: CGAffineTransform
@@ -45,10 +60,11 @@ struct ScanAnnotationOverlay: View {
                     fills.fill(fill, with: .color(color.opacity(layer == .body ? 0.12 : 0.18)))
                 }
                 // 抵消坐标缩放，屏幕上的描边始终为 1 或 2 pt。
-                let width: CGFloat = layer == .body ? 2 : 1
+                let width: CGFloat = (layer == .body ? 2 : 1) + (contrast == .increased ? 1 : 0)
+                let pattern = differentiate ? layer.dashPattern.map { $0 / transform.a } : []
                 context.stroke(
                     drawing.outline, with: .color(color),
-                    style: StrokeStyle(lineWidth: width / transform.a, lineJoin: .round)
+                    style: StrokeStyle(lineWidth: width / transform.a, lineJoin: .round, dash: pattern)
                 )
             }
         }

@@ -18,7 +18,12 @@ extension DatasetService {
     /// 同页的原图和标注并行读取，任一来源可用就允许阅读。
     @concurrent
     static func loadPage(page number: Int, in dataset: LocalDataset, prepareText: Bool = false) async throws -> LoadedPage? {
+        let finish = ReaderMetrics.begin("LoadPage")
+        defer { finish() }
         try Task.checkCancellation()
+        #if DEBUG
+        if ReaderSample.active && dataset.root == ReaderSample.root { return ReaderSample.page(number) }
+        #endif
         guard let page = dataset.page(number) else { throw ScanError.unknownPage }
         try await withAccess(to: dataset.root) { try checkReadable(dataset.root) }
         let scan: URL?, label: URL?
@@ -44,7 +49,13 @@ extension DatasetService {
         let doc = await document
         try Task.checkCancellation()
         if image == nil && doc?.layout == nil && doc?.transcript == nil {
-            if let failure { throw failure }
+            if let failure {
+                if dataset.online == nil,
+                   await withAccess(to: dataset.root, { !FileManager.default.isReadableFile(atPath: dataset.root.path) }) {
+                    throw LibraryError("数据集目录暂不可用。请接回磁盘后重试，或按 ⌘O 重新授权。")
+                }
+                throw failure
+            }
             return nil
         }
         var result = LoadedPage(image: image, document: doc, imageError: failure?.localizedDescription)

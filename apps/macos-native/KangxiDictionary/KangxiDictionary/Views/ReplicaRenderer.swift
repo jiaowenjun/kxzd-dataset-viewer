@@ -4,6 +4,8 @@ import SwiftUI
 
 struct ReplicaRenderer: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiate
+    @Environment(\.colorSchemeContrast) private var contrast
     let replica: ReplicaPage
     let transform: CGAffineTransform
     let selection: SelectionProjection
@@ -14,7 +16,8 @@ struct ReplicaRenderer: View {
         // 仅为可见阅读区创建画布，放大时重绘矢量字形。
         Canvas { context, _ in
             context.withCGContext { cg in
-                replica.draw(in: cg, transform: transform, colorScheme: scheme, selection: selection, crop: crop)
+                replica.draw(in: cg, transform: transform, colorScheme: scheme, selection: selection, crop: crop,
+                             enhanced: contrast == .increased, differentiate: differentiate)
             }
         }
     }
@@ -23,7 +26,8 @@ struct ReplicaRenderer: View {
 extension ReplicaPage {
     nonisolated func draw(
         in context: CGContext, transform: CGAffineTransform, colorScheme: ColorScheme,
-        selection: SelectionProjection = SelectionProjection(), crop: CorrectionCrop? = nil
+        selection: SelectionProjection = SelectionProjection(), crop: CorrectionCrop? = nil,
+        enhanced: Bool = false, differentiate: Bool = false
     ) {
         guard transform.a > 0 else { return }
         context.saveGState()
@@ -31,7 +35,7 @@ extension ReplicaPage {
         context.concatenate(transform)
         context.clip(to: ReplicaPaper.page)
         let dark = colorScheme == .dark
-        let ink = dark ? DarkReaderPalette.ink : CGColor(gray: 0.13, alpha: 1)
+        let ink = enhanced ? CGColor(gray: dark ? 1 : 0, alpha: 1) : (dark ? DarkReaderPalette.ink : CGColor(gray: 0.13, alpha: 1))
         if dark {
             context.setFillColor(DarkReaderPalette.paper)
         } else {
@@ -45,7 +49,7 @@ extension ReplicaPage {
         }
         // 实心底色必须先于书名框、圈线和字形绘制，合字共用同一格。
         if !selection.replicaMarks.isEmpty {
-            context.setFillColor(SelectionPalette.mark)
+            context.setFillColor(dark ? SelectionPalette.darkMark : SelectionPalette.mark)
             context.addPath(selection.replicaMarks.cgPath)
             context.fillPath()
         }
@@ -53,6 +57,15 @@ extension ReplicaPage {
             context.setFillColor(SelectionPalette.background)
             context.addPath(selection.replica.path.cgPath)
             context.fillPath()
+        }
+        if (differentiate || enhanced) && selection.searchHit {
+            context.saveGState()
+            context.setStrokeColor(ink)
+            context.setLineWidth(1.5 / transform.a)
+            context.setLineDash(phase: 0, lengths: [3 / transform.a, 2 / transform.a])
+            context.addPath(selection.replicaMarks.cgPath)
+            context.strokePath()
+            context.restoreGState()
         }
         context.setStrokeColor(ink)
         context.setFillColor(ink)

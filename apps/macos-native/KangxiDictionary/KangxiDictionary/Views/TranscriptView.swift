@@ -5,6 +5,8 @@ import SwiftUI
 /// 只给滚动视图衬底，切换外观或键盘焦点时不改变正文的可用宽高。
 struct TranscriptPanel: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
     @FocusState private var focused: Bool
 
     func body(content: Content) -> some View {
@@ -13,9 +15,11 @@ struct TranscriptPanel: ViewModifier {
             .background {
                 if colorScheme == .dark {
                     let border = focused ? DarkReaderPalette.focusedBorder : DarkReaderPalette.border
+                    let strong = contrast == .increased
                     RoundedRectangle(cornerRadius: 18)
-                        .fill(Color(cgColor: DarkReaderPalette.glass))
-                        .strokeBorder(Color(cgColor: border), lineWidth: 1)
+                        .fill(Color(cgColor: reduceTransparency || strong ? DarkReaderPalette.opaquePanel : DarkReaderPalette.glass))
+                        .strokeBorder(strong ? (focused ? Color.accentColor : .secondary) : Color(cgColor: border),
+                                      lineWidth: strong ? 2 : 1)
                 }
             }
     }
@@ -23,6 +27,9 @@ struct TranscriptPanel: ViewModifier {
 
 /// 文本使用系统选区、查找栏和剪贴板。页内滚动独立于原图的像素缩放。
 struct TranscriptView: NSViewRepresentable {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiate
+    @Environment(\.colorSchemeContrast) private var contrast
     let id: UUID
     let transcript: Transcript
     let runs: [PreparedPage.FontRun]
@@ -44,6 +51,8 @@ struct TranscriptView: NSViewRepresentable {
         }
 
         var pageID: UUID?
+        var dark = false
+        var underlineMatches = false
         var pointSize: CGFloat = 0
         var turn: ((PageTurn) -> Void)?
         var session: SelectionController?
@@ -134,8 +143,8 @@ struct TranscriptView: NSViewRepresentable {
 
         // AppKit 会把失焦选区的系统背景改成灰色。用 TextKit 的临时绘制属性着色，
         // 使原图联动、拖选和窗口切换时颜色一致，不修改转写或粘贴板内容。
-        private func updateHighlight(_ current: ReaderSelection?, others: [NSRange], refreshed: Bool = false) {
-            guard refreshed || current != highlight || marks != others else { return }
+        private func updateHighlight(_ current: ReaderSelection?, others: [NSRange], refreshed: Bool = false, restyle: Bool = false) {
+            guard refreshed || restyle || current != highlight || marks != others else { return }
             let ink = NSColor(cgColor: SelectionPalette.ink)!
             let yellow = NSColor(cgColor: SelectionPalette.background)!
             guard let layout = textLayoutManager, let content = layout.textContentManager else {
@@ -157,14 +166,18 @@ struct TranscriptView: NSViewRepresentable {
                 for span in marks {
                     if let range = textRange(ReaderSelection(range: span)) {
                         layout.removeRenderingAttribute(.backgroundColor, for: range)
+                        layout.removeRenderingAttribute(.underlineStyle, for: range)
                     }
                 }
             }
             marks = others
-            let tint = NSColor(cgColor: SelectionPalette.mark)!
+            let tint = NSColor(cgColor: dark ? SelectionPalette.darkMark : SelectionPalette.mark)!
             for span in others {
                 if let range = textRange(ReaderSelection(range: span)) {
                     layout.addRenderingAttribute(.backgroundColor, value: tint, for: range)
+                    if underlineMatches {
+                        layout.addRenderingAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, for: range)
+                    }
                 }
             }
             highlight = current
@@ -173,7 +186,7 @@ struct TranscriptView: NSViewRepresentable {
             layout.addRenderingAttribute(.backgroundColor, value: current.caret ? Self.caretFill : yellow, for: range)
         }
 
-        func synchronize(_ controller: SelectionController, refreshed: Bool) {
+        func synchronize(_ controller: SelectionController, refreshed: Bool, restyle: Bool = false) {
             let current = controller.value
             let request = controller.reveal
             guard tracking == nil || tracking !== controller else { return }
@@ -183,7 +196,7 @@ struct TranscriptView: NSViewRepresentable {
             if moved || (range.length > 0 && selectionAffinity != affinity) {
                 setSelectedRange(range, affinity: affinity, stillSelecting: false)
             }
-            updateHighlight(current, others: controller.projection.textMarks, refreshed: refreshed)
+            updateHighlight(current, others: controller.projection.textMarks, refreshed: refreshed, restyle: restyle)
             let newRequest = lastReveal != request?.id
             lastReveal = request?.id
             guard let current, refreshed || newRequest else { return }
@@ -251,15 +264,15 @@ struct TranscriptView: NSViewRepresentable {
         @objc private func clearSelection(_ sender: Any?) { session?.clear() }
 
         override func keyDown(with event: NSEvent) {
-            if let turn, event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty {
-                switch event.specialKey {
-                case .pageDown: turn(.next); return
-                case .pageUp: turn(.previous); return
-                case .leftArrow: moveLeft(nil); return
-                case .rightArrow: moveRight(nil); return
-                default: break
-                }
-                if event.keyCode == 53, session?.value != nil { session?.clear(); return }
+            guard !hasMarkedText() else { super.keyDown(with: event); return }
+            if let turn, let direction = PageTurn(specialKey: event.specialKey, flags: event.modifierFlags, inTranscript: true) {
+                turn(direction)
+                return
+            }
+            if event.keyCode == 53, event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+               session?.value != nil {
+                session?.clear()
+                return
             }
             super.keyDown(with: event)
         }
@@ -286,6 +299,7 @@ struct TranscriptView: NSViewRepresentable {
         view.textContainer?.widthTracksTextView = true
         view.textContainerInset = CGSize(width: 20, height: 18)
         view.setAccessibilityLabel("本页纯文本")
+        view.setAccessibilityIdentifier("reader.text")
         scroll.documentView = view
         return scroll
     }
@@ -301,8 +315,12 @@ struct TranscriptView: NSViewRepresentable {
         view.applying = true
         defer { view.applying = false }
         let changed = view.pageID != id
+        let underline = differentiate || contrast == .increased
+        let restyle = view.dark != (scheme == .dark) || view.underlineMatches != underline
+        view.dark = scheme == .dark
+        view.underlineMatches = underline
         guard changed || view.pointSize != fontSize else {
-            view.synchronize(selection, refreshed: false)
+            view.synchronize(selection, refreshed: false, restyle: restyle)
             return
         }
         let style = NSMutableParagraphStyle()

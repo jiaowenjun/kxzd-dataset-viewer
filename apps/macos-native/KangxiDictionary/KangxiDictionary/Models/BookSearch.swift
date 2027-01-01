@@ -154,6 +154,8 @@ nonisolated struct BookSearchIndex: Sendable {
     }
 
     func search(_ term: [UInt16]) throws -> SearchResults {
+        let finish = ReaderMetrics.begin("FullTextSearch")
+        defer { finish() }
         var result = SearchResults()
         var i = 0
         var last: Int?

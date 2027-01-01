@@ -11,7 +11,9 @@ nonisolated struct LibraryInventory: Sendable {
     let warning: String?
 
     static func inspect(_ root: URL, discover: Bool = false) async throws -> Self {
-        try await DatasetService.withAccess(to: root) {
+        let finish = ReaderMetrics.begin("InspectLibrary")
+        defer { finish() }
+        return try await DatasetService.withAccess(to: root) {
             try LibraryDisk.validateRoot(root)
             if FileManager.default.fileExists(atPath: root.appending(path: DatasetTransaction.journal).path) {
                 let lock = try LibraryDisk.lock(root)

@@ -1,6 +1,6 @@
 # 康熙字典 · macOS 原生客户端
 
-**第 15 步六个阶段已实现，待 Xcode 构建、完整测试和实机验收。** 先用 ⌘O 验证离线阅读，再按 ⇧⌘D 选择测试目录。参见[下载更新勘误与阅读链接验收清单](#下载更新勘误与阅读链接验收清单)。应用更新还需原生发布源与公钥。随后复测[全文检索](#全文检索验收清单)、[选区](#选区验收清单)、[深色阅读](#深色阅读)、[阅读模式](#阅读模式验收清单)、[图层](#线框验收清单)、[缩放](#缩放与恢复验收清单)和[翻页](#实机验收清单)。
+**第 16 步已完成本地实现和三分集回归，待 Xcode 实机验收、全量数据回归及正式分发验证。** 参见[第 16 步验收清单](#第-16-步验收清单)。 先用 ⌘O 验证离线阅读，再按 ⇧⌘D 选择测试目录。参见[下载更新勘误与阅读链接验收清单](#下载更新勘误与阅读链接验收清单)。应用更新还需原生发布源与公钥。随后复测[全文检索](#全文检索验收清单)、[选区](#选区验收清单)、[深色阅读](#深色阅读)、[阅读模式](#阅读模式验收清单)、[图层](#线框验收清单)、[缩放](#缩放与恢复验收清单)和[翻页](#实机验收清单)。
 
 本目录是从 Xcode 的 macOS App 模板开始搭建的 **KangxiDictionary**。用 SwiftUI 实现原生窗口、菜单和阅读界面，交互参考 macOS 的 Liquid Glass 风格与 Apple 人机交互规范。阅读功能对标 [Tauri 桌面端](../dataset-desktop/README.md)，首页 iframe 不在计划内。[KangxiReader](../dataset-macos/README.md) 是另一套可参考的实现，两套工程独立构建。
 
@@ -23,7 +23,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 
 原图和标注需要单独准备。挂载存放 [kxzd-ocr-dataset](https://github.com/jiaowenjun/kxzd-ocr-dataset) 的移动盘，或使用另一份本地副本。版本参见 [dataset.lock.json](../../dataset.lock.json)。若沿用原工作盘，根目录为 `/Volumes/GujiOCR-Work/kxzd-ocr-dataset/repo`。换盘后检查符号链接和下列文件是否可读。
 
-也可直接选择 Tauri 下载器使用的目录。当前换机时核对的是 `~/Library/Application Support/ink.weimo.kxzd-dataset/modelscope/65d464d8`，已安装 v0.0.8 的「子集」和「補遺」。其他机器以下载器显示的实际目录为准。⌘O 只读打开，不自动下载。写入前请在 ⇧⌘D 下载管理器中单独选择目录。没有本地数据时也可在空白窗口点击「在线阅读」。
+也可直接选择 Tauri 下载器使用的目录。当前换机时核对的是 `~/Library/Application Support/ink.weimo.kxzd-dataset/modelscope/65d464d8`，已安装 v0.0.8 的「子集」「丑集」「補遺」及配套字体，共 1,214 个可读页。其他机器以下载器显示的实际目录为准。⌘O 只读打开，不自动下载。写入前请在 ⇧⌘D 下载管理器中单独选择目录。没有本地数据时也可在空白窗口点击「在线阅读」。
 
 在 Xcode 按 ⌘R，首次运行、从旧版升级或换机后按 ⌘O 或点击右上角的文件夹按钮，选择**包含 `data/catalog.json` 的根目录**。可在文件选择器按 ⇧⌘G 输入路径。旧版只保存了目录路径的摘要和阅读进度，需要重新授权一次。之后每次启动时，首个窗口自动打开上次成功选择的数据集并恢复阅读进度。⌘N 新窗口保留独立的选择入口。无需启动 Web 服务。
 
@@ -49,7 +49,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 
 ### 3. 复跑单元测试
 
-在 Xcode 按 ⌘U 即可运行测试。单元测试目标共 177 个测试，包含[下载清单与重试](KangxiDictionary/KangxiDictionaryTests/DownloadTests.swift)、[下载事务、续传与在线缓存](KangxiDictionary/KangxiDictionaryTests/DatasetTransactionTests.swift)、[阅读链接与应用更新](KangxiDictionary/KangxiDictionaryTests/ReaderLinkTests.swift)、[分集索引与全文检索](KangxiDictionary/KangxiDictionaryTests/BookSearchTests.swift)、[读序选字、定位与勘误](KangxiDictionary/KangxiDictionaryTests/ReaderSelectionTests.swift)、[复制规则](KangxiDictionary/KangxiDictionaryTests/SelectionTextTests.swift)、[复刻、纯文本及对照](KangxiDictionary/KangxiDictionaryTests/ReaderTests.swift)、[标注图层与坐标映射](KangxiDictionary/KangxiDictionaryTests/AnnotationTests.swift)、[目录授权与恢复](KangxiDictionary/KangxiDictionaryTests/DatasetSourceTests.swift)、[目录、原图和布局](KangxiDictionary/KangxiDictionaryTests/KangxiDictionaryTests.swift)、[翻页、跳页和悬浮控件](KangxiDictionary/KangxiDictionaryTests/ReadingPositionTests.swift)以及[缩放、版框与恢复](KangxiDictionary/KangxiDictionaryTests/ScanViewportTests.swift)，无需安装真实数据集。若只想运行单元测试，可在 Viewer 仓库根目录使用下列命令。它只为当前命令指定完整的 Xcode，适用于默认开发工具仍指向 Command Line Tools 的机器。
+在 Xcode 按 ⌘U 即可运行测试。单元测试目标共 196 个测试，包含[键盘、辅助功能、外观和大数据集](KangxiDictionary/KangxiDictionaryTests/ReaderRegressionTests.swift)、[离线恢复](KangxiDictionary/KangxiDictionaryTests/OfflineRecoveryTests.swift)、[分发配置](KangxiDictionary/KangxiDictionaryTests/DistributionValidationTests.swift)、[下载清单与重试](KangxiDictionary/KangxiDictionaryTests/DownloadTests.swift)、[下载事务、续传与在线缓存](KangxiDictionary/KangxiDictionaryTests/DatasetTransactionTests.swift)、[阅读链接与应用更新](KangxiDictionary/KangxiDictionaryTests/ReaderLinkTests.swift)、[分集索引与全文检索](KangxiDictionary/KangxiDictionaryTests/BookSearchTests.swift)、[读序选字、定位与勘误](KangxiDictionary/KangxiDictionaryTests/ReaderSelectionTests.swift)、[复制规则](KangxiDictionary/KangxiDictionaryTests/SelectionTextTests.swift)、[复刻、纯文本及对照](KangxiDictionary/KangxiDictionaryTests/ReaderTests.swift)、[标注图层与坐标映射](KangxiDictionary/KangxiDictionaryTests/AnnotationTests.swift)、[目录授权与恢复](KangxiDictionary/KangxiDictionaryTests/DatasetSourceTests.swift)、[目录、原图和布局](KangxiDictionary/KangxiDictionaryTests/KangxiDictionaryTests.swift)、[翻页、跳页和悬浮控件](KangxiDictionary/KangxiDictionaryTests/ReadingPositionTests.swift)以及[缩放、版框与恢复](KangxiDictionary/KangxiDictionaryTests/ScanViewportTests.swift)，无需安装真实数据集。若只想运行单元测试，可在 Viewer 仓库根目录使用下列命令。它只为当前命令指定完整的 Xcode，适用于默认开发工具仍指向 Command Line Tools 的机器。
 
 以下路径遵循仓库的外置工作卷规范。先运行 `df -h /Volumes/WD-2T/kxzd-workdir/kxzd-dataset-viewer/{tmp,var}`，确认两个目录均位于已挂载的外置卷。如果换了卷名，请同步调整检查路径和 `work`。
 
@@ -69,6 +69,8 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 ```
 
 ## 当前进度与换机验收
+
+**第 16 步的检查记录**　Xcode 27.3 工具链，部署目标 macOS 27.2。应用 Debug 及 Release、应用合并单元测试、UI 测试源码类型检查通过，Debug 另通过 Swift 中间代码生成检查。新增 19 个 Swift 单元测试，替换 UI 测试模板。Swift 解释器单独跑过 78 条内存断言，另有 6 个本地发布脚本测试通过。使用已有预编译模块，没有执行 Xcode 完整构建、⌘U 或 UI 审计。下文第 8～15 步中 748 页的记录使用当时的两包数据，当前三包结果见[第 16 步验收清单](#第-16-步验收清单)。
 
 **第 15 步的检查记录**　Xcode 27.3 工具链以 macOS 27.2 为目标，应用及合并测试源码通过 Swift 类型检查，Sparkle 部分使用 2.11.2 的实际头文件。新增 58 个单元测试。Swift 解释器运行 95 组内存检查，其中 43 组为本步新增，均通过。另用模拟响应验证 206 数据回调。读取远端发布卡片和内置 v0.0.8 清单，核对 14,539 个条目并解码三份旧版清单。只读校验本机「子集」「補遺」及配套资源共 1,938 个文件，无需替换。内存重建两集的正文和鱼尾索引，与桌面端四份索引逐项一致。离屏检查下载窗口和第 316 页勘误预览。未修改现有数据集、公开提交勘误或安装应用更新。以上不代替 ⌘U、签名构建及真实写盘测试。
 
@@ -113,7 +115,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 | 780 × 960 pt | 收起侧边栏后，原图避开左上角系统按钮。 |
 | 1920 × 1080 pt 全屏 | 已验证进入与退出全屏。侧边栏收起时，原图高 1072 pt。 |
 
-用完整的 v0.0.8 数据检查以下行为。若只安装了部分分集，数量和首个可读页会随之变化。原生下载器生成兼容桌面版的目录索引。当前原生侧栏打开时仍按标注整理目录。移动硬盘上可能需要等待，已显示的分集可以先选，程序会优先整理选中的分集。
+用完整的 v0.0.8 数据检查以下行为。若只安装了部分分集，数量和首个可读页会随之变化。原生下载器生成兼容桌面版的目录索引。原生侧栏优先读取有效的目录索引，缺失或失效时从标注整理目录。移动硬盘上可能需要等待，已显示的分集可以先选，程序会优先整理选中的分集。
 
 - [ ] 首次打开数据集后显示第 310 页。已有记录时恢复上次阅读页。后台整理目录时，进度占用侧边栏底部的独立区域。完成后应有 13 个分集包、6,774 个可读页。
 - [ ] 展开「子集 → 子集上」，依次选择「一部」「丨部」「亠部」，原图和侧边栏底部的页码应同步切换到第 312、330、374 页。快速切换后只显示最后选中的页。
@@ -121,7 +123,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 - [ ] 选择「備考總目」应显示第 7536 页。它和「補遺」共用一个分集包，因此 13 个包会生成 14 个顶层目录，共 62 卷、214 个部首。
 - [ ] 拖动窗口边缘，确认扫描图等比完整显示。缺图时应有说明，读取失败时可重试。用 ⌘O 选错目录时，保留上次成功打开的数据集。
 - [ ] 收起、展开侧边栏并缩窄窗口，检查顶部按钮是否避开书页。进入全屏，工具栏应自动隐藏，指针移到屏幕顶部时重新显示。
-- [ ] 在新 Mac 上确认 177 个单元测试全部通过。UI 测试仍是模板，窗口交互需手动检查。
+- [ ] 在新 Mac 上运行 196 个单元测试和 Debug UI 测试，记录结果。VoiceOver、全屏和多窗口交互仍需手动检查。
 
 ### 目录恢复验收清单
 
@@ -131,7 +133,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 
 ## 分步实现计划
 
-下一步先完成第 15 步实机验收，记录 Xcode 测试、授权、续传、目录切换、勘误和链接定位结果。随后进入第 16 步，验证辅助功能、离线与大数据量表现、签名公证、更新源和分发。
+下一步在 Xcode 验收第 15、16 步，记录授权、续传、勘误、阅读链接、窗口交互和辅助功能结果。外置盘就绪后跑完整数据集。正式签名、更新密钥和更新源就绪后再做分发演练。
 
 | 步骤 | 状态 | 目标 |
 | --- | --- | --- |
@@ -148,7 +150,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 | 13 | 已实现，待验收 | 按读序选字、跨列拖选、两种复制及选区定位。原图、复刻排版、纯文本联动，连续高亮选区内部的空格。 |
 | 14 | 已实现，待验收 | 按分集加载和缓存正文，支持跨列跨页检索、原生搜索浮层、结果定位与导航、三种视图多处高亮和右键搜索。 |
 | 15 | 已实现，待验收与发布配置 | 数据目录授权、原生下载和续传、在线补缺、差量更新与回滚、Sparkle 2、勘误和阅读链接。 |
-| 16 | 计划 | 完成键盘与辅助功能、深浅色、离线和大数据集回归，验证签名、打包及分发。 |
+| 16 | 本地实现及部分回归完成，待实机、全量与分发验收 | 完成键盘与辅助功能、深浅色、离线和大数据集回归，验证签名、打包及分发。 |
 
 ## 第 8 步 翻页与跳页
 
@@ -165,6 +167,7 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 | --- | --- |
 | 左箭头按钮、纸面焦点下的 ← 或 Page Down | 打开下一可读页 |
 | 右箭头按钮、纸面焦点下的 → 或 Page Up | 打开上一可读页 |
+| ⌥⌘G 或「阅读 → 跳至页码…」 | 唤出并聚焦页码框，全屏时也可使用 |
 | 编辑页码后按 Return | 按原书页码跳转。无效、空白或未安装的页码会提示原因，保持原页 |
 | 编辑时按 Esc 或移开焦点 | 放弃未提交的输入 |
 | 点击目录项 | 打开该项起始页。目录行尾始终显示起始页，侧边栏底部显示实际阅读页 |
@@ -175,12 +178,12 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 
 ### 实机验收清单
 
-本机两包数据共 748 个可读页，子集 421 页，補遺 327 页。已核对总目录和两个分集清单的摘要、页序、关键页鱼尾题名及抽样原图摘要。以下各项仍需在应用内验证。
+本机 v0.0.8 三包数据共 1,214 个可读页，子集 421 页，丑集 466 页，補遺 327 页。以下各项仍需在应用内验证。
 
 - [ ] 310 禁用上一页，7731 禁用下一页。只安装其他分集时按实际首末页禁用。
 - [ ] 312 ↔ 313 保持「一部」。在 313 再点「一部」回到 312。328 ↔ 330 跳过 329，并在「一部」和「丨部」之间切换。
 - [ ] 383 ↔ 398 跨到「子集中」卷首，7521 ↔ 7536 从「亥集補遺」切到「備考總目」。
-- [ ] 已安装丑集时 776 ↔ 792。当前两包数据应为 776 ↔ 7390，直接输入 792 应提示该页不可读。
+- [ ] 已安装丑集时 776 ↔ 792。当前三包还应核对 1292 ↔ 7390。仅安装子集和補遺时应为 776 ↔ 7390，直接输入 792 应提示该页不可读。
 - [ ] 输入空串、非数字、329 和越界页码，查看提示。试用 Return、Esc 和四个翻页键。焦点在页码框、目录筛选框或侧边栏时，保留各自按键行为。
 - [ ] 整理目录时跳到 313，等待目录补齐。连续翻页后立即反向，检查旧结果不会覆盖新页。用 ⌘N 打开第二个窗口，分别跳页，确认互不影响。
 - [ ] 普通窗口默认只显示页码胶囊。鼠标移入时两个圆形按钮向两侧分离，停稳后有清晰间隔，页码位置不变。缓慢移过两侧间隙时保持展开。移开约 300 毫秒后按钮融回中央，期间移回不应闪动。
@@ -457,7 +460,7 @@ AppKit 只读 `NSTextView` 支持原生拖选、⇧ 加方向键扩选、⌘A �
 
 ### 14.6 三种视图多处高亮与右键搜索
 
-原图、复刻排版和纯文本共享同一组选区。页内按读序高亮不重叠的匹配，第一处为主选区，其他位置用较浅的黄底。点击另一处命中即可切换主选区，复制只取当前选中的文字。合字共用字格，纸面上主选区优先，纯文本保留实际范围。原图普通拖动仍平移。
+原图、复刻排版和纯文本共享同一组选区。页内按读序高亮不重叠的匹配，第一处为主选区，其他位置用次级高亮。深色复刻和纯文本使用深赭底衬托浅色正文。点击另一处命中即可切换主选区，复制只取当前选中的文字。合字共用字格，纸面上主选区优先，纯文本保留实际范围。原图普通拖动仍平移。
 
 在三种视图选字后，右键选择「搜索所选文字」即可用选文检索。清空搜索框移除列表和导航，当前书页的选区仍可复制。在阅读区按 Esc、重新选取其他文字或换页可清除临时高亮。关闭窗口或更换数据集后不恢复查询。
 
@@ -540,6 +543,97 @@ AppKit 只读 `NSTextView` 支持原生拖选、⇧ 加方向键扩选、⌘A �
 - [ ] 第 400 页跨列选中「之交鬼神之會五行之秀氣也 又一人君也書呂𠛬一人有慶兆民」。在提交面板中标记「鬼」，核对「子集中·人部·人」在左侧自上而下显示，原图与复刻图等高、两侧描边一致，图下直接显示操作按钮。580 × 550 pt 面板离屏实测，位置文字改为竖排后，对比图高度由 379.5 pt 增至 409.5 pt。
 - [ ] 第 316 页选「韻」，在三种视图进入勘误预览，核对字头「七」和标记联动，点击取消。检查记录筛选、详情、定位和返回。公开提交只用于确有必要的勘误。
 - [ ] 用 ⇧⌘L 和 ⌘L 往返页码、反向选区和扩展区汉字。再用 `open 'kxzd://reader?page=316'` 检查冷启动和运行中定位，测试空白页、缺失分集、正文不符和非法链接。
+
+## 第 16 步验收清单
+
+### 16.1 键盘与焦点
+
+「阅读」菜单提供跳至页码、上一页、下一页和本页选区操作。⌥⌘G 先展开底部控件，再聚焦并选中页码。纸面使用 ← / Page Down 前进和 → / Page Up 后退。纯文本中的方向键、扩选和输入法编辑交给系统。对照分隔线获得键盘焦点后，左右键每次移动约 5%，回车等宽。
+
+- [ ] 普通窗口与全屏各试一次 ⌥⌘G，输入 312 并回车。用键盘翻到 313，检查目录仍为「一部」。输入 329 后取消提示，确认页码没有跳转。
+- [ ] 在目录筛选、页码编辑和 ⇧⌘F 中测试中文组字、方向键、Tab、⇧Tab、⌘A、⌘C 与 Esc。关闭搜索和勘误面板后恢复阅读区焦点。⌘N 新窗口单独验证，不应改变另一窗口的选区和阅读页。
+- [ ] 纯文本中左右键移动、⇧ 加方向键扩选，Page Up / Page Down 翻页。打开完全键盘控制，检查焦点环、工具栏、分隔线、翻页按钮和菜单操作。
+
+### 16.2 辅助功能
+
+[UI 测试](KangxiDictionary/KangxiDictionaryUITests/KangxiDictionaryUITests.swift)在 Debug 使用[内存样书](KangxiDictionary/KangxiDictionary/Services/ReaderSample.swift)，不依赖真实数据。测试进程跳过书签恢复、阅读偏好保存、自动下载和应用更新。样书仅供测试，不包含正式原图、字体或标注。3 个测试函数中外观测试分别运行浅色和深色，共 4 个用例。自动检查 5 种阅读模式，未过滤审计发现的问题。
+
+- [ ] 挂载外置工作盘并确认 Derived Data 及临时目录后，在 Xcode 选择 Debug、My Mac，按 ⌘U。在 Test Navigator 中确认单元测试和 UI 测试两个目标均有执行。命令行也可去掉上方命令的 `-only-testing:KangxiDictionaryTests`。
+- [ ] 用 VoiceOver 检查目录层级、起始页、展开状态、实际阅读位置、阅读模式、缩放、图层和下载进度。快速翻页只应播报已落定的页面，另一窗口不抢读。原图与复刻共用一份正文朗读，原图与纯文本对照保留原生文本导航。
+- [ ] 检查搜索命中总数、键盘当前行和跨页摘要。第 400 页打开勘误面板，确认位置竖排，字格读出实际文字、顺序和标记状态。取消即可，无需公开提交。
+
+参考 [Apple 辅助功能审计](https://developer.apple.com/documentation/accessibility/performing-accessibility-audits-for-your-app)。自动审计不能覆盖所有实际朗读和键盘行为。
+
+### 16.3 深浅色及显示辅助
+
+深色复刻及纯文本的次级命中使用 `#584621`，主选区保持黄底深棕字。开启「不用颜色区分」后，七个图层使用不同线型，次级命中使用虚线或下划线。增强对比度时加粗线框、提高复刻墨色对比度。降低透明度时深色文本面板改用实色。玻璃按钮仍使用系统样式。
+
+- [ ] 第 316 页检索「韻」，依次切换 ⌘2～⌘6，七层线框、主选区及次级命中不应错位。运行中切换深浅色，核对扫描图没有反色，文本选区和滚动位置保留。
+- [ ] 分别开启增强对比度、降低透明度、减少动态效果和不用颜色区分，检查阅读区、搜索、勘误、下载面板及翻页控件。
+- [ ] 宽窄窗口、隐藏侧栏和全屏分别复测 ⌘9。普通窗口保留底部避让，全屏版框上下对称。玻璃按钮在全屏离开后隐藏，获得焦点或启用 VoiceOver 时保持可用。
+
+### 16.4 离线及恢复
+
+⌘O 打开的只读目录和联网补缺保持独立。图片与标注有一方可用时保留可阅读内容。磁盘离线时提供接回或重新授权提示。勘误提交遇到断网会保留当前窗口内的选文和标记，超时或连接中断时提示先确认公开记录，避免重复。关闭面板不会保存草稿。
+
+- [ ] 在没有未完成的自动续传任务时断网，使用 ⌘O 重开并重启应用，验证目录、翻页、搜索、选字、复制和阅读链接定位。检查未主动启用联网补缺时没有按页下载。应用更新、续传及公开勘误服务单独验证。
+- [ ] 使用外置工作盘的可丢弃副本测试磁盘断开、书签失效、缺图、缺标注、损坏缓存、续传返回 206 或 200，以及更新中断后的事务恢复。不要删改唯一数据副本。勘误失败用 URLProtocol 模拟，无需发送线上测试记录。
+
+### 16.5 大数据集及性能
+
+[目录索引](KangxiDictionary/KangxiDictionary/Services/RegisterIndex.swift)优先读取已安装分集的 `.kxzd-reader/<集名>.registers.json`。检查安装状态、路径、文件类型、清单与标注修改时间、页序和标题。缺失、异常或过期时仍从标注并行读取，搜索索引与数据目录互不回写。索引新旧判断依赖文件时间，手工替换标注时不要保留旧时间戳。
+
+**本机只读回归，macOS 27.2，数据集 v0.0.8，子集、丑集、補遺及字体**
+
+| 检查 | 已观察到的结果 |
+| --- | --- |
+| 目录 | 220 + 237 + 164 条题名，全部与逐页标注一致。约 26 KiB 的题名索引可避免解析约 209 MiB 标注 |
+| 关键页 | 310 无上一页，7731 无下一页。312 ↔ 313、328 ↔ 330、776 ↔ 792、1292 ↔ 7390 通过数据层检查 |
+| 全部分集逐页读取 | 1,214 页均有可校验解码的原图、转写、复刻和配套字体，共 364,462 个字格。抽取 9 页进行浅色、深色及增强样式的 36 次离屏绘制 |
+| 正文 | 1,214 页索引，跳过 0 页。复用桌面索引和从标注重建比较，以下 5 个查询的总数和前 100 条内的页序一致 |
+| 查询 | 「萬物 廣韻」1 页，始于 312。「誠也中庸所以行之者一也」1 条，跨 312–313。「唐韻」620 页，「𠀤」849 页，「十五」59 页 |
+| 逐页计时 | Swift 解释器顺序调用 `loadPage(prepareText: true)`，中位约 81.3 ms，P95 约 111.7 ms。包括校验、解码和排版准备，不含屏幕绘制。解释器进程峰值含编译器开销，不作为应用内存基准 |
+| 合成压力测试 | 6,774 页分两组，页内命中 6,774 页，跨页命中 6,772 页，列表保留前 100 条。另验证连续往返翻页和过期请求丢弃 |
+
+- [ ] 全量实机验收仍需 v0.0.8 全部 13 个分集包、14 个顶级目录、62 卷、214 部、6,774 页。合成用例仅验证算法和规模。
+- [ ] 在 Xcode 用 Release 的 Profile 操作打开 Instruments，选择 Points of Interest 或 os_signpost 相关轨道，筛选 `Reader`。观察 `OpenDataset`、`BuildContents`、`LoadPage`、`SearchIndex`、`FullTextSearch` 和 `InspectLibrary`。计时不写正文、路径或查询词。
+- [ ] 分别记录冷启动、再次启动、首图可见、首次及重复检索的耗时。用相同机器和数据连续前后翻页，记录中位和 P95。使用 Time Profiler、Allocations 和 Leaks 检查 800% 缩放、七层叠加、双栏及多窗口下的主线程停顿、内存峰值和关闭窗口后的回落情况。
+
+### 16.6 签名、打包及分发
+
+原生版使用 `com.jwj.KangxiDictionary`，显示名称「康熙字典」，AppIcon 的 10 个规格沿用桌面端现有图标。保留现有版本号和签名团队。本地工具 [release.py](scripts/release.py) 使用 Python 3.9 及以上版本和完整 Xcode，独立于 Tauri 发布流程。它不上传公证或发布文件。
+
+在 `apps/macos-native` 下只读检查，`APP` 指向已构建的应用。现有旧 Debug 应用通过了本地签名、权限、Sparkle 2.11.2、XPC 和内嵌清单检查，`--release` 如期拒绝含调试权限的包。新版本仍需重新构建并复验。
+
+```sh
+python3 -B scripts/test_release.py
+python3 -B scripts/release.py check "$APP"
+python3 -B scripts/release.py check --release "$APP"
+```
+
+本机目前仅查到开发签名身份。未挂载外置工作盘，未填写原生更新源及 EdDSA 公钥。正式流程待具备 Developer ID Application 身份、团队、原生 HTTPS XML 源、对应钥匙串密钥和明确分发授权后执行。私钥和公证凭据不入库。
+
+1. 在干净的待发布提交上，使用 `security find-identity -vp codesigning` 核对完整签名身份。`WORK` 指向仓库外已挂载的外置工作目录。核对剩余空间及前一构建号，首次发布时 `PREVIOUS_BUILD` 可为 0。以下命令的配置仅作用于本次归档。
+
+```sh
+python3 -B scripts/release.py build --work "$WORK" \
+  --team "$TEAM" --identity "$IDENTITY" --version "$VERSION" \
+  --build "$BUILD" --previous-build "$PREVIOUS_BUILD" \
+  --feed "$FEED" --public-key "$PUBLIC_KEY" --mirror "$MIRROR"
+```
+
+2. 脚本执行 Release Archive、Developer ID 导出、嵌套签名与权限检查，创建带 Applications 快捷方式的 DMG 并签名。产物在 `$WORK/KangxiDictionary-$VERSION-$BUILD`，不覆盖同名目录。确认实际版本、签名和清单后再单独授权上传 Apple 公证。获得 Accepted 结果后给最终 DMG 装订公证票据，保留公证日志。
+3. 在相同提交和外置工作盘上指定 HTTPS 下载目录前缀，末尾带 `/`。只处理新建的单版本 `updates` 目录，先检查票据、Gatekeeper、只读挂载的应用和钥匙串公钥，再生成单版本 appcast，校验文件长度、版本、下载地址及 EdDSA 签名。保存 `SHA256SUMS`、`commit.txt` 和 `dataset.lock.json`。若维护已有多版本源，需单独合并和复核历史，不能直接覆盖生产源。
+
+```sh
+python3 -B scripts/release.py finalize \
+  --work "$WORK/KangxiDictionary-$VERSION-$BUILD" --prefix "$DOWNLOAD_PREFIX"
+```
+
+- [ ] 在干净的 macOS 27.2+ 环境验证隔离属性、Gatekeeper、离线首次启动、⌘O 授权、重启和 `kxzd://` 唤起。
+- [ ] 私有测试源用两个递增构建号验证 Sparkle 升级、错误签名拒绝、重启只提示一次、原目录授权及阅读偏好保留。正式分发仍需单独确认。
+
+参考 [Apple 打包指南](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution)、[Apple 公证流程](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)、[Sparkle 发布工具](https://sparkle-project.org/documentation/)及[沙盒配置](https://sparkle-project.org/documentation/sandboxing/)。
 
 ## 代码定位
 

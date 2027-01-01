@@ -75,7 +75,7 @@ struct CorrectionSidebar: View {
                 Button("刷新", systemImage: "arrow.clockwise") { list.revision = UUID() }
                     .labelStyle(.iconOnly).disabled(list.loading)
             }.padding(.horizontal, 12)
-            if list.loading { ProgressView().controlSize(.small) }
+            if list.loading { ProgressView().controlSize(.small).accessibilityLabel("正在读取公开勘误") }
             if let error = list.error { Text(error).foregroundStyle(.secondary).padding(.horizontal) }
             List(items, id: \.id) { record in
                 Button { list.selected = record } label: {
@@ -146,6 +146,7 @@ private struct ProofComparison: View {
     let replica: ReplicaPage
     let before: ReplicaPage?
     let crop: CorrectionCrop
+    let transcript: NSString
     let marked: Set<String>
     let toggle: ((String) -> Void)?
 
@@ -165,13 +166,13 @@ private struct ProofComparison: View {
                     ProofLocation(title: title, fonts: fonts, availableHeight: availableHeight)
                         .padding(.top, 20) // 对齐图像中心，避开上方图注。
                 }
-                ProofCrop(image: image, replica: nil, crop: crop, marked: marked, toggle: toggle,
+                ProofCrop(image: image, replica: nil, crop: crop, transcript: transcript, marked: marked, toggle: toggle,
                           caption: "原图", height: height)
                 if let before {
-                    ProofCrop(image: nil, replica: before, crop: crop, marked: marked, toggle: nil,
-                              caption: "修订前", height: height)
+                    ProofCrop(image: nil, replica: before, crop: crop, transcript: transcript, marked: marked, toggle: nil,
+                              caption: "修订前", height: height, priorVersion: true)
                 }
-                ProofCrop(image: nil, replica: replica, crop: crop, marked: marked, toggle: toggle,
+                ProofCrop(image: nil, replica: replica, crop: crop, transcript: transcript, marked: marked, toggle: toggle,
                           caption: before == nil ? "复刻排版" : "修订后", height: height)
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
@@ -183,10 +184,12 @@ private struct ProofCrop: View {
     let image: CGImage?
     let replica: ReplicaPage?
     let crop: CorrectionCrop
+    let transcript: NSString
     let marked: Set<String>
     let toggle: ((String) -> Void)?
     let caption: String
     let height: CGFloat
+    var priorVersion = false
 
     var body: some View {
         let side: SelectionPaper = image == nil ? .replica : .scan
@@ -225,7 +228,7 @@ private struct ProofCrop: View {
                 } else if let replica {
                     ReplicaRenderer(replica: replica, transform: transform, selection: SelectionProjection(), crop: crop)
                 }
-                ForEach(crop.cells, id: \.id) { cell in
+                ForEach(Array(crop.cells.enumerated()), id: \.element.id) { index, cell in
                     if !cell.box(on: side).isEmpty {
                         let box = cell.box(on: side).applying(transform)
                         let outline = Path { path in
@@ -241,7 +244,10 @@ private struct ProofCrop: View {
                             outline.fill(.clear).frame(width: box.width, height: box.height).contentShape(outline)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("字格 \(cell.id)")
+                        .focusable(toggle != nil && (side == .replica || cell.replicaBox.isEmpty))
+                        .accessibilityLabel(Text(ReaderAccessibility.cell(index, range: cell.range, in: transcript)))
+                        .accessibilityHint(toggle == nil ? "" : "切换重点标记")
+                        .accessibilityHidden((side == .scan && !cell.replicaBox.isEmpty) || priorVersion)
                         .accessibilityValue(selected ? "已标记" : "未标记")
                         .disabled(toggle == nil)
                         .overlay {
@@ -273,6 +279,7 @@ struct CorrectionDialog: View {
     @State private var before: ReplicaPage?
     @State private var crop: CorrectionCrop?
     @State private var document: PageDocument?
+    @State private var submitting = false
     @State private var busy = true
     @State private var sent = false
     @State private var error: String?
@@ -287,12 +294,12 @@ struct CorrectionDialog: View {
             }
             if let image, let prepared, let replica = prepared.replica, let crop {
                 ProofComparison(location: location, fonts: prepared.fonts, image: image, replica: replica,
-                                before: before, crop: crop, marked: marked, toggle: handler)
+                                before: before, crop: crop, transcript: (document?.transcript?.text ?? "") as NSString, marked: marked, toggle: handler)
                     .frame(minHeight: 220)
                 if crop.cells.contains(where: { $0.scanBox.isNull }) {
                     Label("部分字格缺少原图坐标", systemImage: "exclamationmark.triangle")
                 }
-            } else if busy { ProgressView().frame(maxWidth: .infinity, minHeight: 140) }
+            } else if busy { ProgressView("正在准备对比图…").frame(maxWidth: .infinity, minHeight: 140) }
             if !request.draft {
                 if let original = record.original, original != record.selectedText {
                     Text("原文　" + original).lineLimit(3).textSelection(.enabled)
@@ -302,7 +309,7 @@ struct CorrectionDialog: View {
                 }
                 .frame(maxHeight: 78)
             }
-            if let error { Text(error).foregroundStyle(.orange) }
+            if let error { Label(error, systemImage: "exclamationmark.triangle") }
             HStack {
                 if !request.draft { Text(record.resolvedAt ?? record.submittedAt ?? "").foregroundStyle(.secondary) }
                 if let id = record.id {
@@ -312,7 +319,7 @@ struct CorrectionDialog: View {
                 }
                 Spacer()
                 Button(request.draft && !sent ? "取消" : "关闭") { dismiss() }
-                    .keyboardShortcut(.cancelAction).disabled(busy && document != nil)
+                    .keyboardShortcut(.cancelAction).disabled(submitting)
                 if request.draft {
                     Button(sent ? "已提交" : "公开提交") { submit() }
                         .buttonStyle(.glassProminent).disabled(busy || sent || document == nil)
@@ -324,7 +331,7 @@ struct CorrectionDialog: View {
         }
         .padding(22)
         .frame(minWidth: 580, idealWidth: before == nil ? 710 : 850, minHeight: 510, idealHeight: 550)
-        .interactiveDismissDisabled(busy && document != nil)
+        .interactiveDismissDisabled(submitting)
         .task(id: request.id) { await load() }
     }
 
@@ -362,13 +369,13 @@ struct CorrectionDialog: View {
             crop = bounds
             image = scanCrop
             self.prepared = prepared
+            document = doc
             if request.draft {
                 location.headword = await CorrectionHeadword.find(doc, selection: selection, book: request.book, page: record.page)
             } else if record.status == "resolved", let original = record.original, original != record.selectedText {
                 let values = record.restoredText(in: text, cells: cells, original: original)
                 before = ReplicaPage(layout: layout, fonts: prepared.fonts, replacements: values)
             }
-            document = doc
         } catch { self.error = error.localizedDescription }
     }
 
@@ -377,9 +384,10 @@ struct CorrectionDialog: View {
               let input = CorrectionRecord(page: request.record.page, selection: range, document: document,
                                            marked: marked, location: location) else { return }
         busy = true
+        submitting = true
         error = nil
         Task {
-            defer { busy = false }
+            defer { busy = false; submitting = false }
             do {
                 try await CorrectionService().submit(input)
                 sent = true
