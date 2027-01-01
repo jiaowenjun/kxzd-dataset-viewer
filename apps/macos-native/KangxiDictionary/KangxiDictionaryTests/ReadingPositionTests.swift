@@ -270,6 +270,51 @@ struct ReadingPositionTests {
         #expect(first.target == 7536)
     }
 
+    @Test func turningOffSupplementationRestoresTheLastLocalPageAndZoom() throws {
+        let local = try book(includeChou: false)
+        let combined = try book()
+        var position = try #require(ReadingPosition(dataset: combined, restoring: 776))
+        let page = LoadedPage(image: nil, document: nil, imageError: nil)
+        let first = try #require(position.request)
+        position.finish(first, with: .loaded(page))
+        let saved = ScanSettings(zoom: .custom(1.5), progress: CGPoint(x: 0.4, y: 0.6))
+        var progress = OfflineReadingProgress()
+        position.turn(.next)
+        #expect(position.page == 776 && position.target == 792)
+        #expect(OfflineReadingProgress.bookmarkRoot(for: position, local: local) == local.root)
+        progress.remember(position, settings: saved, local: local)
+        let next = try #require(position.request)
+        position.finish(next, with: .loaded(page))
+        let remote = ReadingBookmark(page: position.page, settings: ScanSettings(zoom: .custom(3)))
+        progress.remember(position, settings: remote.settings, local: local)
+        #expect(OfflineReadingProgress.bookmarkRoot(for: position, local: local) == nil)
+        #expect(OfflineReadingProgress.bookmarkRoot(for: position, local: nil) == combined.root)
+        #expect(progress.restore(in: local, current: remote) == ReadingBookmark(page: 776, settings: saved))
+        #expect(progress.restore(in: combined, current: remote) == remote)
+    }
+
+    @Test func offlineFallbackIsPerWindowAndIgnoresFailedLoads() throws {
+        let local = try book(includeChou: false)
+        let remote = ReadingBookmark(page: 792, settings: ScanSettings())
+        var other = OfflineReadingProgress()
+        for number in [312, 776] {
+            var current = try #require(ReadingPosition(dataset: local, restoring: number))
+            let request = try #require(current.request)
+            let page = LoadedPage(image: nil, document: nil, imageError: nil)
+            current.finish(request, with: .loaded(page))
+            var window = OfflineReadingProgress()
+            window.remember(current, settings: ScanSettings(zoom: .frame), local: local)
+            current.turn(.previous)
+            let failed = try #require(current.request)
+            current.finish(failed, with: .failed("磁盘离线"))
+            window.remember(current, settings: ScanSettings(), local: local)
+            #expect(window.restore(in: local, current: remote)?.page == number)
+            if number == 312 { other = window }
+            else { #expect(other.restore(in: local, current: remote)?.page == 312) }
+        }
+        #expect(OfflineReadingProgress().restore(in: local, current: remote) == nil)
+    }
+
     @Test func restoreStartsAtExactReadablePageOrFirstAvailablePage() throws {
         let dataset = try book(includeChou: false)
         let restored = try #require(ReadingPosition(dataset: dataset, restoring: 313))

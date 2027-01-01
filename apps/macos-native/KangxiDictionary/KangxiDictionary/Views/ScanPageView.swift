@@ -13,7 +13,7 @@ struct ScanPageView: View {
     let searchNavigation: Bool
     let turn: (PageTurn) -> Void
     let fullScreen: Bool
-    let root: URL
+    let bookmarkRoot: URL?
     let focusReader: () -> Void
     let retry: () -> Void
     @Environment(\.scenePhase) private var phase
@@ -39,7 +39,7 @@ struct ScanPageView: View {
             if !showingLayers { outlines.preview = nil }
         }
         .onChange(of: settings) {
-            guard case .loaded = scan else { return }
+            guard case .loaded = scan, bookmarkRoot != nil else { return }
             pending = ReadingBookmark(page: page, settings: settings)
         }
         .task(id: pending) {
@@ -58,8 +58,8 @@ struct ScanPageView: View {
     }
 
     private func savePending() {
-        guard let pending, pending.page == page else { return }
-        pending.save(for: root)
+        guard let pending, pending.page == page, let bookmarkRoot else { return }
+        pending.save(for: bookmarkRoot)
         self.pending = nil
     }
 

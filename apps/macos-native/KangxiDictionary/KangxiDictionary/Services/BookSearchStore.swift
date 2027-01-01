@@ -16,7 +16,7 @@ actor BookSearchStore {
         let finish = ReaderMetrics.begin("SearchIndex")
         defer { finish() }
         #if DEBUG
-        if ReaderSample.active && dataset.root == ReaderSample.root { return ReaderSample.index() }
+        if ReaderSample.active && dataset.root == ReaderSample.root { return ReaderSample.index(for: dataset) }
         #endif
         let granted = dataset.root.startAccessingSecurityScopedResource()
         defer { if granted { dataset.root.stopAccessingSecurityScopedResource() } }

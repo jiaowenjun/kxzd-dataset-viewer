@@ -64,6 +64,9 @@ actor OnlineResources {
 
     @concurrent
     static func open(local: LocalDataset?) async throws -> LocalDataset {
+        #if DEBUG
+        if ReaderSample.active { return ReaderSample.book(online: true) }
+        #endif
         let manifest: DownloadManifest
         if let local {
             manifest = try await DatasetService.withAccess(to: local.root) {

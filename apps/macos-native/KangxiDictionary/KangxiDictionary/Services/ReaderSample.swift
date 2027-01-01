@@ -13,9 +13,10 @@ nonisolated enum ReaderSample {
     static let pages = [310, 312, 313, 328, 330, 776, 792, 7731]
     static let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
 
-    static func book() -> LocalDataset {
+    static func book(online: Bool = false) -> LocalDataset {
         let groups = [("子集", Array(pages.prefix(6))), ("丑集", [792]), ("補遺", [7731])]
-        let collections = groups.enumerated().map { index, group in
+        let partial = !online && ProcessInfo.processInfo.environment["KXZD_UI_PARTIAL"] == "1"
+        let collections = groups.prefix(partial ? 1 : groups.count).enumerated().map { index, group in
             let (name, numbers) = group
             let volume = Volume(id: name, name: name, order: index, manifest: name + "/manifest.json")
             let entries = numbers.map {
@@ -25,11 +26,19 @@ nonisolated enum ReaderSample {
             return LocalCollection(volume: volume, folder: root.appending(path: name), pages: entries,
                                    withoutAnnotation: [], blankPages: index == 0 ? [329] : [])
         }
-        return LocalDataset(root: root, collections: collections, skipped: [])
+        var dataset = LocalDataset(root: root, collections: collections, skipped: groups.dropFirst(collections.count).map(\.0))
+        if online {
+            // 补缺只更换样书页目。没有可下载的文件，原图与索引仍来自内存。
+            let manifest = DownloadManifest(version: "sample", revision: "sample", base: "", files: [])
+            dataset.online = OnlineResources(manifest: manifest, directory: root)
+        }
+        return dataset
     }
 
-    static func index() -> BookSearchIndex {
-        BookSearchIndex(collections: [pages.map { SearchLeaf(page: $0, text: "一二", register: nil) }])
+    static func index(for dataset: LocalDataset) -> BookSearchIndex {
+        BookSearchIndex(collections: dataset.collections.map { collection in
+            collection.pages.map { SearchLeaf(page: $0.page, text: "一二", register: nil) }
+        })
     }
 
     static func page(_ number: Int) -> LoadedPage? {
@@ -41,10 +50,13 @@ nonisolated enum ReaderSample {
         context.fill(CGRect(x: 0, y: 0, width: 200, height: 300))
         context.setFillColor(gray: 0.12, alpha: 1)
         for y in [273, 257, 249] { context.fill(CGRect(x: 161, y: y, width: 18, height: 2)) }
+        context.setStrokeColor(gray: 0.12, alpha: 1)
+        context.stroke(CGRect(x: 20, y: 44, width: 160, height: 240))
         let json = """
         {"schema_version":"kangxi-page-annotation/2.0","view_id":"original-scan",
          "page_id":"\(CorrectionRecord.identifier(number))","source":{"source_page":\(number)},
          "image":{"width":200,"height":300,"sha256":"sample","coordinate_system":"pixel-top-left","bbox_convention":"xyxy-half-open"},
+         "frame_annotation":{"coordinate_space":"original-image-pixels","bbox_xyxy":[20,16,180,256]},
          "page_layout":{"grid_profile":"kangxi-wuyingdian-v1"},
          "columns":[{"id":"C","class":"body-column","order":0,"grid_bbox":[14,0,16,24],"bbox_xyxy":[160,16,180,256]}],
          "cells":[{"id":"A","column_id":"C","empty":false,"glyph_id":"a","grid_bbox":[14,0,16,2],"bbox_xyxy":[160,16,180,36]},

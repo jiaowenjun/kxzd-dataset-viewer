@@ -47,7 +47,7 @@ nonisolated enum DatasetService {
 
     static func checkReadable(_ root: URL) throws {
         if FileManager.default.fileExists(atPath: root.appending(path: DatasetTransaction.journal).path) {
-            throw LibraryError("数据集正在切换版本。请稍后重试，或打开下载管理器恢复上次更新。")
+            throw LibraryError("数据集正在切换版本。请稍后重试，或打开「数据集管理」（⇧⌘D）恢复上次更新。")
         }
     }
 

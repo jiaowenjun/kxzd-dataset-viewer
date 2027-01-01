@@ -27,6 +27,7 @@ struct ContentView: View {
     @State private var fullScreen: Bool?
     @State private var slowRequest: ReadingPosition.Request?
     @FocusState private var readerFocused: Bool
+    @State private var focusAfterInstall = false
     @State private var requestingPage = false
     @State private var roots: [ContentsNode] = []
     @State private var indexing: String?
@@ -46,6 +47,7 @@ struct ContentView: View {
     @State private var linkInput = ""
     @State private var navigationError: String?
     @State private var offline: LocalDataset?
+    @State private var offlineProgress = OfflineReadingProgress()
     @State private var refreshing = false
     @State private var refreshAfterProof = false
     @State private var sidebarState = ReaderSidebarState(defaults: ReaderSample.isolated ? nil : .standard)
@@ -166,8 +168,15 @@ struct ContentView: View {
             else if let dataset { await buildContents(for: dataset) }
         }
         .task(id: reading?.request) {
-            guard let request = reading?.request, let dataset else { return }
-            await loadPage(request, in: dataset)
+            if let request = reading?.request, let dataset {
+                await loadPage(request, in: dataset)
+            } else if focusAfterInstall {
+                // 切换数据源会移除旧纸面。等新页挂载后再把翻页键交还给阅读区。
+                focusAfterInstall = false
+                if reading != nil, readerAvailable, !filterFocused, !requestingPage, !search.presented {
+                    readerFocused = true
+                }
+            }
         }
         .task(id: awaitingTypesetting?.id) {
             guard let current = awaitingTypesetting, let document = current.document, let dataset,
@@ -433,7 +442,8 @@ struct ContentView: View {
                 preferences: $preferences, selection: selection,
                 searchNavigation: !search.results.hits.isEmpty || returnLink != nil,
                 turn: { reading?.turn($0) }, fullScreen: fullScreen == true,
-                root: position.dataset.root, focusReader: { readerFocused = true },
+                bookmarkRoot: OfflineReadingProgress.bookmarkRoot(for: position, local: offline),
+                focusReader: { readerFocused = true },
                 retry: { reading?.retry() }
             )
             .contentShape(Rectangle())
@@ -480,6 +490,9 @@ struct ContentView: View {
             result = .failed(error.localizedDescription)
         }
         guard !Task.isCancelled, dataset?.id == book.id, reading?.request == request else { return }
+        if let reading, book.online != nil {
+            offlineProgress.remember(reading, settings: scanSettings, local: offline)
+        }
         if reading?.page != request.page, scanSettings.zoom == .frame {
             // 版框的位置因页而异。手动缩放时则沿用上页的相对滚动位置。
             scanSettings.progress = nil
@@ -506,7 +519,9 @@ struct ContentView: View {
                 else { navigationError = "页面内容与链接不一致，未选中任何文字。" }
             }
             selection = session
-            ReadingBookmark(page: request.page, settings: scanSettings).save(for: book.root)
+            if let reading, let root = OfflineReadingProgress.bookmarkRoot(for: reading, local: offline) {
+                ReadingBookmark(page: request.page, settings: scanSettings).save(for: root)
+            }
         } else {
             selection = SelectionController()
             if case .search = request.selectionTarget { search.invalidLocation = true }
@@ -563,7 +578,8 @@ struct ContentView: View {
         }
     }
 
-    private func install(_ loaded: LocalDataset, retain: Bool) {
+    private func install(_ loaded: LocalDataset, retain: Bool, focus: Bool = true) {
+        focusAfterInstall = focus
         roots = loaded.collections.compactMap { collection in
             guard let first = collection.pages.first else { return nil }
             return ContentsNode(level: .collection, title: collection.volume.name, page: first.page)
@@ -573,15 +589,21 @@ struct ContentView: View {
         requestingPage = false
         skippedAnnotations = 0
         indexing = "正在整理目录…"
-        let bookmark = ReaderSample.active ? nil : ReadingBookmark.load(for: loaded)
-        let restored = retain ? reading?.page : bookmark?.page
-        if !retain { scanSettings = bookmark?.settings ?? ScanSettings() }
+        let bookmark: ReadingBookmark?
+        if retain, let reading {
+            offlineProgress.remember(reading, settings: scanSettings, local: offline)
+            bookmark = offlineProgress.restore(in: loaded, current: ReadingBookmark(page: reading.page, settings: scanSettings))
+        } else {
+            offlineProgress = OfflineReadingProgress()
+            bookmark = ReaderSample.active ? nil : ReadingBookmark.load(for: loaded)
+        }
+        scanSettings = bookmark?.settings ?? ScanSettings()
         selection = SelectionController()
         search = BookSearchSession()
         proof = nil
         returnLink = nil
         outlines.preview = nil
-        reading = ReadingPosition(dataset: loaded, restoring: restored)
+        reading = ReadingPosition(dataset: loaded, restoring: bookmark?.page)
         if let pendingLink { follow(pendingLink) }
     }
 
@@ -664,8 +686,16 @@ struct ContentView: View {
     private func toggleOnline() {
         guard !isLoading else { return }
         if dataset?.online != nil {
-            if let offline { install(offline, retain: true) }
-            else { reading = nil; roots = []; selection = SelectionController(); search = BookSearchSession() }
+            if let offline {
+                install(offline, retain: true)
+            } else {
+                reading = nil
+                roots = []
+                selection = SelectionController()
+                search = BookSearchSession()
+                returnLink = nil
+                requestingPage = false
+            }
             return
         }
         isLoading = true
@@ -699,7 +729,7 @@ struct ContentView: View {
                         bookmarkFailed = bookmark == nil
                     }
                     offline = library
-                    install(combined, retain: dataset != nil)
+                    install(combined, retain: dataset != nil, focus: false)
                 } catch {
                     // 仅安装字体时还没有书页可读。
                     if dataset != nil && downloads.change?.id == event.id { navigationError = error.localizedDescription }

@@ -6,10 +6,11 @@ import XCUIAutomation
 /// 同一个应用只能有一个前台键盘焦点。每例重新启动独立样书，禁止依赖用户的书签和网络。
 @Suite(.serialized) @MainActor
 struct KangxiDictionaryUITests {
-    private func launch(dark: Bool = false) -> XCUIApplication {
+    private func launch(dark: Bool = false, partial: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["KXZD_UI_SAMPLE"] = "1"
         app.launchEnvironment["KXZD_UI_DARK"] = dark ? "1" : "0"
+        app.launchEnvironment["KXZD_UI_PARTIAL"] = partial ? "1" : "0"
         app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"]
         app.launch()
         return app
@@ -27,9 +28,14 @@ struct KangxiDictionaryUITests {
             try await Task.sleep(for: .milliseconds(50))
         }
         try #require(field.value as? String == String(page))
-        let scan = element("reader.scan", in: app)
-        try #require(scan.waitForExistence(timeout: 5))
-        try #require(scan.label.contains("第 \(page) 页"))
+        try expectScan(page, in: app)
+    }
+
+    // 全屏时页码会隐藏，多窗口时前台窗口也未必是查询结果中的第一个。
+    private func expectScan(_ page: Int, in app: XCUIApplication) throws {
+        let match = NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "reader.scan", "第 \(page) 页")
+        let scan = app.descendants(matching: .any).matching(match).firstMatch
+        try #require(scan.waitForExistence(timeout: 6))
     }
 
     private func jump(_ number: Int, in app: XCUIApplication) async throws {
@@ -129,6 +135,113 @@ struct KangxiDictionaryUITests {
         try #require(search.waitForNonExistence(timeout: 4))
         app.typeKey(.pageDown, modifierFlags: [])
         try await expectPage(312, in: app)
+    }
+
+    @Test func invalidJumpAndLastPageRespectKeyboardBoundaries() async throws {
+        let app = launch()
+        defer { app.terminate() }
+        try await expectPage(310, in: app)
+        app.typeKey("g", modifierFlags: [.command, .option])
+        try #require(element("reader.next", in: app).waitForExistence(timeout: 3))
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText("329")
+        app.typeKey(.return, modifierFlags: [])
+        let warning = app.staticTexts["无法跳页"]
+        try #require(warning.waitForExistence(timeout: 4))
+        app.typeKey(.escape, modifierFlags: [])
+        try #require(warning.waitForNonExistence(timeout: 4))
+        try expectScan(310, in: app)
+        try await jump(7731, in: app)
+        app.typeKey("g", modifierFlags: [.command, .option])
+        let next = element("reader.next", in: app)
+        try #require(next.waitForExistence(timeout: 3))
+        #expect(!next.isEnabled)
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey(.pageDown, modifierFlags: [])
+        app.typeKey(.pageUp, modifierFlags: [])
+        try await expectPage(792, in: app)
+    }
+
+    @Test func newWindowDoesNotChangeTheFirstPageModeOrFilter() async throws {
+        let app = launch()
+        defer { app.terminate() }
+        try await expectPage(310, in: app)
+        try await jump(776, in: app)
+        app.typeKey("f", modifierFlags: .command)
+        let field = element("sidebar.filter", in: app)
+        try #require(field.waitForExistence(timeout: 4))
+        app.typeText("x")
+        try #require(app.staticTexts["没有匹配的目录项"].waitForExistence(timeout: 3))
+        app.typeKey("n", modifierFlags: .command)
+        try expectScan(310, in: app)
+        app.typeKey(.leftArrow, modifierFlags: [])
+        try expectScan(312, in: app)
+        app.typeKey("3", modifierFlags: .command)
+        let replica = element("reader.replica", in: app)
+        try #require(replica.waitForExistence(timeout: 4))
+        app.typeKey("w", modifierFlags: .command)
+        try #require(replica.waitForNonExistence(timeout: 4))
+        try await expectPage(776, in: app)
+        try #require(field.waitForExistence(timeout: 3))
+        #expect(field.value as? String == "x")
+        element("sidebar.toggleFilter", in: app).click()
+        app.typeKey(.pageDown, modifierFlags: [])
+        try await expectPage(792, in: app)
+    }
+
+    @Test func fullScreenRevealsPageControlsForKeyboardAndPointer() async throws {
+        let app = launch()
+        defer { app.terminate() }
+        try await expectPage(310, in: app)
+        let scan = element("reader.scan", in: app)
+        let page = element("reader.page", in: app)
+        let center = CGVector(dx: 0.5, dy: 0.5)
+        scan.coordinate(withNormalizedOffset: center).hover()
+        app.typeKey("9", modifierFlags: .command)
+        app.typeKey("f", modifierFlags: [.control, .command])
+        try #require(page.waitForNonExistence(timeout: 8))
+        app.typeKey(.pageDown, modifierFlags: [])
+        try expectScan(312, in: app)
+        let value = try #require(scan.value as? String)
+        #expect(value.contains("%") && !value.hasPrefix("100%"))
+        app.typeKey("g", modifierFlags: [.command, .option])
+        try #require(page.waitForExistence(timeout: 4))
+        app.typeKey("a", modifierFlags: .command)
+        app.typeText("328")
+        app.typeKey(.return, modifierFlags: [])
+        try expectScan(328, in: app)
+        try #require(page.waitForNonExistence(timeout: 4))
+        scan.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.97)).hover()
+        try #require(element("reader.next", in: app).waitForExistence(timeout: 4))
+        scan.coordinate(withNormalizedOffset: center).hover()
+        try #require(page.waitForNonExistence(timeout: 4))
+        app.typeKey("f", modifierFlags: [.control, .command])
+        try #require(page.waitForExistence(timeout: 8))
+        try await expectPage(328, in: app)
+    }
+
+    @Test func disablingSupplementationReturnsToLastLocalPage() async throws {
+        let app = launch(partial: true)
+        defer { app.terminate() }
+        func toggleOnline() throws {
+            app.typeKey("d", modifierFlags: [.command, .shift])
+            let toggle = element("dataset.online", in: app)
+            try #require(toggle.waitForExistence(timeout: 4))
+            toggle.click()
+            try #require(toggle.waitForNonExistence(timeout: 4))
+        }
+        try await expectPage(310, in: app)
+        try await jump(776, in: app)
+        try toggleOnline()
+        try await expectPage(776, in: app)
+        app.typeKey(.pageDown, modifierFlags: [])
+        try await expectPage(792, in: app)
+        try toggleOnline()
+        try await expectPage(776, in: app)
+        app.typeKey("g", modifierFlags: [.command, .option])
+        let next = element("reader.next", in: app)
+        try #require(next.waitForExistence(timeout: 4))
+        #expect(!next.isEnabled)
     }
 
     @Test(arguments: [false, true])

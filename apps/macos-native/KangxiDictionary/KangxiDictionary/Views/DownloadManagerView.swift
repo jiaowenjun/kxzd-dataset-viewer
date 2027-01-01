@@ -380,6 +380,7 @@ struct DatasetReaderControls: View {
         }
         Toggle(localRoot == nil ? "在线阅读" : "联网补缺",
                isOn: Binding(get: { online }, set: { perform(.online($0)) }))
+            .accessibilityIdentifier("dataset.online")
             .help("仅影响当前窗口，按需取得缺失的资源。")
     }
 }
