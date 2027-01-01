@@ -12,6 +12,9 @@ nonisolated enum ReaderSample {
         ? (ProcessInfo.processInfo.environment["KXZD_UI_DARK"] == "1" ? .dark : .light) : nil
     static let pages = [310, 312, 313, 328, 330, 776, 792, 7731]
     static let root = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    private static let registers = [
+        310: "子集上", 312: "子集上 一部", 330: "子集上 丨部", 776: "子集下 又部", 792: "丑集上"
+    ]
 
     static func book(online: Bool = false) -> LocalDataset {
         let groups = [("子集", Array(pages.prefix(6))), ("丑集", [792]), ("補遺", [7731])]
@@ -35,9 +38,20 @@ nonisolated enum ReaderSample {
         return dataset
     }
 
+    static func contents(for dataset: LocalDataset) -> [ContentsNode] {
+        dataset.collections.flatMap { collection in
+            let nodes = ContentsNode.build(from: collection.pages.compactMap { entry in
+                registers[entry.page].map { (entry.page, $0) }
+            })
+            guard let first = collection.pages.first else { return [ContentsNode]() }
+            return ContentsNode(level: .collection, title: collection.volume.name, page: first.page)
+                .fillingContents(with: nodes)
+        }
+    }
+
     static func index(for dataset: LocalDataset) -> BookSearchIndex {
         BookSearchIndex(collections: dataset.collections.map { collection in
-            collection.pages.map { SearchLeaf(page: $0.page, text: "一二", register: nil) }
+            collection.pages.map { SearchLeaf(page: $0.page, text: "一二", register: registers[$0.page]) }
         })
     }
 

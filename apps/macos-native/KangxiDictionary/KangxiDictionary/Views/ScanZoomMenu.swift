@@ -35,6 +35,7 @@ struct ScanZoomButton: View {
                 .fixedSize()
         }
         .menuIndicator(.visible)
+        .accessibilityIdentifier("reader.zoom")
         .accessibilityLabel("缩放比例")
         .accessibilityValue("\(actions.mode)，\(actions.percentage)")
         .help("\(actions.mode) · \(actions.percentage)（以适合整页为 100%）")

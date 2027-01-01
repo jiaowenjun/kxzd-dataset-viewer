@@ -26,6 +26,22 @@ struct ReaderSidebarState {
     mutating func reveal() { columns = .all }
 }
 
+/// 筛选期间可以跨卷翻页。返回完整目录时只展开最终位置，不展开途经的分支。
+struct ContentsExpansion {
+    var expanded: Set<String> = []
+    var collapsedMatches: Set<String> = []
+    private var lastFullPath: [String] = []
+
+    mutating func reveal(_ path: [String], filtering: Bool) {
+        if filtering {
+            collapsedMatches.subtract(path.dropLast())
+        } else if lastFullPath != path {
+            lastFullPath = path
+            expanded.formUnion(path.dropLast())
+        }
+    }
+}
+
 struct ContentsSidebar: View {
     let roots: [ContentsNode]
     let path: [ContentsNode]
@@ -33,8 +49,8 @@ struct ContentsSidebar: View {
     let query: String
     let indexing: String?
 
-    @State private var expanded: Set<String> = []
-    @State private var collapsedMatches: Set<String> = []
+    @State private var branches = ContentsExpansion()
+    @State private var scrolledPath: [String] = []
 
     private var filter: String {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -42,6 +58,7 @@ struct ContentsSidebar: View {
 
     var body: some View {
         let matches = roots.compactMap { $0.matching(filter) }
+        let ids = path.map(\.id)
         // 只选中筛选结果中的行。清空筛选时重新定位当前行，不跳回起始页。
         let visibleID = path.last.flatMap { node in
             filter.isEmpty || matches.contains(where: { $0.path(to: node.id) != nil }) ? node.id : nil
@@ -56,25 +73,25 @@ struct ContentsSidebar: View {
                     ContentsRow(node: root, expansion: expansion, selection: selection)
                 }
             }
-            // 完整目录和筛选结果各用一张表，避免 AppKit 在恢复目录行时重入列表代理。
-            // 同一次筛选中的连续输入沿用同一张表，展开状态由外层持有。
-            .id(filter.isEmpty)
             .listStyle(.sidebar)
             .accessibilityLabel("分集目录")
-            .onChange(of: path.map(\.id), initial: true) {
-                let parents = path.dropLast().map(\.id)
-                if filter.isEmpty {
-                    expanded.formUnion(parents)
-                } else {
-                    collapsedMatches.subtract(parents)
-                }
-            }
             .task(id: visibleID) {
-                guard let id = visibleID else { return }
-                // 等待 DisclosureGroup 展开后，目标行才可供 List 定位。
-                await Task.yield()
-                guard !Task.isCancelled else { return }
-                proxy.scrollTo(id)
+                guard visibleID != nil else {
+                    scrolledPath = []
+                    return
+                }
+                // List 按需创建屏幕外的子行。先让新路径的父行进入视口，再定位选中行。
+                for id in ids where id == visibleID || !scrolledPath.contains(id) {
+                    await Task.yield()
+                    guard !Task.isCancelled else { return }
+                    proxy.scrollTo(id)
+                }
+                scrolledPath = ids
+            }
+            // 更换列表时即使选中行相同，也要在新表展开后重新定位。
+            .id(filter.isEmpty)
+            .onChange(of: ids, initial: true) {
+                branches.reveal(ids, filtering: !filter.isEmpty)
             }
         }
         .overlay {
@@ -85,23 +102,25 @@ struct ContentsSidebar: View {
         }
         .onChange(of: roots.first?.children.first?.id, initial: true) {
             guard let root = roots.first, let first = root.children.first else { return }
-            expanded.insert(root.id)
-            expanded.insert(first.id)
+            branches.expanded.insert(root.id)
+            branches.expanded.insert(first.id)
         }
-        .onChange(of: filter) {
-            collapsedMatches.removeAll()
+        .onChange(of: filter) { before, after in
+            branches.collapsedMatches.removeAll()
+            if before.isEmpty != after.isEmpty { scrolledPath = [] }
+            if after.isEmpty { branches.reveal(ids, filtering: false) }
         }
     }
 
     // 筛选时自动展开匹配路径，清空搜索后恢复原来的展开状态。
     private func expansion(_ id: String) -> Binding<Bool> {
         Binding(
-            get: { filter.isEmpty ? expanded.contains(id) : !collapsedMatches.contains(id) },
+            get: { filter.isEmpty ? branches.expanded.contains(id) : !branches.collapsedMatches.contains(id) },
             set: { open in
                 if filter.isEmpty {
-                    if open { expanded.insert(id) } else { expanded.remove(id) }
+                    if open { branches.expanded.insert(id) } else { branches.expanded.remove(id) }
                 } else {
-                    if open { collapsedMatches.remove(id) } else { collapsedMatches.insert(id) }
+                    if open { branches.collapsedMatches.remove(id) } else { branches.collapsedMatches.insert(id) }
                 }
             }
         )
@@ -151,6 +170,7 @@ private struct ContentsRow: View {
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
+        .accessibilityIdentifier("sidebar.\(node.id)")
         .accessibilityLabel(Text(node.spokenTitle))
         // 同一部内翻页后再次点已选行，List 不一定会重新写入相同的选中值。
         .simultaneousGesture(TapGesture().onEnded {

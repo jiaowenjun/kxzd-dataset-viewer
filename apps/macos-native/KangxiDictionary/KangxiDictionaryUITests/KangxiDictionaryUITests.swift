@@ -20,14 +20,18 @@ struct KangxiDictionaryUITests {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
-    private func expectPage(_ page: Int, in app: XCUIApplication) async throws {
-        let field = element("reader.page", in: app)
+    private func expectValue(_ value: String, for id: String, in app: XCUIApplication) async throws {
+        let field = element(id, in: app)
         try #require(field.waitForExistence(timeout: 5))
         let deadline = ContinuousClock.now + .seconds(5)
-        while field.value as? String != String(page), .now < deadline {
+        while field.value as? String != value, .now < deadline {
             try await Task.sleep(for: .milliseconds(50))
         }
-        try #require(field.value as? String == String(page))
+        try #require(field.value as? String == value)
+    }
+
+    private func expectPage(_ page: Int, in app: XCUIApplication) async throws {
+        try await expectValue(String(page), for: "reader.page", in: app)
         try expectScan(page, in: app)
     }
 
@@ -91,6 +95,96 @@ struct KangxiDictionaryUITests {
         toggle.click()
         try #require(field.waitForNonExistence(timeout: 3))
         #expect(search.isHittable)
+    }
+
+    @Test func clearingFilterAfterCrossingCollectionsRevealsCurrentVolume() async throws {
+        let app = launch()
+        defer { app.terminate() }
+        try await expectPage(310, in: app)
+        try await jump(313, in: app)
+        app.typeKey("f", modifierFlags: .command)
+        let filter = element("sidebar.filter", in: app)
+        try #require(filter.waitForExistence(timeout: 4))
+        let radical = element("sidebar.radical-312", in: app)
+        try #require(radical.waitForExistence(timeout: 4))
+        #expect(radical.label.contains("一部") && radical.label.contains("312"))
+        #expect(element("reader.scan", in: app).label.contains("一部 · 第 313 页"))
+        app.typeText("x")
+        try #require(app.staticTexts["没有匹配的目录项"].waitForExistence(timeout: 3))
+        try await jump(792, in: app)
+        element("sidebar.toggleFilter", in: app).click()
+        try #require(filter.waitForNonExistence(timeout: 4))
+        let volume = element("sidebar.volume-792", in: app)
+        try #require(volume.waitForExistence(timeout: 4))
+        #expect(volume.label.contains("丑集上") && volume.label.contains("792"))
+        try await expectPage(792, in: app)
+        app.typeKey(.pageUp, modifierFlags: [])
+        try await expectPage(776, in: app)
+        try #require(element("sidebar.radical-776", in: app).waitForExistence(timeout: 4))
+        try await jump(313, in: app)
+        radical.click()
+        try await expectPage(312, in: app)
+    }
+
+    @Test func selectedTextSearchNavigatesBothPapersAndReadsBodyOnlyOnce() async throws {
+        let app = launch()
+        defer { app.terminate() }
+        try await expectPage(310, in: app)
+        app.typeKey("5", modifierFlags: .command)
+        try await expectValue("100%", for: "reader.scan", in: app)
+        try await expectValue("100%\n一二", for: "reader.replica", in: app)
+        let scan = element("reader.scan", in: app)
+        scan.click()
+        app.typeKey("a", modifierFlags: .command)
+        element("reader.replica", in: app).rightClick()
+        let search = app.menuItems["搜索所选文字"]
+        try #require(search.waitForExistence(timeout: 3))
+        #expect(!app.menuItems["复制连续正文"].exists)
+        #expect(!app.menuItems["常用比例"].exists)
+        search.click()
+        try await expectValue("一二", for: "reader.search", in: app)
+        let result = element("reader.hit.312", in: app)
+        try #require(result.waitForExistence(timeout: 5))
+        #expect(result.label.contains("一部"))
+        result.click()
+        try await expectPage(312, in: app)
+        #expect(element("reader.replica", in: app).label.contains("第 312 页"))
+        app.typeKey(.escape, modifierFlags: [])
+        app.typeKey(.pageDown, modifierFlags: [])
+        try await expectPage(313, in: app)
+    }
+
+    @Test func zoomAndFocusSurviveTextModeAndDatasetManagement() async throws {
+        let app = launch()
+        defer { app.terminate() }
+        try await expectPage(310, in: app)
+        let zoom = element("reader.zoom", in: app)
+        try #require(zoom.waitForExistence(timeout: 4))
+        zoom.click()
+        let fit = app.menuItems["适合整页"]
+        try #require(fit.waitForExistence(timeout: 3))
+        #expect(app.menuItems["适合版框"].exists && app.menuItems["实际尺寸"].exists)
+        #expect(!app.menuItems["常用比例"].exists)
+        fit.click()
+        app.typeKey("-", modifierFlags: .command)
+        try await expectValue("90%\n一二", for: "reader.scan", in: app)
+        app.typeKey("4", modifierFlags: .command)
+        try #require(element("reader.text", in: app).waitForExistence(timeout: 4))
+        try #require(zoom.waitForNonExistence(timeout: 4))
+        app.typeKey("0", modifierFlags: .command)
+        app.typeKey("6", modifierFlags: .command)
+        try await expectValue("90%", for: "reader.scan", in: app)
+        try #require(zoom.waitForExistence(timeout: 4))
+        app.typeKey("d", modifierFlags: [.command, .shift])
+        let done = element("dataset.done", in: app)
+        try #require(done.waitForExistence(timeout: 4))
+        done.click()
+        try #require(done.waitForNonExistence(timeout: 4))
+        app.typeKey(.pageDown, modifierFlags: [])
+        try await expectPage(312, in: app)
+        try await expectValue("90%", for: "reader.scan", in: app)
+        app.typeKey("0", modifierFlags: .command)
+        try await expectValue("100%", for: "reader.scan", in: app)
     }
 
     @Test func managementAndCorrectionRecordsReturnToTheCurrentPage() async throws {
@@ -208,6 +302,8 @@ struct KangxiDictionaryUITests {
         defer { app.terminate() }
         try await expectPage(310, in: app)
         try await jump(776, in: app)
+        app.typeKey("-", modifierFlags: .command)
+        try await expectValue("90%\n一二", for: "reader.scan", in: app)
         app.typeKey("f", modifierFlags: .command)
         let field = element("sidebar.filter", in: app)
         try #require(field.waitForExistence(timeout: 4))
@@ -217,12 +313,14 @@ struct KangxiDictionaryUITests {
         try expectScan(310, in: app)
         app.typeKey(.leftArrow, modifierFlags: [])
         try expectScan(312, in: app)
+        app.typeKey("9", modifierFlags: .command)
         app.typeKey("3", modifierFlags: .command)
         let replica = element("reader.replica", in: app)
         try #require(replica.waitForExistence(timeout: 4))
         app.typeKey("w", modifierFlags: .command)
         try #require(replica.waitForNonExistence(timeout: 4))
         try await expectPage(776, in: app)
+        try await expectValue("90%\n一二", for: "reader.scan", in: app)
         try #require(field.waitForExistence(timeout: 3))
         #expect(field.value as? String == "x")
         element("sidebar.toggleFilter", in: app).click()
@@ -230,7 +328,8 @@ struct KangxiDictionaryUITests {
         try await expectPage(792, in: app)
     }
 
-    @Test func fullScreenRevealsPageControlsForKeyboardAndPointer() async throws {
+    @Test(arguments: [false, true])
+    func fullScreenRevealsPageControlsForKeyboardAndPointer(comparing: Bool) async throws {
         let app = launch()
         defer { app.terminate() }
         try await expectPage(310, in: app)
@@ -238,11 +337,17 @@ struct KangxiDictionaryUITests {
         let page = element("reader.page", in: app)
         let center = CGVector(dx: 0.5, dy: 0.5)
         scan.coordinate(withNormalizedOffset: center).hover()
+        let replica = element("reader.replica", in: app)
+        if comparing {
+            app.typeKey("5", modifierFlags: .command)
+            try #require(replica.waitForExistence(timeout: 4))
+        }
         app.typeKey("9", modifierFlags: .command)
         app.typeKey("f", modifierFlags: [.control, .command])
         try #require(page.waitForNonExistence(timeout: 8))
         app.typeKey(.pageDown, modifierFlags: [])
         try expectScan(312, in: app)
+        if comparing { #expect(replica.label.contains("第 312 页")) }
         let value = try #require(scan.value as? String)
         #expect(value.contains("%") && !value.hasPrefix("100%"))
         app.typeKey("g", modifierFlags: [.command, .option])
@@ -266,6 +371,9 @@ struct KangxiDictionaryUITests {
         app.typeKey("f", modifierFlags: [.control, .command])
         try #require(page.waitForExistence(timeout: 8))
         try await expectPage(328, in: app)
+        app.typeKey("0", modifierFlags: .command)
+        try await expectValue(comparing ? "100%" : "100%\n一二", for: "reader.scan", in: app)
+        if comparing { try await expectValue("100%\n一二", for: "reader.replica", in: app) }
     }
 
     @Test func disablingSupplementationReturnsToLastLocalPage() async throws {
@@ -280,12 +388,17 @@ struct KangxiDictionaryUITests {
         }
         try await expectPage(310, in: app)
         try await jump(776, in: app)
+        app.typeKey("-", modifierFlags: .command)
+        try await expectValue("90%\n一二", for: "reader.scan", in: app)
         try toggleOnline()
         try await expectPage(776, in: app)
         app.typeKey(.pageDown, modifierFlags: [])
         try await expectPage(792, in: app)
+        app.typeKey("0", modifierFlags: .command)
+        try await expectValue("100%\n一二", for: "reader.scan", in: app)
         try toggleOnline()
         try await expectPage(776, in: app)
+        try await expectValue("90%\n一二", for: "reader.scan", in: app)
         app.typeKey("g", modifierFlags: [.command, .option])
         let next = element("reader.next", in: app)
         try #require(next.waitForExistence(timeout: 4))

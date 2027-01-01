@@ -6,6 +6,86 @@ import Testing
 @testable import KangxiDictionary
 
 @MainActor struct ReaderSidebarTests {
+    @Test func offscreenRadicalReappearsAfterRepeatedFilterChanges() async throws {
+        // 第一卷超过一屏，丑集的子行要等 List 创建对应的父行才能定位。
+        let registers = [(310, "子集上"), (312, "子集上 一部")]
+            + (0..<140).map { (330 + $0, "子集上 测试\($0)部") }
+            + [(792, "丑集上"), (794, "丑集上 口部")]
+        let roots = ContentsNode.build(from: registers)
+        func sidebar(_ page: Int, _ query: String) -> ContentsSidebar {
+            ContentsSidebar(roots: roots, path: ContentsNode.path(for: page, in: roots),
+                            select: { _ in Issue.record("筛选和滚动不应触发跳页") }, query: query, indexing: nil)
+        }
+        func table(in view: NSView) -> NSTableView? {
+            if let list = view as? NSTableView { return list }
+            for child in view.subviews {
+                if let list = table(in: child) { return list }
+            }
+            return nil
+        }
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 500),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        let host = NSHostingView(rootView: sidebar(312, ""))
+        window.contentView = host
+        defer { window.contentView = nil }
+        func expectList(rows: Int, selected: Int) async throws {
+            let deadline = ContinuousClock.now + .seconds(3)
+            repeat {
+                host.layoutSubtreeIfNeeded()
+                if let list = table(in: host), list.numberOfRows == rows, list.selectedRow == selected,
+                   selected < 0 || NSLocationInRange(selected, list.rows(in: list.visibleRect)) { break }
+                try await Task.sleep(for: .milliseconds(25))
+            } while .now < deadline
+            let list = try #require(table(in: host))
+            #expect(list.numberOfRows == rows)
+            #expect(list.selectedRow == selected)
+            #expect(selected < 0 || NSLocationInRange(selected, list.rows(in: list.visibleRect)))
+        }
+        try await expectList(rows: 144, selected: 2)
+        host.rootView = sidebar(312, "一部")
+        try await expectList(rows: 3, selected: 2)
+        for query in ["一部", "一部", "口部"] {
+            host.rootView = sidebar(794, query)
+            try await expectList(rows: 3, selected: query == "口部" ? 2 : -1)
+            host.rootView = sidebar(794, "")
+            try await expectList(rows: 146, selected: 145)
+        }
+    }
+
+    @Test func clearingFilterRevealsOnlyTheFinalReadingPath() {
+        let roots = ContentsNode.build(from: [
+            (310, "子集上"), (312, "子集上 一部"), (776, "子集下 又部"),
+            (792, "丑集上"), (794, "丑集上 口部")
+        ])
+        var branches = ContentsExpansion()
+        func path(_ page: Int) -> [String] { ContentsNode.path(for: page, in: roots).map(\.id) }
+        branches.reveal(path(313), filtering: false)
+        let initial = branches.expanded
+        branches.collapsedMatches = ["collection-子集", "collection-丑集"]
+        branches.reveal(path(776), filtering: true)
+        #expect(branches.collapsedMatches == ["collection-丑集"])
+        branches.reveal(path(794), filtering: true)
+        #expect(branches.collapsedMatches.isEmpty && branches.expanded == initial)
+        branches.reveal(path(794), filtering: false)
+        #expect(branches.expanded == initial.union(["collection-丑集", "volume-792"]))
+        #expect(!branches.expanded.contains("volume-776"))
+    }
+
+    @Test func filteringWithinOneRadicalKeepsManualFoldsAndWindowIsolation() {
+        let roots = ContentsNode.build(from: [(310, "子集上"), (312, "子集上 一部"), (330, "子集上 丨部")])
+        var first = ContentsExpansion()
+        let start = ContentsNode.path(for: 312, in: roots).map(\.id)
+        first.reveal(start, filtering: false)
+        let second = first
+        first.expanded.remove("volume-310")
+        first.reveal(start, filtering: true)
+        first.reveal(ContentsNode.path(for: 313, in: roots).map(\.id), filtering: false)
+        #expect(first.expanded == ["collection-子集"])
+        #expect(second.expanded == ["collection-子集", "volume-310"])
+        first.reveal(ContentsNode.path(for: 330, in: roots).map(\.id), filtering: false)
+        #expect(first.expanded == second.expanded)
+    }
+
     @Test func textRowsKeepHierarchyAndStartPagesWhenFiltered() throws {
         let radical = ContentsNode(level: .radical, title: "一部", page: 312)
         let volume = ContentsNode(level: .volume, title: "子集上", page: 310, children: [radical])

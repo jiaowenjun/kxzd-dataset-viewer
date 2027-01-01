@@ -70,6 +70,102 @@ import Testing
         #expect(!search.presented)
     }
 
+    #if DEBUG
+    @Test func searchSelectionSurvivesSwitchingPapersAndOpeningItsLinkInAnotherWindow() throws {
+        let book = ReaderSample.book()
+        let results = try ReaderSample.index(for: book).search(SearchText.compact("二一"))
+        let hit = try #require(results.hits.first)
+        #expect(hit.spokenResult.contains("子集上 · 一部，第 312–313 页"))
+        let doc = try #require(ReaderSample.page(hit.page)?.document)
+        let first = SelectionController(document: doc)
+        first.pageNumber = hit.page
+        let search = BookSearchSession()
+        first.onSearch = { search.open(text: $0) }
+        try #require(first.locate(.search(hit.destination)))
+        #expect(!first.projection.scan.bounds.isNull && !first.projection.replica.bounds.isNull)
+        let text = TranscriptView.TextView(frame: CGRect(x: 0, y: 0, width: 300, height: 200))
+        text.string = try #require(first.transcript?.text)
+        text.synchronize(first, refreshed: true)
+        #expect(text.selectedRange() == NSRange(location: 1, length: 1))
+
+        let query = try #require(first.searchQuery)
+        let url = try #require(first.sharingURL(for: hit.page))
+        let target = try #require(ReaderLink(url: url)?.target)
+        let second = SelectionController(document: doc)
+        try #require(second.locate(target))
+        #expect(second.value == first.value && second.searchQuery == query)
+        let menu = NSHostingMenu(rootView: ReaderContextMenu(selection: first) { Text("无选文") })
+        try #require(menu.items.map(\.title) == ["复制", "搜索所选文字"])
+        menu.performActionForItem(at: 1)
+        #expect(search.presented && search.query == query)
+        first.clear()
+        text.synchronize(first, refreshed: false)
+        #expect(text.selectedRange().length == 0 && second.searchQuery == query)
+    }
+
+    @Test func correctingJumpSupersedesSearchWithoutChangingAnotherWindow() throws {
+        let book = ReaderSample.book()
+        let roots = ReaderSample.contents(for: book)
+        var first = try #require(ReadingPosition(dataset: book, restoring: 328))
+        let start = try #require(first.request)
+        first.finish(start, with: .loaded(try #require(ReaderSample.page(328))))
+        let second = first
+        let results = try ReaderSample.index(for: book).search(SearchText.compact("一"))
+        let hit = try #require(results.neighbor(of: first.page, toward: .next))
+        first.locate(.search(hit.destination), on: hit.page, ifVisible: { _ in false })
+        let pending = try #require(first.request)
+        #expect(pending.page == 330 && pending.selectionTarget != nil)
+        var input = PageNumberInput()
+        input.draft = "329"
+        input.submit(to: &first)
+        #expect(input.error == .blank(329) && first.request == pending)
+        input.draft = "776"
+        input.submit(to: &first)
+        let jump = try #require(first.request)
+        #expect(input.error == nil && jump.selectionTarget == nil)
+        first.finish(pending, with: .unavailable)
+        #expect(first.page == 328 && first.target == 776)
+        first.finish(jump, with: .loaded(try #require(ReaderSample.page(776))))
+        #expect(ContentsNode.path(for: first.page, in: roots).last?.title == "又部")
+        #expect(ContentsNode.path(for: second.page, in: roots).last?.title == "一部")
+        #expect(first.neighbor(.next) == 792 && second.neighbor(.next) == 330)
+    }
+    #endif
+
+    @Test func presetResetRestoresFacingPagesAfterZoomAndPan() throws {
+        let size = CGSize(width: 1200, height: 768)
+        let scan = ScanViewport(page: CGRect(x: 0, y: 0, width: 1800, height: 3000), bodyFrame: nil,
+                                size: size, safeArea: EdgeInsets(), fullScreen: true, trailingControls: 0)
+        let replica = ScanViewport(page: ReplicaPaper.page, bodyFrame: nil, size: size,
+                                   safeArea: EdgeInsets(), fullScreen: true)
+        var settings = ScanSettings()
+        func pairedScan() throws -> ScanViewport {
+            try #require(ScanViewport.facingPages(scan: scan, replica: replica, besideText: false,
+                                                  settings: settings).scan)
+        }
+        func choose(_ title: String) throws {
+            let view = try pairedScan()
+            let actions = ScanZoomActions(selected: settings.zoom, ratio: view.ratio(for: settings.zoom),
+                                          hasFrame: false) { settings = view.changing(settings, to: $0) }
+            let menu = NSHostingMenu(rootView: ScanZoomMenu(actions: actions, placement: .menuBar))
+            let presets = try #require(menu.item(withTitle: "常用比例")?.submenu)
+            let index = try #require(presets.items.firstIndex { $0.title == title })
+            presets.performActionForItem(at: index)
+        }
+        let original = try pairedScan().rect(for: settings)
+        #expect(original.maxX > scan.rect(for: settings).maxX)
+        try choose("400%")
+        settings = try pairedScan().pan(settings, by: CGPoint(x: 60, y: -90))
+        #expect(settings.zoom == .custom(4) && settings.progress != nil)
+        let saved = try JSONEncoder().encode(ReadingBookmark(page: 312, settings: settings))
+        let panned = try pairedScan().rect(for: settings)
+        try choose("100%")
+        #expect(settings == ScanSettings())
+        #expect(try pairedScan().rect(for: settings) == original)
+        settings = try #require(ReadingBookmark.decode(saved)?.settings)
+        #expect(try pairedScan().rect(for: settings) == panned)
+    }
+
     @Test func fullScreenFitRemainsStableAcrossToolbarSidebarAndComparisonChanges() {
         let frame = CGRect(x: 20, y: 16, width: 160, height: 240)
         let page = CGRect(x: 0, y: 0, width: 200, height: 300)

@@ -164,8 +164,15 @@ struct ContentView: View {
             await loadDataset(.saved(data))
         }
         .task(id: dataset?.id) {
-            if ReaderSample.active { indexing = nil }
-            else if let dataset { await buildContents(for: dataset) }
+            guard let dataset else { return }
+            #if DEBUG
+            if ReaderSample.active {
+                roots = ReaderSample.contents(for: dataset)
+                indexing = nil
+                return
+            }
+            #endif
+            await buildContents(for: dataset)
         }
         .task(id: reading?.request) {
             if let request = reading?.request, let dataset {
