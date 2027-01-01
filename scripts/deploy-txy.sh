@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build and deploy the Web viewer to txy. Keep every release for rollback.
+# Build and deploy the Web viewer to txy. Retain the current and rollback releases.
 set -Eeuo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -266,6 +266,8 @@ rollback() {
 set -eu
 root=$1; site=$2; target=$3; release=$4
 path="$root/$site"
+exec 9>"$root/.release-switch.lock"
+flock -x 9
 current=$(readlink -f "$path" 2>/dev/null || true)
 if [[ "$current" == "$release" ]]; then
   next="$root/.${site}.rollback.$$"
@@ -364,6 +366,8 @@ test -f "$tmp/annotations/kwyd-07431.json.gz"
 test -d "$tmp/page-fonts"
 test -d "$tmp/assets"
 # The previous symlink is rechecked immediately before the atomic replacement.
+exec 9>"$root/.release-switch.lock"
+flock -x 9
 test "$(readlink -f "$site")" = "$previous"
 mv "$tmp" "$release"
 next="$root/.${site##*/}.next.$$"
@@ -399,6 +403,14 @@ switched=0
 trap - EXIT INT TERM
 ssh "$remote" "rm -rf -- '$remote_tmp'" >/dev/null 2>&1 || true
 rm -rf -- "$tmpdir"
+# Pruning happens only after the smoke checks, with automatic rollback disabled.
+# A pruning error must not undo an otherwise successful deployment.
+if ! ssh "$remote" bash -s -- "$remote_root" "$site_name" "$remote_release" "$previous" < "$root/scripts/prune-txy-releases.sh"; then
+  echo "部署已通过检查，但历史版本清理失败；请核对当前入口和回滚目标" >&2
+  echo "当前发布：$remote_release" >&2
+  echo "回滚目标：$previous" >&2
+  exit 1
+fi
 echo "部署完成：$base_url/?page=7431"
 echo "当前发布：$remote_release"
 echo "回滚目标：$previous"

@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 import { deploymentScans } from '../../../scripts/deploy-scan-manifest.mjs'
+import { generatedDataDir } from '../scripts/paths.ts'
 
 const script = fileURLToPath(new URL('../../../scripts/deploy-txy.sh', import.meta.url))
+const prune = fileURLToPath(new URL('../../../scripts/prune-txy-releases.sh', import.meta.url))
 
 function run(args: string[]) {
   return spawnSync('bash', [script, ...args], { encoding: 'utf8' })
@@ -64,6 +67,53 @@ test('default generated data cache follows the reading range and honors an expli
   assert.ok(source.includes('var/generated/$scan_id/from-$first_reading_page'))
   assert.match(source, /generated_override=\$\{DATASET_GENERATED_DIR:-\}/)
   assert.match(source, /if \[\[ -n \$generated_override \|\| ! -s \$generated_dir\/search-data\.json/)
+})
+
+test('pruning requires a live target and valid rollback, then removes only completed older releases', t => {
+  mkdirSync(generatedDataDir(), { recursive: true })
+  const root = realpathSync(mkdtempSync(join(generatedDataDir(), 'txy-prune-')))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const releases = join(root, 'releases')
+  const scans = join(root, 'scans')
+  mkdirSync(scans)
+  function release(day: string) {
+    const dir = join(releases, `202601${day}T000000Z-v1.0.0-abc1234`)
+    mkdirSync(join(dir, 'images'), { recursive: true })
+    symlinkSync(scans, join(dir, 'images/original'))
+    writeFileSync(join(dir, 'manifest.json'), '{}')
+    writeFileSync(join(dir, 'index.html'), 'ok')
+    return dir
+  }
+  const old = release('01')
+  const previous = release('02')
+  const current = release('03')
+  const newer = release('04')
+  const upload = join(releases, '.upload')
+  const partial = join(releases, '20251231T000000Z-incomplete')
+  const linked = join(releases, '20251230T000000Z-link')
+  mkdirSync(upload)
+  mkdirSync(partial)
+  symlinkSync(scans, linked)
+  symlinkSync(current, join(root, 'site'))
+  // macOS lacks the Linux flock command. Lock the same inherited descriptor.
+  if (process.platform === 'darwin') {
+    writeFileSync(join(root, 'flock'), [
+      '#!/usr/bin/env python3', 'import fcntl, sys',
+      'assert sys.argv[1:] == ["-x", "9"]', 'fcntl.flock(9, fcntl.LOCK_EX)',
+    ].join('\n'), { mode: 0o755 })
+  }
+  const clean = (live: string, rollback: string) => spawnSync('bash', [prune, root, 'site', live, rollback], {
+    encoding: 'utf8', env: { ...process.env, PATH: `${root}:${process.env.PATH}` },
+  })
+  assert.notEqual(clean(newer, previous).status, 0)
+  assert.notEqual(clean(current, partial).status, 0)
+  assert.ok(existsSync(old))
+  const result = clean(current, previous)
+  assert.equal(result.status, 0, result.stderr)
+  assert.ok(!existsSync(old))
+  for (const path of [previous, current, newer, upload, partial, linked, scans]) {
+    assert.ok(existsSync(path), path)
+  }
 })
 
 test('full dataset upgrade can reuse identical scans and verifies their bytes', () => {

@@ -92,6 +92,8 @@ previous=''
 root=/var/www/guji-ocr
 site="$root/kxzd-dataset"
 [[ -n "$current" && -n "$previous" && "$previous" != "$current" ]] || exit 1
+exec 9>"$root/.release-switch.lock"
+flock -x 9
 [[ -L "$site" && "$(dirname "$previous")" == "$root/releases" ]] || exit 1
 [[ -f "$previous/index.html" && -f "$previous/manifest.json" ]] || exit 1
 next="$root/.kxzd-dataset.rollback.$$"
@@ -105,6 +107,13 @@ REMOTE
 
 确认输出与回滚目标一致，重新访问受影响页面并验证恢复情况。保留两版目录供排查。
 
+### 发布保留和日志容量
+
+快速和完整发布通过线上检查后，[历史发布清理脚本](../scripts/prune-txy-releases.sh) 保留当前发布和本次部署的上一版回滚目标，清理更早的完整发布目录及其列表资源生成器。脚本跳过隐藏目录、符号链接、更新的版本，以及缺少非空首页、非空清单或原图目录的版本。共享扫描原图不参与清理。部署切换、回滚和清理共用服务器上的 `.release-switch.lock`，防止同时修改线上入口。
+
+如果清理失败，脚本会以非零状态退出，已通过线上检查的版本仍然生效。先核对输出的当前发布和回滚目标，再排查清理失败的原因。
+
+TXY 的 systemd 日志容量配置见 [journald-kxzd.conf](../apps/dataset-viewer/deploy/journald-kxzd.conf)，安装到 `/etc/systemd/journald.conf.d/90-kxzd-retention.conf`，将持久日志容量限制为 512 MiB。配置修改后重启 systemd-journald，并运行 `journalctl --rotate --vacuum-size=512M` 清理历史日志。
 
 ## 勘误和生僻字列表资源
 
