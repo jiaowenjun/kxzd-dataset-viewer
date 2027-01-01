@@ -228,27 +228,67 @@ struct ReadingPositionTests {
         #expect(1080 - fullScreen.top - fullScreen.bottom == 1072)
     }
 
-    @Test func controlsFollowFullScreenAndPointer() {
-        func mode(fullScreen: Bool, inside: Bool) -> PageControlsMode {
-            PageControlsMode(
-                fullScreen: fullScreen, pointerInside: inside, focused: false,
-                showingError: false, voiceOver: false
-            )
-        }
-        #expect(mode(fullScreen: false, inside: false) == .windowed)
-        #expect(mode(fullScreen: false, inside: true) == .windowed)
-        #expect(mode(fullScreen: true, inside: false) == .idle)
-        #expect(mode(fullScreen: true, inside: true) == .revealed)
+    @Test func windowedControlsKeepPageNumberAfterPointerLeaves() {
+        let compact = PageControlsMode(fullScreen: false)
+        let hovered = PageControlsMode(fullScreen: false, pointerInside: true)
+        #expect(compact.visible && !compact.expanded)
+        #expect(hovered.visible && hovered.expanded)
+        #expect(hovered.delay(from: compact) == .zero)
+        #expect(compact.delay(from: hovered) == .milliseconds(300))
+        #expect(compact.delay(from: compact) == .zero)
+    }
+
+    @Test func fullScreenControlsRevealDirectlyAndHideAfterHalfASecond() {
+        let hidden = PageControlsMode(fullScreen: true)
+        let hovered = PageControlsMode(fullScreen: true, pointerInside: true)
+        #expect(!hidden.visible)
+        #expect(hovered.visible && hovered.expanded)
+        #expect(hovered.delay(from: hidden) == .zero)
+        #expect(hidden.delay(from: hovered) == .milliseconds(500))
+        #expect(hidden.delay(from: hidden) == .zero)
+    }
+
+    @Test func switchingFullScreenDoesNotInheritPendingDelay() {
+        let windowed = PageControlsMode(fullScreen: false, pointerInside: true)
+        let fullScreen = PageControlsMode(fullScreen: true, pointerInside: true)
+        #expect(PageControlsMode(fullScreen: true).delay(from: windowed) == .zero)
+        #expect(PageControlsMode(fullScreen: false).delay(from: fullScreen) == .zero)
     }
 
     @Test func controlsRemainAccessibleAwayFromBottom() {
-        for (focused, error, voiceOver) in [(true, false, false), (false, true, false), (false, false, true)] {
-            let mode = PageControlsMode(
-                fullScreen: true, pointerInside: false, focused: focused,
-                showingError: error, voiceOver: voiceOver
-            )
-            #expect(mode == .revealed)
+        for fullScreen in [false, true] {
+            let hovered = PageControlsMode(fullScreen: fullScreen, pointerInside: true)
+            for mode in [
+                PageControlsMode(fullScreen: fullScreen, focused: true),
+                PageControlsMode(fullScreen: fullScreen, showingError: true),
+                PageControlsMode(fullScreen: fullScreen, voiceOver: true)
+            ] {
+                #expect(mode == hovered)
+                #expect(mode.delay(from: hovered) == .zero)
+            }
         }
+    }
+
+    @Test func windowedTrackingCoversBothArrowsAndStaysCentered() {
+        #expect(PageControlsLayout.compactWidth == 64)
+        for width: CGFloat in [510, 850, 1100] {
+            let bounds = CGRect(x: 0, y: 0, width: width, height: PageControlsLayout.trackingHeight)
+            let region = PageControlsRegion.trackingRect(in: bounds, fullScreen: false)
+            #expect(region == CGRect(x: bounds.midX - 68, y: 12, width: 136, height: 36))
+            for offset: CGFloat in [-46, 0, 46] {
+                #expect(region.contains(CGPoint(x: bounds.midX + offset, y: 30)))
+            }
+            #expect(!region.contains(CGPoint(x: 10, y: 30)))
+            #expect(!region.contains(CGPoint(x: bounds.midX, y: 55)))
+        }
+    }
+
+    @Test func fullScreenTrackingStillCoversEntireBottomStrip() {
+        let bounds = CGRect(x: 0, y: 0, width: 1920, height: PageControlsLayout.trackingHeight)
+        let region = PageControlsRegion.trackingRect(in: bounds, fullScreen: true)
+        #expect(region == CGRect(x: 0, y: 0, width: 1920, height: 72))
+        #expect(region.contains(CGPoint(x: 1, y: 1)))
+        #expect(region.contains(CGPoint(x: 1919, y: 71)))
     }
 
     @Test @MainActor func trackingRegionPassesClicksThroughToReader() {

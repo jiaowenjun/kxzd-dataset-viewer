@@ -7,12 +7,7 @@ struct PageControlsRegion: NSViewRepresentable {
     @Binding var pointerInside: Bool
 
     func makeNSView(context: Context) -> TrackingView {
-        let view = TrackingView()
-        view.addTrackingArea(NSTrackingArea(
-            rect: .zero, options: [.inVisibleRect, .mouseEnteredAndExited, .activeInKeyWindow],
-            owner: view, userInfo: nil
-        ))
-        return view
+        TrackingView()
     }
 
     func updateNSView(_ view: TrackingView, context: Context) {
@@ -24,12 +19,28 @@ struct PageControlsRegion: NSViewRepresentable {
         proposal.replacingUnspecifiedDimensions()
     }
 
+    // 普通窗口始终跟踪展开后的范围，玻璃胶囊的动画不会改变鼠标进出的边界。
+    nonisolated static func trackingRect(in bounds: CGRect, fullScreen: Bool) -> CGRect {
+        if fullScreen { return bounds }
+        return CGRect(
+            x: bounds.midX - PageControlsLayout.expandedWidth / 2,
+            y: bounds.minY + PageControlsLayout.bottomInset,
+            width: PageControlsLayout.expandedWidth, height: PageControlsLayout.height
+        ).intersection(bounds)
+    }
+
     final class TrackingView: NSView {
         var fullScreen: Binding<Bool>?
         var pointerInside: Binding<Bool>?
+        private var area: NSTrackingArea?
         private var observers: [NotificationCenter.ObservationToken] = []
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            refreshTrackingArea()
+        }
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -38,24 +49,48 @@ struct PageControlsRegion: NSViewRepresentable {
             let center = NotificationCenter.default
             observers = [
                 center.addObserver(of: window, for: .didEnterFullScreen) { [weak self] _ in
-                    self?.updateWindowState()
+                    self?.refreshTrackingArea()
                 },
                 center.addObserver(of: window, for: .didExitFullScreen) { [weak self] _ in
-                    self?.updateWindowState()
+                    self?.refreshTrackingArea()
                 }
             ]
             // 在已有的全屏窗口中打开数据集时，不会再收到进入全屏的通知。
-            Task { @MainActor [weak self] in self?.updateWindowState() }
+            refreshTrackingArea()
         }
 
-        private func updateWindowState() {
+        private func refreshTrackingArea() {
             guard let window else { return }
-            fullScreen?.wrappedValue = window.styleMask.contains(.fullScreen)
-            let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
-            pointerInside?.wrappedValue = window.isKeyWindow && bounds.contains(point)
+            let rect = PageControlsRegion.trackingRect(
+                in: bounds, fullScreen: window.styleMask.contains(.fullScreen)
+            )
+            if area?.rect != rect {
+                if let area { removeTrackingArea(area) }
+                area = nil
+                if !rect.isEmpty {
+                    let newArea = NSTrackingArea(
+                        rect: rect, options: [.mouseEnteredAndExited, .activeInKeyWindow],
+                        owner: self, userInfo: nil
+                    )
+                    addTrackingArea(newArea)
+                    area = newArea
+                }
+            }
+            // 调整窗口或侧栏时，跟踪区域可能移过静止的鼠标。布局结束后再写回 SwiftUI。
+            Task { @MainActor [weak self] in
+                guard let self, let window = self.window else { return }
+                fullScreen?.wrappedValue = window.styleMask.contains(.fullScreen)
+                let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+                pointerInside?.wrappedValue = window.isKeyWindow && area?.rect.contains(point) == true
+            }
         }
 
-        override func mouseEntered(with event: NSEvent) { pointerInside?.wrappedValue = true }
-        override func mouseExited(with event: NSEvent) { pointerInside?.wrappedValue = false }
+        override func mouseEntered(with event: NSEvent) {
+            if event.trackingArea === area { pointerInside?.wrappedValue = true }
+        }
+
+        override func mouseExited(with event: NSEvent) {
+            if event.trackingArea === area { pointerInside?.wrappedValue = false }
+        }
     }
 }

@@ -13,18 +13,35 @@ extension PageTurn {
     }
 }
 
-nonisolated enum PageControlsMode: Equatable {
-    case windowed, revealed, idle
+nonisolated struct PageControlsMode: Equatable {
+    let fullScreen: Bool
+    let expanded: Bool
+    var visible: Bool { !fullScreen || expanded }
 
-    init(fullScreen: Bool, pointerInside: Bool, focused: Bool, showingError: Bool, voiceOver: Bool) {
-        if !fullScreen {
-            self = .windowed
-        } else if pointerInside || focused || showingError || voiceOver {
-            self = .revealed
-        } else {
-            self = .idle
-        }
+    init(
+        fullScreen: Bool, pointerInside: Bool = false, focused: Bool = false,
+        showingError: Bool = false, voiceOver: Bool = false
+    ) {
+        self.fullScreen = fullScreen
+        expanded = pointerInside || focused || showingError || voiceOver
     }
+
+    func delay(from previous: Self) -> Duration {
+        guard fullScreen == previous.fullScreen, previous.expanded, !expanded else { return .zero }
+        return fullScreen ? .milliseconds(500) : .milliseconds(300)
+    }
+}
+
+nonisolated enum PageControlsLayout {
+    static let trackingHeight: CGFloat = 72
+    static let height: CGFloat = 36
+    static let bottomInset: CGFloat = 12
+    static let fieldWidth: CGFloat = 52
+    static let buttonSize: CGFloat = 32
+    static let spacing: CGFloat = 4
+    static let horizontalInset: CGFloat = 6
+    static let compactWidth = fieldWidth + 2 * horizontalInset
+    static let expandedWidth = compactWidth + 2 * (buttonSize + spacing)
 }
 
 struct PageControls: View {
@@ -36,39 +53,40 @@ struct PageControls: View {
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focus: Control?
-    @State private var fullScreen = false
+    // 等 AppKit 确认窗口模式后再显示，避免在已全屏的窗口打开数据集时闪现紧凑态。
+    @State private var fullScreen = true
     @State private var pointerInside = false
-    @State private var delayingHide = false
+    @State private var displayed = PageControlsMode(fullScreen: true)
     @State private var draft: String?
     @State private var inputError: String?
 
     var body: some View {
-        let mode = PageControlsMode(
+        let target = PageControlsMode(
             fullScreen: fullScreen, pointerInside: pointerInside, focused: focus != nil,
             showingError: inputError != nil, voiceOver: voiceOver
         )
-        let visible = mode != .idle || delayingHide
         PageControlsRegion(fullScreen: $fullScreen, pointerInside: $pointerInside)
             .frame(maxWidth: .infinity)
-            .frame(height: 72)
+            .frame(height: PageControlsLayout.trackingHeight)
             .accessibilityHidden(true)
             .overlay(alignment: .bottom) {
-                if visible {
+                if displayed.visible {
                     capsule
-                        .padding(.bottom, 12)
+                        .padding(.bottom, PageControlsLayout.bottomInset)
                         .transition(.opacity)
                 }
             }
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: visible)
-            .task(id: mode) {
-                // 只在全屏唤出后延迟收起。重新进入、开始编辑或退出全屏会取消计时。
-                if mode == .idle && delayingHide {
+            .animation(reduceMotion ? nil : .easeInOut(duration: fullScreen ? 0.16 : 0.18), value: displayed)
+            .task(id: target) {
+                // 重新进入、获得焦点或切换窗口模式时，取消尚未完成的收缩或隐藏。
+                let delay = target.delay(from: displayed)
+                if delay > .zero {
                     do {
-                        try await Task.sleep(for: .milliseconds(500))
+                        try await Task.sleep(for: delay)
                     } catch { return }
                 }
                 guard !Task.isCancelled else { return }
-                delayingHide = mode == .revealed
+                displayed = target
             }
             .alert("无法跳页", isPresented: Binding(
                 get: { inputError != nil },
@@ -81,10 +99,14 @@ struct PageControls: View {
     }
 
     private var capsule: some View {
-        HStack(spacing: 4) {
-            turnButton(.next, label: "下一页", symbol: "chevron.left")
-                .focused($focus, equals: .next)
-                .help("下一页（← 或 Page Down）")
+        HStack(spacing: PageControlsLayout.spacing) {
+            if displayed.expanded {
+                turnButton(.next, label: "下一页", symbol: "chevron.left")
+                    .focused($focus, equals: .next)
+                    .help("下一页（← 或 Page Down）")
+                    .transition(.opacity)
+            }
+            // 两侧按钮对称地插入和移除，保留同一个输入框及其编辑焦点。
             TextField("页码", text: Binding(
                 get: { draft ?? String(position.page) },
                 set: { draft = $0 }
@@ -92,7 +114,7 @@ struct PageControls: View {
             .textFieldStyle(.plain)
             .multilineTextAlignment(.center)
             .monospacedDigit()
-            .frame(width: 52)
+            .frame(width: PageControlsLayout.fieldWidth)
             .accessibilityLabel("跳至页码")
             .help("输入原书页码，按回车跳转，按 Esc 取消")
             .focused($focus, equals: .page)
@@ -101,12 +123,17 @@ struct PageControls: View {
             .onChange(of: focus) {
                 if focus != .page { draft = nil }
             }
-            turnButton(.previous, label: "上一页", symbol: "chevron.right")
-                .focused($focus, equals: .previous)
-                .help("上一页（→ 或 Page Up）")
+            if displayed.expanded {
+                turnButton(.previous, label: "上一页", symbol: "chevron.right")
+                    .focused($focus, equals: .previous)
+                    .help("上一页（→ 或 Page Up）")
+                    .transition(.opacity)
+            }
         }
-        .padding(.horizontal, 6)
-        .frame(height: 36)
+        .frame(
+            width: displayed.expanded ? PageControlsLayout.expandedWidth : PageControlsLayout.compactWidth,
+            height: PageControlsLayout.height
+        )
         .glassEffect(.regular, in: .capsule)
     }
 
@@ -117,7 +144,7 @@ struct PageControls: View {
         } label: {
             Image(systemName: symbol)
                 .font(.body.weight(.semibold))
-                .frame(width: 32, height: 32)
+                .frame(width: PageControlsLayout.buttonSize, height: PageControlsLayout.buttonSize)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
