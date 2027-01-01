@@ -249,16 +249,16 @@ struct CorrectionDialog: View {
                     Label("部分字格缺少原图坐标", systemImage: "exclamationmark.triangle")
                 }
             } else if busy { ProgressView().frame(maxWidth: .infinity, minHeight: 140) }
-            if !request.draft, let original = record.original, original != record.selectedText {
-                Text("原文　" + original).lineLimit(3).textSelection(.enabled)
-            }
-            ScrollView { Text(record.selectedText).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
+            if !request.draft {
+                if let original = record.original, original != record.selectedText {
+                    Text("原文　" + original).lineLimit(3).textSelection(.enabled)
+                }
+                ScrollView {
+                    Text(record.selectedText).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                }
                 .frame(maxHeight: 78)
-            if let error { Text(error).foregroundStyle(.orange) }
-            if request.draft {
-                Text("点击任一侧的字格标记重点。提交后，选文、位置和标记将公开显示在 weimo.ink，不上传图片或本地路径。")
-                    .font(.callout).foregroundStyle(.secondary)
             }
+            if let error { Text(error).foregroundStyle(.orange) }
             HStack {
                 if !request.draft { Text(record.resolvedAt ?? record.submittedAt ?? "").foregroundStyle(.secondary) }
                 if let id = record.id {
@@ -272,6 +272,7 @@ struct CorrectionDialog: View {
                 if request.draft {
                     Button(sent ? "已提交" : "公开提交") { submit() }
                         .buttonStyle(.glassProminent).disabled(busy || sent || document == nil)
+                        .accessibilityHint("选文、位置和标记将公开显示在 weimo.ink。")
                 } else if let link = record.link {
                     Button("查看原文") { dismiss(); locate(link) }.buttonStyle(.glassProminent)
                 }
