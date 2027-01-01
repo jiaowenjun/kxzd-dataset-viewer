@@ -38,6 +38,102 @@ struct ReaderSelectionTests {
         try #require(AnnotationDecoder.decodePage(Data((raw ?? fixture).utf8), page: 312, pageID: "p", scan: nil))
     }
 
+    private func correction() throws -> CorrectionRecord {
+        let doc = try document()
+        let selected = ReaderSelection(range: NSRange(location: 3, length: 6), backward: true)
+        return try #require(CorrectionRecord(page: 312, selection: selected, document: doc,
+            marked: ["a", "c", "d"], location: .init(volume: "子集上", radical: "一部", headword: "甲")))
+    }
+
+    @Test func correctionUsesOnlyTheSelectedCellIDsAndRelativeUTF16Spans() throws {
+        let record = try correction()
+        #expect(record.pageId == "kwyd-00312")
+        #expect(record.selectedText == "𠀤\n\n十五")
+        #expect(record.range.direction == "backward")
+        #expect(record.markedCellIds == ["c", "d"])
+        #expect(record.markedSpans == [[0, 2], [4, 6]])
+    }
+
+    @Test func correctionClipsLigatureMarkAtSelection() throws {
+        let doc = try document()
+        let selected = ReaderSelection(range: NSRange(location: 8, length: 1))
+        let record = try #require(CorrectionRecord(page: 312, selection: selected, document: doc,
+                                                   marked: ["d"], location: .init()))
+        #expect(record.selectedText == "五")
+        #expect(record.markedSpans == [[0, 1]])
+        let cells = doc.selectionIndex.cells.filter { $0.id == "d" }
+        let body = try #require(doc.transcript?.text)
+        #expect(record.restoredText(in: body, cells: cells, original: "三") == ["d": "十三"])
+        #expect(record.restoredText(in: "旧版", cells: cells, original: "三").isEmpty)
+    }
+
+    @Test func correctionRequiresVisibleContent() throws {
+        let doc = try document()
+        for span in [NSRange(location: 1, length: 0), NSRange(location: 1, length: 1), NSRange(location: 4, length: 1)] {
+            let input = CorrectionRecord(page: 312, selection: ReaderSelection(range: span), document: doc,
+                                         marked: [], location: .init())
+            #expect(input == nil)
+        }
+    }
+
+    @Test func headwordFollowsTheEntryAndSkipsSmallText() throws {
+        let doc = try document()
+        #expect(CorrectionHeadword.local(doc, offset: 2) == "甲")
+        #expect(CorrectionHeadword.local(doc, offset: 7) == "十五")
+    }
+
+    @Test func submissionContainsNoFilesOrServerManagedFields() throws {
+        let input = try CorrectionService.request(correction())
+        #expect(input.httpMethod == "POST")
+        #expect(input.url?.absoluteString == "https://weimo.ink/kxzd-dataset/__app/corrections")
+        let bytes = try #require(input.httpBody)
+        let fields = try #require(try JSONSerialization.jsonObject(with: bytes) as? [String: Any])
+        #expect(Set(fields.keys) == Set(["pageId", "page", "range", "selectedText", "markedCellIds", "markedSpans", "location"]))
+    }
+
+    @Test func submittedRecordCannotBeResubmitted() throws {
+        var record = try correction()
+        record.id = "already-public"
+        #expect((try? CorrectionService.request(record)) == nil)
+        #expect(record.link?.correction == record.id)
+    }
+
+    @Test func listRequiresV7AndUTF16() throws {
+        var record = try correction()
+        record.id = "a"
+        let row = String(decoding: try JSONEncoder().encode(record), as: UTF8.self)
+        let payload = "{\"schemaVersion\":\"kxzd-correction-record/v7\",\"rangeEncoding\":\"utf-16-half-open\",\"records\":[\(row)]}"
+        #expect(try CorrectionService.decode(Data(payload.utf8)).count == 1)
+        for invalid in [payload.replacingOccurrences(of: "v7", with: "v6"),
+                        payload.replacingOccurrences(of: "utf-16", with: "utf-8"),
+                        payload.replacingOccurrences(of: "kwyd-00312", with: "kwyd-00313")] {
+            #expect((try? CorrectionService.decode(Data(invalid.utf8))) == nil)
+        }
+    }
+
+    @Test func correctionsFilterAndSortByResolutionTime() throws {
+        var a = try correction()
+        a.id = "a"; a.status = "resolved"; a.resolvedAt = "2026-12-28"
+        var b = try correction()
+        b.id = "b"; b.status = "unresolved"; b.submittedAt = "2026-12-26"
+        let ordered = CorrectionRecord.visible([b, a], query: "甲", status: "", byTime: true, descending: true)
+        #expect(ordered.compactMap(\.id) == ["a", "b"])
+        let pending = CorrectionRecord.visible([a, b], query: "𠀤", status: "unresolved", byTime: false, descending: false)
+        #expect(pending.compactMap(\.id) == ["b"])
+    }
+
+    @Test @MainActor func correctionAndWebLinkUseSameRange() throws {
+        let record = try correction()
+        let session = SelectionController(document: try document())
+        let target = try #require(record.link?.target)
+        #expect(session.locate(target))
+        #expect(session.link(page: 312).target == target)
+        var forwarded: ReaderSelection?
+        session.onProofread = { forwarded = $0 }
+        session.proofread()
+        #expect(forwarded == record.range.selection)
+    }
+
     @Test func hitsUseScanPolygonAndHalfOpenGridEdges() throws {
         let index = try document().selectionIndex
         #expect(index.cells.map(\.id) == ["a", "b", "c", "d"])

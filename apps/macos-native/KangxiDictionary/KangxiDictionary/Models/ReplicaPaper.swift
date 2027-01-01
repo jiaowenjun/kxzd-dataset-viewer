@@ -97,7 +97,7 @@ nonisolated struct ReplicaPage: Sendable {
     let letters: [Letter]
     let rings: [Ring]
 
-    init(layout: PageLayout, fonts: BookFonts) {
+    init(layout: PageLayout, fonts: BookFonts, replacements: [String: String] = [:]) {
         let sheet = ReplicaPaper(layout: layout)
         paper = sheet
         annotations = sheet.outlines(for: layout)
@@ -113,7 +113,9 @@ nonisolated struct ReplicaPage: Sendable {
             }
         }
         for column in layout.columns {
-            for cell in column.cells where !cell.text.isEmpty {
+            for cell in column.cells {
+                let value = replacements[cell.id] ?? cell.text
+                guard !value.isEmpty else { continue }
                 let box = sheet.project(cell.box)
                 if cell.circled {
                     let diameter = box.width * 0.85
@@ -123,8 +125,8 @@ nonisolated struct ReplicaPage: Sendable {
                 }
                 let factor: CGFloat = cell.raised ? 0.74 : cell.circled ? 0.75 : cell.large ? 0.9 : 0.8
                 // 多码位合字与抬头共用一个大字格，每个字形纵向压缩。
-                let count = max(1, cell.text.unicodeScalars.count)
-                vertical(cell.text, x: box.midX, y: box.minY, size: box.width * factor,
+                let count = max(1, value.unicodeScalars.count)
+                vertical(value, x: box.midX, y: box.minY, size: box.width * factor,
                          pitch: box.height / CGFloat(count), large: cell.large, cellID: cell.id)
             }
         }

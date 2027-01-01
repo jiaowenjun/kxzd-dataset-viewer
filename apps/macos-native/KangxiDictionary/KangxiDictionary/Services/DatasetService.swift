@@ -8,6 +8,8 @@ nonisolated enum DatasetService {
     static func open(_ source: DatasetSource) async throws -> (dataset: LocalDataset, bookmark: Data?) {
         let (root, currentBookmark) = try source.resolve()
         return try await withAccess(to: root) {
+            try checkReadable(root)
+            let record = try InstallRecord.read(root)
             let directory = root.appending(path: "data")
             let volumes = try loadVolumes(from: directory.appending(path: "catalog.json"))
             var collections: [LocalCollection] = []
@@ -15,6 +17,10 @@ nonisolated enum DatasetService {
             var lastPage = 0
             for volume in volumes {
                 try Task.checkCancellation()
+                if let record, !record.completed.contains(volume.name), record.names.contains(volume.name) {
+                    skipped.append(volume.name)
+                    continue
+                }
                 guard let url = relativeFile(volume.manifest, in: directory) else {
                     throw CatalogError.badManifest(volume.name)
                 }
@@ -37,7 +43,13 @@ nonisolated enum DatasetService {
         }
     }
 
-    private static func loadVolumes(from url: URL) throws -> [Volume] {
+    static func checkReadable(_ root: URL) throws {
+        if FileManager.default.fileExists(atPath: root.appending(path: DatasetTransaction.journal).path) {
+            throw LibraryError("数据集正在切换版本。请稍后重试，或打开下载管理器恢复上次更新。")
+        }
+    }
+
+    static func loadVolumes(from url: URL) throws -> [Volume] {
         let data: Data
         do {
             data = try Data(contentsOf: url)
@@ -76,7 +88,7 @@ nonisolated enum DatasetService {
         let pages: [Entry]
     }
 
-    private static func loadCollection(
+    static func loadCollection(
         _ volume: Volume, at url: URL, lastPage: inout Int
     ) throws -> LocalCollection {
         let decoder = JSONDecoder()
@@ -144,6 +156,7 @@ nonisolated enum DatasetService {
         for collection: LocalCollection, in root: URL
     ) async throws -> (nodes: [ContentsNode], skipped: Int) {
         try await withAccess(to: root) {
+            try checkReadable(root)
             let directory = collection.folder.appending(path: "labels/annotations")
             // 武英殿本的右页没有鱼尾题名。无图页仍可能有标注。
             let pages = collection.pages.filter {

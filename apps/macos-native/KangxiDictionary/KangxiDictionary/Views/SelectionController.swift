@@ -19,6 +19,27 @@ final class SelectionController {
     private(set) var reveal: Reveal?
     private var matches: [ReaderSelection] = []
     @ObservationIgnored var onSearch: ((String) -> Void)?
+    @ObservationIgnored var onProofread: ((ReaderSelection) -> Void)?
+    @ObservationIgnored var pageNumber: Int?
+    var canProofread: Bool {
+        guard let selection = value, searchQuery != nil, let transcript, onProofread != nil else { return false }
+        return index.selected(selection, in: transcript.text).contains { !$0.scanBox.isNull && !$0.replicaBox.isNull }
+    }
+
+    func proofread() {
+        if canProofread, let value { onProofread?(value) }
+    }
+
+    func link(page: Int) -> ReaderLink {
+        let text = value.flatMap { transcript?.selectedText($0) }
+        return ReaderLink(page: page, selection: value, text: text)
+    }
+
+    func copyLink() {
+        guard let pageNumber else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(link(page: pageNumber).url.absoluteString, forType: .string)
+    }
 
     init(document: PageDocument? = nil) {
         transcript = document?.transcript
@@ -112,6 +133,8 @@ struct SelectionMenu: View {
         Button("复制") { selection.copy() }.disabled(!selection.canCopy)
         Button("复制连续正文") { selection.copy(continuous: true) }.disabled(!selection.canJoin)
         Button("搜索所选文字", action: selection.searchSelection).disabled(selection.searchQuery == nil)
+        Button("提交勘误…", action: selection.proofread).disabled(!selection.canProofread)
+        Button("复制阅读链接", action: selection.copyLink)
         Button("全选") { selection.selectAll() }.disabled(selection.transcript == nil)
         Divider()
         Button("定位选区") { selection.locate() }.disabled(selection.value == nil)

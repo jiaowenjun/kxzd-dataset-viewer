@@ -20,14 +20,24 @@ extension DatasetService {
     static func loadPage(page number: Int, in dataset: LocalDataset, prepareText: Bool = false) async throws -> LoadedPage? {
         try Task.checkCancellation()
         guard let page = dataset.page(number) else { throw ScanError.unknownPage }
-        let label = page.folder.appending(path: "labels/annotations/\(page.entry.page_id).json")
+        try await withAccess(to: dataset.root) { try checkReadable(dataset.root) }
+        let scan: URL?, label: URL?
+        if let online = dataset.online {
+            (scan, label) = try await online.pageFiles(page.entry, in: page.folder, local: dataset.root)
+        } else {
+            scan = page.entry.image.flatMap { relativeFile($0.path, in: page.folder) }
+            label = page.folder.appending(path: "labels/annotations/\(page.entry.page_id).json")
+        }
         async let document = loadDocument(
             at: label, root: dataset.root, page: number, pageID: page.entry.page_id, scan: page.entry.image
         )
         var image: CGImage?
         var failure: Error?
         do {
-            image = try await loadImage(page.entry, folder: page.folder, root: dataset.root)
+            if dataset.online != nil, scan == nil, let filename = page.entry.image?.path {
+                throw ScanError.unreadable(filename)
+            }
+            image = try await loadImage(page.entry, at: scan, root: dataset.root)
         } catch {
             failure = error
         }
@@ -39,16 +49,16 @@ extension DatasetService {
         }
         var result = LoadedPage(image: image, document: doc, imageError: failure?.localizedDescription)
         if prepareText, let doc {
-            result.prepared = try await PreparedPage.prepare(doc, root: dataset.root)
+            result.prepared = try await PreparedPage.prepare(doc, root: dataset.fontRoot)
         }
         return result
     }
 
     private static func loadImage(
-        _ entry: CollectionManifest.Page, folder: URL, root: URL
+        _ entry: CollectionManifest.Page, at url: URL?, root: URL
     ) async throws -> CGImage? {
         guard entry.image_status == "available", let scan = entry.image else { return nil }
-        guard let url = relativeFile(scan.path, in: folder) else { throw ScanError.invalidPath }
+        guard let url else { throw ScanError.invalidPath }
         let data: Data = try await withAccess(to: root) {
             do {
                 return try Data(contentsOf: url)
@@ -74,9 +84,9 @@ extension DatasetService {
 
     // 清单已核对页码。标注与原图并行加载，两者就绪后由同一个翻页请求交付。
     private static func loadDocument(
-        at url: URL, root: URL, page: Int, pageID: String, scan: CollectionManifest.Page.Scan?
+        at url: URL?, root: URL, page: Int, pageID: String, scan: CollectionManifest.Page.Scan?
     ) async -> PageDocument? {
-        guard !Task.isCancelled else { return nil }
+        guard let url, !Task.isCancelled else { return nil }
         let data = await withAccess(to: root) { try? Data(contentsOf: url) }
         guard let data, !Task.isCancelled else { return nil }
         return AnnotationDecoder.decodePage(data, page: page, pageID: pageID, scan: scan)

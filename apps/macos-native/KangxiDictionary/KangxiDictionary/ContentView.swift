@@ -31,6 +31,19 @@ struct ContentView: View {
     @State private var showingPicker = false
     @State private var isLoading = false
     @State private var errorMessage: String?
+    @State private var downloads = DownloadManager.shared
+    @State private var corrections = CorrectionList()
+    @State private var proof: CorrectionRequest?
+    @State private var pendingLink: ReaderLink?
+    @State private var returnLink: ReaderLink?
+    @State private var enteringLink = false
+    @State private var linkInput = ""
+    @State private var navigationError: String?
+    @State private var offline: LocalDataset?
+    @State private var refreshing = false
+    @State private var refreshAfterProof = false
+    @State private var columns = NavigationSplitViewVisibility.automatic
+    @Environment(\.openWindow) private var openWindow
 
     private var dataset: LocalDataset? { reading?.dataset }
 
@@ -57,12 +70,52 @@ struct ContentView: View {
     }
 
     var body: some View {
-        NavigationSplitView {
+        readerWindow
+            .focusedSceneValue(\.readerActions, isLoading ? nil : readerActions)
+            .onOpenURL(perform: openURL)
+            .onChange(of: downloads.change?.id) { reloadInstalled() }
+            .onChange(of: corrections.selected?.id) { showDetail() }
+            .onChange(of: reading?.page) {
+                if returnLink?.page != reading?.page { returnLink = nil }
+            }
+            .sheet(item: $proof, onDismiss: {
+                corrections.selected = nil
+                if refreshAfterProof {
+                    refreshAfterProof = false
+                    reloadInstalled()
+                }
+            }) { request in
+                CorrectionDialog(request: request, locate: { link in
+                    corrections.showing = false
+                    follow(link)
+                }, submitted: { corrections.revision = UUID() })
+            }
+            .alert("打开阅读链接", isPresented: $enteringLink) {
+                TextField("https://weimo.ink/kxzd-dataset/…", text: $linkInput)
+                Button("打开") {
+                    guard let url = URL(string: linkInput.trimmingCharacters(in: .whitespacesAndNewlines))
+                    else { navigationError = "阅读链接无效。"; return }
+                    openURL(url)
+                }
+                Button("取消", role: .cancel) {}
+            }
+            .alert("阅读提示", isPresented: Binding(get: { navigationError != nil }, set: { if !$0 { navigationError = nil } })) {
+                if pendingLink != nil {
+                    if dataset?.online == nil { Button("联网补缺") { toggleOnline() } }
+                    Button("选择数据集…") { chooseDataset() }
+                }
+                Button("关闭", role: .cancel) { pendingLink = nil }
+            } message: { Text(navigationError ?? "") }
+    }
+
+    private var readerWindow: some View {
+        NavigationSplitView(columnVisibility: $columns) {
             sidebar
         } detail: {
             detail
         }
-        .searchable(text: $query, placement: .sidebar, prompt: "筛选集、卷或部首")
+        .searchable(text: corrections.showing ? $corrections.query : $query, placement: .sidebar,
+                    prompt: corrections.showing ? "筛选勘误记录" : "筛选集、卷或部首")
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .windowToolbarFullScreenVisibility(search.presented ? .visible : .onHover)
         .frame(minWidth: 760, minHeight: 500)
@@ -85,7 +138,7 @@ struct ContentView: View {
         }
         .task(id: awaitingTypesetting?.id) {
             guard let current = awaitingTypesetting, let document = current.document, let dataset,
-                  let result = try? await PreparedPage.prepare(document, root: dataset.root),
+                  let result = try? await PreparedPage.prepare(document, root: dataset.fontRoot),
                   !Task.isCancelled else { return }
             reading?.install(result, for: current.id)
         }
@@ -115,11 +168,20 @@ struct ContentView: View {
 
     private var sidebar: some View {
         VStack(spacing: 0) {
-            ContentsSidebar(
-                roots: roots, path: selectedPath, select: selectContents,
-                query: query, indexing: indexing
-            )
-            .id(dataset?.id)
+            Picker("侧边栏", selection: $corrections.showing) {
+                Text("目录").tag(false)
+                Text("勘误").tag(true)
+            }
+            .pickerStyle(.segmented).labelsHidden().padding(.horizontal, 12).padding(.vertical, 6)
+            if corrections.showing {
+                CorrectionSidebar(list: corrections)
+            } else {
+                ContentsSidebar(
+                    roots: roots, path: selectedPath, select: selectContents,
+                    query: query, indexing: indexing
+                )
+                .id(dataset?.id)
+            }
             if let dataset {
                 Divider()
                 sidebarStatus(for: dataset)
@@ -150,6 +212,9 @@ struct ContentView: View {
                     Text(indexing).monospacedDigit()
                 }
             } else {
+                if book.online != nil {
+                    Label("联网补缺 · 全文检索限本地与缓存正文", systemImage: "network")
+                }
                 let count = book.pageNumbers.count
                 Text("\(book.collections.count) 个分集 · \(String(count)) 页")
                 if !book.skipped.isEmpty {
@@ -215,6 +280,14 @@ struct ContentView: View {
                 if let reading {
                     BookSearchToolbar(search: search, target: reading.target, choose: chooseHit)
                 }
+                if let origin = returnLink {
+                    ToolbarItem(placement: .navigation) {
+                        Button(origin.correction == nil ? "返回生僻字详情" : "返回勘误详情", systemImage: "arrow.uturn.backward") {
+                            if let id = origin.correction { columns = .all; corrections.show(id) }
+                            else if let url = origin.returnURL { NSWorkspace.shared.open(url) }
+                        }
+                    }
+                }
                 ToolbarSpacer(.flexible, placement: .primaryAction)
                 if reading != nil {
                     ToolbarItem(placement: .primaryAction) {
@@ -248,7 +321,7 @@ struct ContentView: View {
 
     @ViewBuilder
     private var readingArea: some View {
-        if isLoading {
+        if isLoading, dataset == nil {
             ProgressView("正在读取分集目录…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if dataset == nil {
@@ -269,13 +342,15 @@ struct ContentView: View {
                     Button("重试") { Task { await loadDataset(.saved(data)) } }
                 }
                 Button("选择文件夹…", action: chooseDataset)
+                Button("下载数据集…") { openWindow(id: "downloads") }
+                Button("在线阅读", action: toggleOnline)
                     .buttonStyle(.borderedProminent)
             }
         } else if let position = reading {
             ScanPageView(
                 page: position.page, scan: position.scan, settings: $scanSettings, outlines: $outlines,
                 preferences: $preferences, selection: selection,
-                searchNavigation: !search.results.hits.isEmpty,
+                searchNavigation: !search.results.hits.isEmpty || returnLink != nil,
                 turn: { reading?.turn($0) }, fullScreen: fullScreen == true,
                 root: position.dataset.root, focusReader: { readerFocused = true },
                 retry: { reading?.retry() }
@@ -334,8 +409,21 @@ struct ContentView: View {
         if case .loaded(let loaded) = result {
             let session = SelectionController(document: loaded.document)
             session.onSearch = { [weak search] text in search?.open(text: text) }
-            if let target = request.selectionTarget, !session.locate(target), case .search = target {
-                search.invalidLocation = true
+            session.pageNumber = request.page
+            if loaded.image != nil, let doc = loaded.document, doc.layout != nil {
+                session.onProofread = { range in
+                    let path = ContentsNode.path(for: request.page, in: roots)
+                    let place = CorrectionLocation(volume: path.first { $0.level == .volume }?.title ?? doc.layout?.register.volume ?? "",
+                                                   radical: path.first { $0.level == .radical }?.title ?? doc.layout?.register.radical ?? "")
+                    if let input = CorrectionRecord(page: request.page, selection: range, document: doc,
+                                                    marked: [], location: place) {
+                        proof = CorrectionRequest(book: book, record: input, loaded: loaded)
+                    }
+                }
+            }
+            if let target = request.selectionTarget, !session.locate(target) {
+                if case .search = target { search.invalidLocation = true }
+                else { navigationError = "页面内容与链接不一致，未选中任何文字。" }
             }
             selection = session
             ReadingBookmark(page: request.page, settings: scanSettings).save(for: book.root)
@@ -370,19 +458,8 @@ struct ContentView: View {
             source.remember(folderBookmark)
             bookmarkFailed = folderBookmark == nil
             unavailableBookmark = nil
-            roots = loaded.collections.compactMap { collection in
-                guard let first = collection.pages.first else { return nil }
-                return ContentsNode(level: .collection, title: collection.volume.name, page: first.page)
-            }
-            query = ""
-            skippedAnnotations = 0
-            indexing = "正在整理目录…"
-            let bookmark = ReadingBookmark.load(for: loaded)
-            scanSettings = bookmark?.settings ?? ScanSettings()
-            selection = SelectionController()
-            search = BookSearchSession()
-            outlines.preview = nil
-            reading = ReadingPosition(dataset: loaded, restoring: bookmark?.page)
+            offline = loaded
+            install(loaded, retain: false)
         } catch {
             guard !Task.isCancelled else { return }
             switch source {
@@ -392,15 +469,154 @@ struct ContentView: View {
         }
     }
 
+    private func install(_ loaded: LocalDataset, retain: Bool) {
+        roots = loaded.collections.compactMap { collection in
+            guard let first = collection.pages.first else { return nil }
+            return ContentsNode(level: .collection, title: collection.volume.name, page: first.page)
+        }
+        query = ""
+        skippedAnnotations = 0
+        indexing = "正在整理目录…"
+        let bookmark = ReadingBookmark.load(for: loaded)
+        let restored = retain ? reading?.page : bookmark?.page
+        if !retain { scanSettings = bookmark?.settings ?? ScanSettings() }
+        selection = SelectionController()
+        search = BookSearchSession()
+        proof = nil
+        returnLink = nil
+        outlines.preview = nil
+        reading = ReadingPosition(dataset: loaded, restoring: restored)
+        if let pendingLink { follow(pendingLink) }
+    }
+
+    private var readerActions: ReaderActions {
+        let url = reading.flatMap { current in
+            selection.pageNumber == current.page ? selection.link(page: current.page).url : nil
+        }
+        var openInstalled: (() -> Void)?
+        if let library = downloads.inventory, !library.completed.isDisjoint(with: DownloadManifest.names) {
+            openInstalled = { Task { await loadDataset(.selected(library.root)) } }
+        }
+        return ReaderActions(link: url, openInstalled: openInstalled, online: dataset?.online != nil, toggleOnline: toggleOnline,
+                             open: { linkInput = ""; enteringLink = true }, copy: selection.copyLink,
+                             records: { columns = .all; corrections.show() })
+    }
+
+    private func openURL(_ url: URL) {
+        if let destination = CorrectionDestination(url: url) {
+            pendingLink = nil
+            navigationError = nil
+            columns = .all
+            corrections.filter = destination.filter
+            corrections.query = destination.query
+            corrections.byTime = destination.byTime
+            corrections.descending = destination.descending
+            corrections.show(destination.id)
+            return
+        }
+        guard let link = ReaderLink(url: url) else { navigationError = "无法识别阅读链接。"; return }
+        pendingLink = link
+        if isLoading || (dataset == nil && startupBookmark != nil) { return }
+        follow(link)
+    }
+
+    private func follow(_ link: ReaderLink) {
+        if link.page < 310, link.target == nil, let first = reading?.dataset.pageNumbers.first {
+            // 桌面版的旧卷首链接指向当前可读的第一页。
+            pendingLink = nil
+            navigationError = nil
+            returnLink = nil
+            search.presented = false
+            reading?.navigate(to: first)
+            readerFocused = true
+            return
+        }
+        guard var position = reading, position.dataset.page(link.page) != nil else {
+            pendingLink = link
+            navigationError = "当前目录没有可读的第 \(link.page) 页，请检查分集或空白页。"
+            return
+        }
+        navigationError = nil
+        pendingLink = nil
+        search.presented = false
+        returnLink = link.correction != nil || link.occurrence != nil ? link : nil
+        if let target = link.target {
+            if !position.locate(target, on: link.page, ifVisible: { selection.locate($0) }) {
+                navigationError = "页面内容与链接不一致，未更改选区。"
+            }
+        } else { position.navigate(to: link.page) }
+        reading = position
+        readerFocused = true
+    }
+
+    private func showDetail() {
+        guard let record = corrections.selected else { return }
+        guard let book = dataset else {
+            corrections.selected = nil
+            if let link = record.link { follow(link) }
+            return
+        }
+        proof = CorrectionRequest(book: book, record: record, loaded: nil)
+    }
+
+    private func toggleOnline() {
+        guard !isLoading else { return }
+        if dataset?.online != nil {
+            if let offline { install(offline, retain: true) }
+            else { reading = nil; roots = []; selection = SelectionController(); search = BookSearchSession() }
+            return
+        }
+        isLoading = true
+        Task {
+            defer { isLoading = false }
+            do {
+                let combined = try await OnlineResources.open(local: offline)
+                install(combined, retain: reading != nil)
+            } catch { navigationError = error.localizedDescription }
+        }
+    }
+
+    private func reloadInstalled() {
+        guard !refreshing else { return }
+        refreshing = true
+        Task {
+            defer { refreshing = false }
+            while let event = downloads.change {
+                guard !isLoading, dataset == nil || dataset?.root.standardizedFileURL.path == event.root.standardizedFileURL.path else { return }
+                if proof != nil { refreshAfterProof = true; return }
+                let before = dataset?.id
+                let online = dataset?.online != nil
+                do {
+                    let (library, bookmark) = try await DatasetService.open(.selected(event.root))
+                    let combined = online ? try await OnlineResources.open(local: library) : library
+                    guard !isLoading, dataset?.id == before else { return }
+                    if proof != nil { refreshAfterProof = true; return }
+                    if dataset == nil {
+                        DatasetSource.selected(event.root).remember(bookmark)
+                        unavailableBookmark = nil
+                        bookmarkFailed = bookmark == nil
+                    }
+                    offline = library
+                    install(combined, retain: dataset != nil)
+                } catch {
+                    // 仅安装字体时还没有书页可读。
+                    if dataset != nil && downloads.change?.id == event.id { navigationError = error.localizedDescription }
+                }
+                if downloads.change?.id == event.id { break }
+            }
+        }
+    }
+
     private func buildContents(for book: LocalDataset) async {
-        var pending = book.collections
+        // 未安装的分集仅显示集名，不用少量缓存的鱼尾题名推算整集目录。
+        var pending = book.collections.filter { book.online?.contains($0) != true }
+        let total = pending.count
         while !pending.isEmpty {
             guard !Task.isCancelled, dataset?.id == book.id else { return }
             // 优先处理用户刚刚选中的分集。
             let current = reading.flatMap { book.page($0.target)?.folder }
             let index = pending.firstIndex { $0.folder == current } ?? 0
             let collection = pending.remove(at: index)
-            let total = book.collections.count
             indexing = "正在整理\(collection.volume.name) · \(total - pending.count)/\(total)"
             do {
                 let result = try await DatasetService.contents(for: collection, in: book.root)

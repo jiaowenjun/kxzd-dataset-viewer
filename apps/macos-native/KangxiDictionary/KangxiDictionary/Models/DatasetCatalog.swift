@@ -48,6 +48,9 @@ nonisolated struct LocalDataset: Identifiable, Sendable {
     let root: URL
     let collections: [LocalCollection]
     let skipped: [String]
+    var online: OnlineResources?
+    var remoteFontRoot: URL?
+    var fontRoot: URL { remoteFontRoot ?? root }
 
     // 清单已按书序校验、去除空白页。下标同时用于翻页和定位实际分集。
     let pageNumbers: [Int]

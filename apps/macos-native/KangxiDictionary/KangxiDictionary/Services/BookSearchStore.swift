@@ -15,10 +15,11 @@ actor BookSearchStore {
         try Task.checkCancellation()
         let granted = dataset.root.startAccessingSecurityScopedResource()
         defer { if granted { dataset.root.stopAccessingSecurityScopedResource() } }
+        try DatasetService.checkReadable(dataset.root)
         let marker = dataset.root.appending(path: ".kxzd-modelscope.json")
         let installation = try? JSONDecoder().decode(Installation.self, from: Data(contentsOf: marker))
         let inputs = try dataset.collections.map {
-            try SearchSource(root: dataset.root, collection: $0, installation: installation)
+            try SearchSource(root: dataset.root, collection: $0, installation: installation, online: dataset.online)
         }
         let keys = inputs.map(\.signature)
         if !rebuild, let previous, previous.keys == keys { return previous.book }
@@ -52,6 +53,7 @@ nonisolated struct Installation: Decodable {
     let revision: String
     let names: [String]
     let state: String
+    let completed: [String]?
 }
 
 /// 缓存键区分根目录与分集。签名同时覆盖页目、源文件和桌面索引，原生缓存只写入沙盒。
@@ -61,7 +63,7 @@ nonisolated struct SearchSource {
         let rows: [SearchLeaf]
     }
 
-    private struct Annotation: Decodable {
+    struct Annotation: Decodable {
         struct Source: Decodable { let source_page: Int }
         struct Layout: Decodable {
             struct Tail: Decodable { let source_register: String? }
@@ -87,17 +89,20 @@ nonisolated struct SearchSource {
     let signature: String
     let pages: [CollectionManifest.Page]
     let desktop: URL?
-    private let directory: URL
+    private let sources: [Int: URL]
 
     static func digest(_ value: String) -> String {
         SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
-    init(root: URL, collection: LocalCollection, installation: Installation?) throws {
+    init(root: URL, collection: LocalCollection, installation: Installation?, online: OnlineResources? = nil) throws {
         let name = collection.volume.name
         key = Self.digest(root.standardizedFileURL.path + "\0" + collection.volume.id)
-        directory = collection.folder.appending(path: "labels/annotations")
-        pages = collection.pages.filter { !collection.withoutAnnotation.contains($0.page) }
+        let directory = collection.folder.appending(path: "labels/annotations")
+        let remote = online?.contains(collection) == true
+        let cached = try online?.annotations(for: collection) ?? [:]
+        var included = [CollectionManifest.Page]()
+        var locations = [Int: URL]()
         var stamp = "v1|\(key)|\(name)|\(installation?.revision ?? "")|\(installation?.state ?? "")"
         var complete = true
         var newest = Date.distantPast
@@ -114,16 +119,29 @@ nonisolated struct SearchSource {
         for path in ["manifest.json", "labels/coverage.json"] {
             if let modified = record(collection.folder.appending(path: path)) { newest = max(newest, modified) }
         }
-        for page in pages {
+        for page in collection.pages where !collection.withoutAnnotation.contains(page.page) {
             try Task.checkCancellation()
+            let filename = page.page_id + ".json"
+            if remote && cached[filename] == nil { continue }
+            included.append(page)
             stamp += "|\(page.page)"
-            if let date = record(directory.appending(path: page.page_id + ".json")) {
+            let local = directory.appending(path: filename)
+            if !remote, let date = record(local) {
+                locations[page.page] = local
                 newest = max(newest, date)
-            } else { complete = false }
+            } else {
+                complete = false
+                if let url = cached[filename] {
+                    locations[page.page] = url
+                    _ = record(url)
+                }
+            }
         }
+        pages = included
+        sources = locations
         let folder = root.appending(path: ".kxzd-reader")
         if complete, let installation, installation.state == "done", !installation.revision.isEmpty,
-           installation.names.contains(name), !name.contains("/"), !name.contains("\\"),
+           (installation.completed ?? installation.names).contains(name), !name.contains("/"), !name.contains("\\"),
            (try? folder.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false,
            let url = DatasetService.relativeFile(name + ".json", in: folder),
            let date = record(url), date >= newest {
@@ -167,8 +185,7 @@ nonisolated struct SearchSource {
         var rows: [SearchLeaf] = []
         for page in pages {
             try Task.checkCancellation()
-            let file = directory.appending(path: page.page_id + ".json")
-            guard let data = try? Data(contentsOf: file),
+            guard let file = sources[page.page], let data = try? Data(contentsOf: file),
                   let doc = try? decoder.decode(Annotation.self, from: data),
                   doc.schema_version == "kangxi-page-annotation/2.0", doc.view_id == "original-scan",
                   doc.page_id == page.page_id, doc.source.source_page == page.page,

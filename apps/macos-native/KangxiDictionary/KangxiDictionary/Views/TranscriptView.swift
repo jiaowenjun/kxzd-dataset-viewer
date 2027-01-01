@@ -224,6 +224,8 @@ struct TranscriptView: NSViewRepresentable {
             add("复制", #selector(copy(_:)), enabled: session.canCopy)
             add("复制连续正文", #selector(copyContinuous(_:)), enabled: session.canJoin)
             add("搜索所选文字", #selector(searchSelection(_:)), enabled: session.searchQuery != nil)
+            add("提交勘误…", #selector(proofread(_:)), enabled: session.canProofread)
+            add("复制阅读链接", #selector(copyLink(_:)), enabled: session.pageNumber != nil)
             add("全选", #selector(selectAll(_:)), enabled: true)
             add("定位选区", #selector(locateSelection(_:)), enabled: session.value != nil)
             add("清除选区", #selector(clearSelection(_:)), enabled: session.value != nil)
@@ -234,6 +236,8 @@ struct TranscriptView: NSViewRepresentable {
             switch menuItem.action {
             case #selector(copyContinuous(_:)): session?.canJoin == true
             case #selector(searchSelection(_:)): session?.searchQuery != nil
+            case #selector(proofread(_:)): session?.canProofread == true
+            case #selector(copyLink(_:)): session?.pageNumber != nil
             case #selector(locateSelection(_:)), #selector(clearSelection(_:)): session?.value != nil
             default: super.validateMenuItem(menuItem)
             }
@@ -241,6 +245,8 @@ struct TranscriptView: NSViewRepresentable {
 
         @objc private func copyContinuous(_ sender: Any?) { session?.copy(continuous: true) }
         @objc private func searchSelection(_ sender: Any?) { session?.searchSelection() }
+        @objc private func proofread(_ sender: Any?) { session?.proofread() }
+        @objc private func copyLink(_ sender: Any?) { session?.copyLink() }
         @objc private func locateSelection(_ sender: Any?) { session?.locate() }
         @objc private func clearSelection(_ sender: Any?) { session?.clear() }
 

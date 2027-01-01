@@ -46,7 +46,7 @@ final class BookSearchSession {
     func prepare(for dataset: LocalDataset, store: BookSearchStore = .shared) async {
         guard let id = loadID else { return }
         do {
-            async let faces = BookFontCache.shared.fonts(at: dataset.root)
+            async let faces = BookFontCache.shared.fonts(at: dataset.fontRoot)
             let book = try await store.index(for: dataset, rebuild: rebuild)
             let loaded = await faces
             guard !Task.isCancelled, loadID == id else { return }
