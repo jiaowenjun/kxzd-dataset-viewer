@@ -40,6 +40,7 @@ nonisolated struct LocalCollection: Sendable {
     let folder: URL
     let pages: [CollectionManifest.Page]
     let withoutAnnotation: Set<Int>
+    let blankPages: Set<Int>
 }
 
 nonisolated struct LocalDataset: Identifiable, Sendable {
@@ -48,10 +49,37 @@ nonisolated struct LocalDataset: Identifiable, Sendable {
     let collections: [LocalCollection]
     let skipped: [String]
 
+    // 清单已按书序校验、去除空白页。下标同时用于翻页和定位实际分集。
+    let pageNumbers: [Int]
+    private typealias PageLocation = (index: Int, collection: Int, entry: Int)
+    private let locations: [Int: PageLocation]
+
+    init(root: URL, collections: [LocalCollection], skipped: [String]) {
+        self.root = root
+        self.collections = collections
+        self.skipped = skipped
+        var numbers: [Int] = []
+        var locations: [Int: PageLocation] = [:]
+        for (i, collection) in collections.enumerated() {
+            for (j, entry) in collection.pages.enumerated() {
+                locations[entry.page] = (numbers.count, i, j)
+                numbers.append(entry.page)
+            }
+        }
+        pageNumbers = numbers
+        self.locations = locations
+    }
+
+    func neighbor(of number: Int, toward direction: PageTurn) -> Int? {
+        guard let location = locations[number] else { return nil }
+        let index = location.index + direction.rawValue
+        return pageNumbers.indices.contains(index) ? pageNumbers[index] : nil
+    }
+
     /// 按原书页码找实际分集。目录标题和磁盘上的分集名不一定相同。
     func page(_ number: Int) -> (folder: URL, entry: CollectionManifest.Page)? {
-        guard let collection = collections.first(where: { ($0.pages.last?.page ?? 0) >= number }),
-              let entry = collection.pages.first(where: { $0.page == number }) else { return nil }
-        return (collection.folder, entry)
+        guard let location = locations[number] else { return nil }
+        let collection = collections[location.collection]
+        return (collection.folder, collection.pages[location.entry])
     }
 }

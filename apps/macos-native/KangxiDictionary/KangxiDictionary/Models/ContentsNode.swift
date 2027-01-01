@@ -23,6 +23,25 @@ nonisolated struct ContentsNode: Identifiable, Sendable {
         return nil
     }
 
+    /// 只在已选中的父节点内继续查找，卷首不沿用上一卷的末部。
+    static func path(for page: Int, in roots: [ContentsNode]) -> [ContentsNode] {
+        var path: [ContentsNode] = []
+        var level = roots
+        while let node = level.last(where: { $0.page <= page }) {
+            path.append(node)
+            level = node.children
+        }
+        return path
+    }
+
+    /// 如果卷首标注缺失，仍以清单首页划分分集，避免把前几页归入上一集。
+    func fillingContents(with nodes: [ContentsNode]) -> [ContentsNode] {
+        guard nodes.first?.title == title else { return [self] + nodes }
+        var result = nodes
+        result[0] = ContentsNode(level: level, title: title, page: page, children: result[0].children)
+        return result
+    }
+
     func matching(_ query: String) -> ContentsNode? {
         if query.isEmpty || title.localizedStandardContains(query) { return self }
         let matches = children.compactMap { $0.matching(query) }

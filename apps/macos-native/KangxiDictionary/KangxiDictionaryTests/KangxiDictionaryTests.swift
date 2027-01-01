@@ -67,7 +67,8 @@ struct KangxiDictionaryTests {
         ]
         """.utf8))
         let collection = LocalCollection(
-            volume: volume, folder: root.appending(path: "data/補遺"), pages: pages, withoutAnnotation: []
+            volume: volume, folder: root.appending(path: "data/補遺"), pages: pages,
+            withoutAnnotation: [], blankPages: []
         )
         let dataset = LocalDataset(root: root, collections: [collection], skipped: [])
         let page = try #require(dataset.page(7536))

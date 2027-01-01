@@ -63,7 +63,7 @@ nonisolated enum DatasetService {
         return volumes.sorted { $0.order < $1.order }
     }
 
-    private struct Coverage: Decodable {
+    struct Coverage: Decodable {
         struct Entry: Decodable {
             let page: Int
             let status: String
@@ -91,9 +91,18 @@ nonisolated enum DatasetService {
             }
             omitted = coverage.pages
         }
+        return try makeCollection(
+            volume, folder: folder, entries: manifest.pages, omitted: omitted, lastPage: &lastPage
+        )
+    }
+
+    static func makeCollection(
+        _ volume: Volume, folder: URL, entries: [CollectionManifest.Page],
+        omitted: [Coverage.Entry], lastPage: inout Int
+    ) throws -> LocalCollection {
         let blank = Set(omitted.filter { $0.status == "blank" }.map(\.page))
         var pages: [CollectionManifest.Page] = []
-        for entry in manifest.pages {
+        for entry in entries {
             guard entry.page > lastPage,
                   entry.page_id == String(format: "kwyd-%05lld", Int64(entry.page)) else {
                 throw CatalogError.badPage(volume.name, entry.page)
@@ -104,7 +113,8 @@ nonisolated enum DatasetService {
             }
         }
         return LocalCollection(
-            volume: volume, folder: folder, pages: pages, withoutAnnotation: Set(omitted.map(\.page))
+            volume: volume, folder: folder, pages: pages,
+            withoutAnnotation: Set(omitted.map(\.page)), blankPages: blank
         )
     }
 

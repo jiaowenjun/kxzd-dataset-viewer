@@ -1,0 +1,259 @@
+import AppKit
+import CoreGraphics
+import Foundation
+import SwiftUI
+import Testing
+@testable import KangxiDictionary
+
+struct ReadingPositionTests {
+    // 只用内存中的清单和覆盖表，经过与打开数据集相同的页序检查和过滤。
+    private func book(includeChou: Bool = true) throws -> LocalDataset {
+        let root = URL(fileURLWithPath: "/fixture", isDirectory: true)
+        var lastPage = 0
+        var collections: [LocalCollection] = []
+        func add(_ name: String, _ numbers: [Int], omitted: [DatasetService.Coverage.Entry] = []) throws {
+            let volume = Volume(
+                id: name, name: name, order: collections.count + 1, manifest: "\(name)/manifest.json"
+            )
+            let entries = numbers.map {
+                CollectionManifest.Page(
+                    page: $0, page_id: String(format: "kwyd-%05d", $0),
+                    image_status: "not_available", image: nil
+                )
+            }
+            let collection = try DatasetService.makeCollection(
+                volume, folder: root.appending(path: "data/\(name)"), entries: entries,
+                omitted: omitted, lastPage: &lastPage
+            )
+            collections.append(collection)
+        }
+        try add("子集", [309, 310, 311, 312, 313, 328, 329, 330, 383, 398, 776], omitted: [
+            .init(page: 311, status: "unannotated"), .init(page: 329, status: "blank")
+        ])
+        if includeChou { try add("丑集", [792, 793]) }
+        try add("補遺", [7390, 7521, 7536, 7731])
+        return LocalDataset(root: root, collections: collections, skipped: includeChou ? [] : ["丑集"])
+    }
+
+    private var roots: [ContentsNode] {
+        ContentsNode.build(from: [
+            (310, "{子集上 一}"), (312, "{子集上 一部 一}"), (330, "{子集上 丨部 一}"),
+            (374, "{子集上 亠部 一}"), (398, "{子集中 一}"), (776, "{子集下 又部 百九}"), (792, "{丑集上 一}"),
+            (7390, "{補遺總目 一}"), (7536, "{備考總目 一}")
+        ])
+    }
+
+    @Test func firstAndLastPagesStopWithoutWrapping() throws {
+        let dataset = try book()
+        var position = try #require(ReadingPosition(dataset: dataset))
+        #expect(position.page == 310)
+        #expect(position.neighbor(.previous) == nil)
+        #expect(position.neighbor(.next) == 311)
+        position.turn(.previous)
+        #expect(position.target == 310)
+        try position.jump("7731")
+        #expect(position.neighbor(.next) == nil)
+        position.turn(.next)
+        #expect(position.target == 7731)
+        #expect(position.neighbor(.previous) == 7536)
+    }
+
+    @Test func pageChangesWithinRadicalAndWhenContentsArrive() throws {
+        let dataset = try book()
+        var position = try #require(ReadingPosition(dataset: dataset))
+        position.navigate(to: 312)
+        position.turn(.next)
+        let request = try #require(position.request)
+        position.finish(request, with: .unavailable)
+        let placeholder = ContentsNode(level: .collection, title: "子集", page: 310)
+        #expect(ContentsNode.path(for: position.page, in: [placeholder]).last?.title == "子集")
+        let path = ContentsNode.path(for: position.page, in: roots)
+        #expect(path.map(\.title) == ["子集", "子集上", "一部"])
+        #expect(path.last?.page == 312)
+        #expect(position.page == 313)
+        let radical = try #require(path.last)
+        position.navigate(to: radical.page)
+        #expect(position.target == 312)
+    }
+
+    @Test func skipsOnlyConfirmedBlanksInBothDirections() throws {
+        let dataset = try book()
+        #expect(dataset.page(309) == nil)
+        #expect(dataset.page(311) != nil)
+        #expect(dataset.page(329) == nil)
+        #expect(dataset.neighbor(of: 328, toward: .next) == 330)
+        #expect(dataset.neighbor(of: 330, toward: .previous) == 328)
+        #expect(ContentsNode.path(for: 330, in: roots).last?.title == "丨部")
+        #expect(dataset.neighbor(of: 383, toward: .next) == 398)
+        #expect(dataset.neighbor(of: 398, toward: .previous) == 383)
+        #expect(ContentsNode.path(for: 398, in: roots).map(\.title) == ["子集", "子集中"])
+    }
+
+    @Test func crossesInstalledCollectionsAndSupplementBranches() throws {
+        let dataset = try book()
+        #expect(dataset.neighbor(of: 776, toward: .next) == 792)
+        #expect(dataset.neighbor(of: 792, toward: .previous) == 776)
+        #expect(ContentsNode.path(for: 792, in: roots).map(\.title) == ["丑集", "丑集上"])
+        let partial = try book(includeChou: false)
+        #expect(partial.neighbor(of: 776, toward: .next) == 7390)
+        #expect(partial.neighbor(of: 7390, toward: .previous) == 776)
+        #expect(partial.neighbor(of: 7521, toward: .next) == 7536)
+        #expect(ContentsNode.path(for: 7536, in: roots).map(\.title) == ["備考", "備考總目"])
+        #expect(partial.page(7536)?.folder.lastPathComponent == "補遺")
+    }
+
+    @Test func missingFirstRegisterKeepsCollectionBoundary() {
+        let zi = ContentsNode(level: .collection, title: "子集", page: 310)
+        let chou = ContentsNode(level: .collection, title: "丑集", page: 792)
+        let nodes = ContentsNode.build(from: [(794, "{丑集上 口部 一}")])
+        let filled = [zi] + chou.fillingContents(with: nodes)
+        #expect(ContentsNode.path(for: 792, in: filled).map(\.title) == ["丑集"])
+        #expect(ContentsNode.path(for: 794, in: filled).last?.title == "口部")
+    }
+
+    @Test func validatesOriginalPageNumbersWithoutMovingOnError() throws {
+        let dataset = try book(includeChou: false)
+        var position = try #require(ReadingPosition(dataset: dataset))
+        try position.jump(" 0313\n")
+        let request = try #require(position.request)
+        position.finish(request, with: .unavailable)
+        for text in ["", " ", "-1", "+312", "0", "31.2", "312页", String(repeating: "9", count: 80)] {
+            #expect(throws: PageInputError.invalid) { try position.jump(text) }
+        }
+        #expect(throws: PageInputError.blank(329)) { try position.jump("329") }
+        for number in [309, 792, 7732] {
+            #expect(throws: PageInputError.unavailable(number)) { try position.jump(String(number)) }
+        }
+        #expect(position.page == 313)
+        #expect(position.request == nil)
+    }
+
+    @Test func rapidTurnsDiscardStaleResultsEvenForTheSamePage() throws {
+        let dataset = try book()
+        var position = try #require(ReadingPosition(dataset: dataset))
+        position.turn(.next)
+        let first = try #require(position.request)
+        position.turn(.next)
+        let second = try #require(position.request)
+        #expect(second.page == 312)
+        position.turn(.previous)
+        let last = try #require(position.request)
+        #expect(first.page == last.page)
+        #expect(first != last)
+        position.finish(first, with: .failed("迟到的错误"))
+        #expect(position.page == 310)
+        #expect(position.request == last)
+        position.finish(last, with: .unavailable)
+        position.finish(second, with: .unavailable)
+        #expect(position.page == 311)
+        #expect(position.request == nil)
+    }
+
+    @Test func immediatelyTurningBackReusesVisibleScan() throws {
+        let dataset = try book()
+        var position = try #require(ReadingPosition(dataset: dataset))
+        let context = CGContext(
+            data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        )
+        let image = try #require(context?.makeImage())
+        let first = try #require(position.request)
+        position.finish(first, with: .loaded(image))
+        position.turn(.next)
+        let pending = try #require(position.request)
+        position.turn(.previous)
+        position.finish(pending, with: .failed("已取消"))
+        #expect(position.request == nil)
+        #expect(position.page == 310)
+        guard case .loaded(let displayed) = position.scan else {
+            Issue.record("回翻时丢失了已显示的原图")
+            return
+        }
+        #expect(displayed === image)
+    }
+
+    @Test func missingScanAndRetryDoNotBlockNavigation() async throws {
+        let dataset = try book()
+        var position = try #require(ReadingPosition(dataset: dataset))
+        let image = try await DatasetService.loadScan(page: 310, in: dataset)
+        #expect(image == nil)
+        let failed = try #require(position.request)
+        position.finish(failed, with: .failed("读盘失败"))
+        position.retry()
+        let retry = try #require(position.request)
+        #expect(retry.page == 310)
+        #expect(retry != failed)
+        position.finish(retry, with: .unavailable)
+        position.turn(.next)
+        #expect(position.target == 311)
+    }
+
+    @Test func windowsHaveIndependentPositionsAndRequests() throws {
+        let dataset = try book()
+        var first = try #require(ReadingPosition(dataset: dataset))
+        var second = try #require(ReadingPosition(dataset: dataset))
+        try first.jump("7536")
+        let otherRequest = try #require(first.request)
+        second.finish(otherRequest, with: .unavailable)
+        #expect(second.page == 310)
+        second.turn(.next)
+        #expect(second.target == 311)
+        #expect(first.target == 7536)
+    }
+
+    @Test func keyboardDirectionsMatchDesktopReader() {
+        #expect(PageTurn(key: .leftArrow, modifiers: []) == .next)
+        #expect(PageTurn(key: .pageDown, modifiers: []) == .next)
+        #expect(PageTurn(key: .rightArrow, modifiers: []) == .previous)
+        #expect(PageTurn(key: .pageUp, modifiers: []) == .previous)
+        #expect(PageTurn(key: .leftArrow, modifiers: .command) == nil)
+        #expect(PageTurn(key: .rightArrow, modifiers: .shift) == nil)
+        #expect(PageTurn(key: .upArrow, modifiers: []) == nil)
+    }
+
+    @Test func floatingControlsLeaveScanHeightAndCenterUnchanged() {
+        let safe = EdgeInsets(top: 52, leading: 250, bottom: 0, trailing: 0)
+        // 原先宽工具栏会让 700 pt 阅读区内的书页偏移，610 pt 时还会让出整行。
+        for size in [CGSize(width: 700, height: 758), CGSize(width: 610, height: 888)] {
+            let insets = ScanPageView.pageInsets(
+                aspectRatio: 0.6, size: size, safeArea: safe
+            )
+            #expect(insets.top == 4 && insets.bottom == 4)
+            #expect(insets.trailing >= 52)
+            if size.width == 700 { #expect(insets.leading == insets.trailing) }
+        }
+        let fullScreen = ScanPageView.pageInsets(
+            aspectRatio: 0.6, size: CGSize(width: 1920, height: 1080), safeArea: EdgeInsets()
+        )
+        #expect(1080 - fullScreen.top - fullScreen.bottom == 1072)
+    }
+
+    @Test func controlsFollowFullScreenAndPointer() {
+        func mode(fullScreen: Bool, inside: Bool) -> PageControlsMode {
+            PageControlsMode(
+                fullScreen: fullScreen, pointerInside: inside, focused: false,
+                showingError: false, voiceOver: false
+            )
+        }
+        #expect(mode(fullScreen: false, inside: false) == .windowed)
+        #expect(mode(fullScreen: false, inside: true) == .windowed)
+        #expect(mode(fullScreen: true, inside: false) == .idle)
+        #expect(mode(fullScreen: true, inside: true) == .revealed)
+    }
+
+    @Test func controlsRemainAccessibleAwayFromBottom() {
+        for (focused, error, voiceOver) in [(true, false, false), (false, true, false), (false, false, true)] {
+            let mode = PageControlsMode(
+                fullScreen: true, pointerInside: false, focused: focused,
+                showingError: error, voiceOver: voiceOver
+            )
+            #expect(mode == .revealed)
+        }
+    }
+
+    @Test @MainActor func trackingRegionPassesClicksThroughToReader() {
+        let view = PageControlsRegion.TrackingView(frame: NSRect(x: 0, y: 0, width: 850, height: 72))
+        #expect(view.hitTest(NSPoint(x: 425, y: 30)) == nil)
+        #expect(view.hitTest(NSPoint(x: 30, y: 50)) == nil)
+    }
+}

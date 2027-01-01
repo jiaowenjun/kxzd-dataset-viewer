@@ -3,32 +3,20 @@ import Foundation
 import SwiftUI
 
 struct ScanPageView: View {
-    let dataset: LocalDataset
     let page: Int
-
-    private enum Phase {
-        case loading
-        case loaded(CGImage)
-        case unavailable
-        case failed(String)
-    }
-
-    @State private var phase: Phase = .loading
-    @State private var attempt = 0
+    let scan: ReadingPosition.Scan
+    let retry: () -> Void
 
     var body: some View {
         ZStack {
             content
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task(id: attempt) {
-            await load()
-        }
     }
 
     @ViewBuilder
     private var content: some View {
-        switch phase {
+        switch scan {
         case .loading:
             ProgressView("正在读取第 \(String(page)) 页…")
         case .loaded(let scan):
@@ -58,7 +46,7 @@ struct ScanPageView: View {
             } description: {
                 Text(reason)
             } actions: {
-                Button("重试") { attempt += 1 }
+                Button("重试", action: retry)
             }
         }
     }
@@ -76,7 +64,7 @@ struct ScanPageView: View {
         if (height - width / aspectRatio) / 2 >= safeArea.top { return insets }
 
         // 左侧红绿灯和侧栏开关占约 144 pt，展开的侧栏已承担这部分宽度。
-        // 右上角仅有一个正方形的原生文件夹按钮。
+        // 右侧仅避开文件夹按钮。底部翻页胶囊不参与扫描图布局。
         let leading = max(insets.leading, 144 - safeArea.leading)
         let trailing = max(insets.trailing, safeArea.top)
         // 比较两种放法的可用高度，避免窗口略窄时原图突然缩小一整行。
@@ -90,21 +78,5 @@ struct ScanPageView: View {
             insets.top += safeArea.top
         }
         return insets
-    }
-
-    private func load() async {
-        phase = .loading
-        do {
-            let image = try await DatasetService.loadScan(page: page, in: dataset)
-            guard !Task.isCancelled else { return }
-            if let image {
-                phase = .loaded(image)
-            } else {
-                phase = .unavailable
-            }
-        } catch {
-            guard !Task.isCancelled else { return }
-            phase = .failed(error.localizedDescription)
-        }
     }
 }

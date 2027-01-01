@@ -1,0 +1,94 @@
+import CoreGraphics
+import Foundation
+
+nonisolated enum PageTurn: Int {
+    case previous = -1
+    case next = 1
+}
+
+nonisolated enum PageInputError: LocalizedError, Equatable {
+    case invalid
+    case blank(Int)
+    case unavailable(Int)
+
+    var errorDescription: String? {
+        switch self {
+        case .invalid: "请输入正整数页码。"
+        case .blank(let page): "第 \(page) 页是空白页，请输入其他页码。"
+        case .unavailable(let page): "当前数据集中没有可读的第 \(page) 页，请检查页码和已安装的分集。"
+        }
+    }
+}
+
+/// 每个窗口持有自己的阅读位置。翻页从最新目标累进，页码与原图一起切换。
+nonisolated struct ReadingPosition {
+    struct Request: Equatable {
+        // 即使连续请求 A → B → A，第一次 A 的结果也不能覆盖最后一次。
+        let id = UUID()
+        let page: Int
+    }
+
+    enum Scan {
+        case loading
+        case loaded(CGImage)
+        case unavailable
+        case failed(String)
+    }
+
+    let dataset: LocalDataset
+    private(set) var page: Int
+    private(set) var scan: Scan = .loading
+    private(set) var request: Request?
+
+    init?(dataset: LocalDataset) {
+        guard let first = dataset.pageNumbers.first else { return nil }
+        self.dataset = dataset
+        page = first
+        request = Request(page: first)
+    }
+
+    var target: Int { request?.page ?? page }
+
+    func neighbor(_ direction: PageTurn) -> Int? {
+        dataset.neighbor(of: target, toward: direction)
+    }
+
+    mutating func turn(_ direction: PageTurn) {
+        if let number = neighbor(direction) { navigate(to: number) }
+    }
+
+    mutating func jump(_ input: String) throws(PageInputError) {
+        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.allSatisfy({ $0.isASCII && $0.isNumber }),
+              let number = Int(text), number > 0 else { throw .invalid }
+        guard dataset.page(number) != nil else {
+            if dataset.collections.contains(where: { $0.blankPages.contains(number) }) {
+                throw .blank(number)
+            }
+            throw .unavailable(number)
+        }
+        navigate(to: number)
+    }
+
+    mutating func navigate(to number: Int) {
+        guard number != target, dataset.page(number) != nil else { return }
+        // 立即回翻到仍在显示的页面时，直接取消未完成的读取。
+        if number == page, case .loaded = scan {
+            request = nil
+        } else {
+            request = Request(page: number)
+        }
+    }
+
+    mutating func retry() {
+        scan = .loading
+        request = Request(page: page)
+    }
+
+    mutating func finish(_ completed: Request, with result: Scan) {
+        guard request == completed else { return }
+        page = completed.page
+        scan = result
+        request = nil
+    }
+}

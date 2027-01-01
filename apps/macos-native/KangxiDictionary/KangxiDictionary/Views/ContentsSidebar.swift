@@ -3,7 +3,8 @@ import SwiftUI
 
 struct ContentsSidebar: View {
     let roots: [ContentsNode]
-    @Binding var selection: String?
+    let path: [ContentsNode]
+    let select: (ContentsNode.ID) -> Void
     let query: String
     let indexing: String?
 
@@ -14,14 +15,40 @@ struct ContentsSidebar: View {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    // 只有用户选中目录时才跳到起始页。筛选、折叠导致的取消选中不改变阅读位置。
+    private var selection: Binding<String?> {
+        Binding(
+            get: { path.last?.id },
+            set: { if let id = $0 { select(id) } }
+        )
+    }
+
     var body: some View {
         let matches = roots.compactMap { $0.matching(filter) }
-        List(selection: $selection) {
-            ForEach(matches) { root in
-                ContentsRow(node: root, expansion: expansion)
+        ScrollViewReader { proxy in
+            List(selection: selection) {
+                ForEach(matches) { root in
+                    ContentsRow(node: root, expansion: expansion, selection: selection)
+                }
+            }
+            .listStyle(.sidebar)
+            .onChange(of: path.map(\.id), initial: true) {
+                let parents = path.dropLast().map(\.id)
+                if filter.isEmpty {
+                    expanded.formUnion(parents)
+                } else {
+                    collapsedMatches.subtract(parents)
+                }
+            }
+            .task(id: path.last?.id) {
+                guard let id = path.last?.id,
+                      filter.isEmpty || matches.contains(where: { $0.path(to: id) != nil }) else { return }
+                // 等待 DisclosureGroup 展开后，目标行才可供 List 定位。
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                proxy.scrollTo(id)
             }
         }
-        .listStyle(.sidebar)
         .overlay {
             if !roots.isEmpty && matches.isEmpty {
                 Text(indexing == nil ? "没有匹配的目录项" : "正在检索目录…")
@@ -56,6 +83,7 @@ struct ContentsSidebar: View {
 private struct ContentsRow: View {
     let node: ContentsNode
     let expansion: (String) -> Binding<Bool>
+    let selection: Binding<String?>
 
     var body: some View {
         if node.children.isEmpty {
@@ -63,7 +91,7 @@ private struct ContentsRow: View {
         } else {
             DisclosureGroup(isExpanded: expansion(node.id)) {
                 ForEach(node.children) { child in
-                    ContentsRow(node: child, expansion: expansion)
+                    ContentsRow(node: child, expansion: expansion, selection: selection)
                 }
             } label: {
                 label
@@ -91,5 +119,9 @@ private struct ContentsRow: View {
                 .accessibilityLabel("第 \(String(node.page)) 页")
         }
         .contentShape(Rectangle())
+        // 同一部内翻页后再次点已选行，List 不一定会重新写入相同的选中值。
+        .simultaneousGesture(TapGesture().onEnded {
+            if selection.wrappedValue == node.id { selection.wrappedValue = node.id }
+        })
     }
 }

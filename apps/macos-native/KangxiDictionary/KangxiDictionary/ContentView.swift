@@ -10,9 +10,10 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ContentView: View {
-    @State private var dataset: LocalDataset?
+    @State private var reading: ReadingPosition?
+    @State private var slowRequest: ReadingPosition.Request?
+    @FocusState private var readerFocused: Bool
     @State private var roots: [ContentsNode] = []
-    @State private var selectedID: String?
     @State private var indexing: String?
     @State private var skippedAnnotations = 0
     @State private var query = ""
@@ -20,12 +21,11 @@ struct ContentView: View {
     @State private var isLoading = false
     @State private var errorMessage: String?
 
+    private var dataset: LocalDataset? { reading?.dataset }
+
     private var selectedPath: [ContentsNode] {
-        guard let selectedID else { return [] }
-        for root in roots {
-            if let path = root.path(to: selectedID) { return path }
-        }
-        return []
+        guard let page = reading?.page else { return [] }
+        return ContentsNode.path(for: page, in: roots)
     }
 
     private var pickerBinding: Binding<Bool>? {
@@ -52,6 +52,10 @@ struct ContentView: View {
         .task(id: dataset?.id) {
             if let dataset { await buildContents(for: dataset) }
         }
+        .task(id: reading?.request) {
+            guard let request = reading?.request, let dataset else { return }
+            await loadScan(request, in: dataset)
+        }
         .focusedSceneValue(\.datasetPickerPresented, pickerBinding)
         .fileImporter(
             isPresented: $showingPicker,
@@ -68,7 +72,8 @@ struct ContentView: View {
     private var sidebar: some View {
         VStack(spacing: 0) {
             ContentsSidebar(
-                roots: roots, selection: $selectedID, query: query, indexing: indexing
+                roots: roots, path: selectedPath, select: selectContents,
+                query: query, indexing: indexing
             )
             .id(dataset?.id)
             if let dataset {
@@ -88,13 +93,16 @@ struct ContentView: View {
                     .foregroundStyle(.primary)
                     .monospacedDigit()
             }
+            if let request = reading?.request, request == slowRequest {
+                Text("正在读取第 \(String(request.page)) 页…").monospacedDigit()
+            }
             if let indexing {
                 HStack {
                     ProgressView().controlSize(.small)
                     Text(indexing).monospacedDigit()
                 }
             } else {
-                let count = book.collections.reduce(0) { $0 + $1.pages.count }
+                let count = book.pageNumbers.count
                 Text("\(book.collections.count) 个分集 · \(String(count)) 页")
                 if !book.skipped.isEmpty {
                     Text("未载入：\(book.skipped.joined(separator: "、"))")
@@ -109,20 +117,32 @@ struct ContentView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
         .padding(.vertical, 9)
+        .task(id: reading?.request) {
+            guard let request = reading?.request else { return }
+            // 普通翻页不闪烁提示，外置盘较慢时再显示目标页。
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled, reading?.request == request else { return }
+            slowRequest = request
+        }
     }
 
     private var subtitle: String {
-        let path = selectedPath
-        guard let node = path.last else { return "" }
-        let title = path.suffix(2).map(\.title).joined(separator: " · ")
-        return "\(title) · 第 \(node.page) 页"
+        guard let page = reading?.page else { return "" }
+        let title = selectedPath.suffix(2).map(\.title)
+        return (title + ["第 \(page) 页"]).joined(separator: " · ")
     }
 
     private var detail: some View {
         readingArea
+            .overlay(alignment: .bottom) {
+                if !isLoading, let position = Binding($reading) {
+                    PageControls(position: position) { readerFocused = true }
+                        .id(dataset?.id)
+                }
+            }
             .navigationTitle("康熙字典")
             .navigationSubtitle(subtitle)
-            .toolbar(removing: selectedID == nil ? nil : .title)
+            .toolbar(removing: reading == nil ? nil : .title)
             .toolbar {
                 ToolbarSpacer(.flexible, placement: .primaryAction)
                 ToolbarItem(placement: .primaryAction) {
@@ -147,13 +167,46 @@ struct ContentView: View {
                 Button("选择文件夹…", action: chooseDataset)
                     .buttonStyle(.borderedProminent)
             }
-        } else if let dataset, let node = selectedPath.last {
-            // 同页的集和卷复用原图，换页或重新打开数据集时重置加载状态。
-            ScanPageView(dataset: dataset, page: node.page)
-                .id("\(dataset.id)-\(node.page)")
-        } else {
-            ContentUnavailableView("请选择目录项", systemImage: "books.vertical")
+        } else if let page = reading?.page, let scan = reading?.scan {
+            ScanPageView(page: page, scan: scan) {
+                reading?.retry()
+            }
+            .contentShape(Rectangle())
+            .focusable()
+            .focusEffectDisabled()
+            .focused($readerFocused)
+            .onAppear { readerFocused = true }
+            .onTapGesture { readerFocused = true }
+            .onKeyPress { event in
+                guard readerFocused,
+                      let direction = PageTurn(key: event.key, modifiers: event.modifiers) else {
+                    return .ignored
+                }
+                reading?.turn(direction)
+                return .handled
+            }
         }
+    }
+
+    private func selectContents(_ id: ContentsNode.ID) {
+        for root in roots {
+            if let node = root.path(to: id)?.last {
+                reading?.navigate(to: node.page)
+                return
+            }
+        }
+    }
+
+    private func loadScan(_ request: ReadingPosition.Request, in book: LocalDataset) async {
+        let result: ReadingPosition.Scan
+        do {
+            let image = try await DatasetService.loadScan(page: request.page, in: book)
+            result = image.map(ReadingPosition.Scan.loaded) ?? .unavailable
+        } catch {
+            result = .failed(error.localizedDescription)
+        }
+        guard !Task.isCancelled, dataset?.id == book.id else { return }
+        reading?.finish(request, with: result)
     }
 
     private func chooseDataset() {
@@ -181,10 +234,9 @@ struct ContentView: View {
                 return ContentsNode(level: .collection, title: collection.volume.name, page: first.page)
             }
             query = ""
-            selectedID = roots.first?.id
             skippedAnnotations = 0
             indexing = "正在整理目录…"
-            dataset = loaded
+            reading = ReadingPosition(dataset: loaded)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -195,8 +247,8 @@ struct ContentView: View {
         while !pending.isEmpty {
             guard !Task.isCancelled, dataset?.id == book.id else { return }
             // 优先处理用户刚刚选中的分集。
-            let current = selectedPath.first?.title
-            let index = pending.firstIndex { $0.volume.name == current } ?? 0
+            let current = reading.flatMap { book.page($0.target)?.folder }
+            let index = pending.firstIndex { $0.folder == current } ?? 0
             let collection = pending.remove(at: index)
             let total = book.collections.count
             indexing = "正在整理\(collection.volume.name) · \(total - pending.count)/\(total)"
@@ -206,7 +258,8 @@ struct ContentView: View {
                 skippedAnnotations += result.skipped
                 if !result.nodes.isEmpty,
                    let position = roots.firstIndex(where: { $0.title == collection.volume.name }) {
-                    roots.replaceSubrange(position...position, with: result.nodes)
+                    let branches = roots[position].fillingContents(with: result.nodes)
+                    roots.replaceSubrange(position...position, with: branches)
                 }
             } catch is CancellationError {
                 // 切换数据集或关闭窗口时，SwiftUI 会取消旧任务。
