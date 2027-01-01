@@ -471,6 +471,111 @@ struct ReaderSelectionTests {
         #expect(!first.canCopy)
     }
 
+    @MainActor private func paperMenu(
+        _ session: SelectionController, choose: @escaping (ScanZoom) -> Void = { _ in }
+    ) -> NSMenu {
+        let actions = ScanZoomActions(selected: .page, ratio: 1, hasFrame: true, choose: choose)
+        return NSHostingMenu(rootView: ReaderContextMenu(selection: session) {
+            ScanZoomMenu(actions: actions, showsStatus: false)
+        })
+    }
+
+    @Test @MainActor func paperMenuUsesZoomForMissingTextAndCarets() throws {
+        let session = SelectionController(document: try document())
+        let titles = ["放大", "缩小", "", "适合整页", "适合版框", "实际尺寸"]
+        #expect(paperMenu(SelectionController()).items.map(\.title) == titles)
+        #expect(paperMenu(session).items.map(\.title) == titles)
+        session.set(ReaderSelection(range: NSRange(location: 1, length: 0)))
+        var zoom: ScanZoom?
+        let menu = paperMenu(session) { zoom = $0 }
+        try #require(menu.items.map(\.title) == titles)
+        menu.performActionForItem(at: 4)
+        #expect(zoom == .frame)
+        #expect(session.value?.caret == true)
+    }
+
+    @Test @MainActor func selectedMenuTargetsTheOriginalRangeAndWindow() throws {
+        let doc = try document()
+        let session = SelectionController(document: doc)
+        let other = SelectionController(document: doc)
+        var query: String?
+        var correction: ReaderSelection?
+        session.onSearch = { query = $0 }
+        session.onProofread = { correction = $0 }
+        session.pageNumber = 312
+        let range = ReaderSelection(range: NSRange(location: 3, length: 6), backward: true)
+        session.set(range, from: .replica)
+        let menu = paperMenu(session)
+        try #require(menu.items.map(\.title) == ["复制", "复制连续正文", "", "搜索所选文字", "提交勘误…", "复制阅读链接"])
+        #expect(menu.items[2].isSeparatorItem)
+        menu.performActionForItem(at: 3)
+        menu.performActionForItem(at: 4)
+        #expect(query == "𠀤十五")
+        #expect(correction == range && session.value == range)
+        #expect(paperMenu(other).items.first?.title == "放大")
+        session.clear()
+        #expect(paperMenu(session).items.first?.title == "放大")
+    }
+
+    @Test @MainActor func selectedMenuOmitsUnavailableCommandsAndEmptyGroups() throws {
+        let broken = try document(fixture.replacingOccurrences(of: #""A","C","D""#, with: #""A","A","D""#))
+        let raw = SelectionController(document: broken)
+        raw.selectAll()
+        #expect(paperMenu(raw).items.map(\.title) == ["复制"])
+        raw.onSearch = { _ in }
+        raw.pageNumber = 312
+        raw.onProofread = { _ in }
+        #expect(paperMenu(raw).items.map(\.title) == ["复制", "", "搜索所选文字", "复制阅读链接"])
+
+        let session = SelectionController(document: try document())
+        session.onSearch = { _ in }
+        session.onProofread = { _ in }
+        session.set(ReaderSelection(range: NSRange(location: 1, length: 2)))
+        #expect(paperMenu(session).items.map(\.title) == ["复制", "复制连续正文"])
+    }
+
+    @Test @MainActor func textMenuResizesOrUsesTheExactSharedSelection() throws {
+        let session = SelectionController(document: try document())
+        let view = TranscriptView.TextView(frame: CGRect(x: 0, y: 0, width: 320, height: 420))
+        view.string = try #require(session.transcript?.text)
+        view.isEditable = false
+        view.session = session
+        var size: CGFloat = 20
+        view.fontSizeBinding = Binding(get: { size }, set: { size = $0 })
+        let event = try #require(NSEvent.mouseEvent(with: .rightMouseDown, location: .zero, modifierFlags: [],
+                                                   timestamp: 0, windowNumber: 0, context: nil,
+                                                   eventNumber: 0, clickCount: 1, pressure: 0))
+        let menu = try #require(view.menu(for: event))
+        try #require(menu.items.map(\.title) == ["增大字号", "减小字号", "恢复默认字号"])
+        menu.performActionForItem(at: 0)
+        #expect(size == 22 && session.value == nil)
+        session.onSearch = { _ in }
+        session.pageNumber = 312
+        // 仅选合字「十五」中的「五」，打开菜单不能扩展为整个字格。
+        let partial = ReaderSelection(range: NSRange(location: 8, length: 1))
+        session.set(partial)
+        view.synchronize(session, refreshed: true)
+        for _ in 0..<2 {
+            let selected = try #require(view.menu(for: event))
+            #expect(selected.items.map(\.title) == paperMenu(session).items.map(\.title))
+            #expect(view.selectedRange() == partial.range && session.value == partial)
+        }
+        session.clear()
+        view.synchronize(session, refreshed: false)
+        #expect(view.menu(for: event)?.items.map(\.title) == menu.items.map(\.title))
+    }
+
+    @Test @MainActor func readingMenuRetainsSelectionManagementCommands() throws {
+        let session = SelectionController(document: try document())
+        session.selectAll()
+        let menu = NSHostingMenu(rootView: SelectionMenu(selection: session))
+        try #require(menu.items.map(\.title).suffix(4) == ["全选", "", "定位选区", "清除选区"])
+        menu.performActionForItem(at: menu.numberOfItems - 2)
+        #expect(session.reveal?.centered == true)
+        menu.performActionForItem(at: menu.numberOfItems - 1)
+        #expect(session.value == nil)
+    }
+
     @Test @MainActor func nativeTextReflectsPaperSelectionWithoutTakingFocus() throws {
         let doc = try document()
         let session = SelectionController(document: doc)

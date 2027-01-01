@@ -35,19 +35,27 @@ struct ReaderModeMenu: View {
         if preferences.mode.includesText {
             Divider()
             Text("正文字号 · \(Int(preferences.fontSize)) pt")
-            Button("增大字号") {
-                preferences.fontSize = min(ReaderPreferences.sizes.upperBound, preferences.fontSize + 2)
-            }
-                .disabled(preferences.fontSize >= ReaderPreferences.sizes.upperBound)
-            Button("减小字号") {
-                preferences.fontSize = max(ReaderPreferences.sizes.lowerBound, preferences.fontSize - 2)
-            }
-                .disabled(preferences.fontSize <= ReaderPreferences.sizes.lowerBound)
-            Button("恢复默认字号") { preferences.fontSize = ReaderPreferences().fontSize }
+            TextSizeMenu(fontSize: $preferences.fontSize)
         }
         if preferences.mode.compares {
             Divider()
             Button("等宽对照") { preferences.split = 0.5 }
         }
+    }
+}
+
+struct TextSizeMenu: View {
+    @Binding var fontSize: CGFloat
+
+    var body: some View {
+        Button("增大字号") {
+            fontSize = min(ReaderPreferences.sizes.upperBound, fontSize + 2)
+        }
+        .disabled(fontSize >= ReaderPreferences.sizes.upperBound)
+        Button("减小字号") {
+            fontSize = max(ReaderPreferences.sizes.lowerBound, fontSize - 2)
+        }
+        .disabled(fontSize <= ReaderPreferences.sizes.lowerBound)
+        Button("恢复默认字号") { fontSize = ReaderPreferences().fontSize }
     }
 }

@@ -67,6 +67,7 @@ struct ScanZoomCommands: Commands {
 
 struct ScanZoomMenu: View {
     let actions: ScanZoomActions?
+    var showsStatus = true
 
     var body: some View {
         let larger = actions.flatMap { ScanZoom.step(from: $0.ratio, larger: true) }
@@ -87,7 +88,7 @@ struct ScanZoomMenu: View {
         Button("实际尺寸") { actions?.choose(.actual) }
             .keyboardShortcut("1")
             .disabled(actions == nil)
-        if let actions {
+        if showsStatus, let actions {
             Text("\(actions.mode) · \(actions.percentage)")
         }
     }

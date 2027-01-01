@@ -130,7 +130,7 @@ struct ScanPageView: View {
                           let prepared = current.prepared {
                     TranscriptView(
                         id: current.id, transcript: text, runs: prepared.runs,
-                        fontSize: preferences.fontSize, selection: selection, turn: turn
+                        fontSize: $preferences.fontSize, selection: selection, turn: turn
                     )
                     .modifier(TranscriptPanel())
                     .padding(.top, proxy.safeAreaInsets.top)
@@ -267,11 +267,9 @@ struct ScanPageView: View {
                 if selection.value != nil { Button("定位选区") { selection.locate() } }
             }
             .contextMenu {
-                if selection.transcript != nil {
-                    SelectionMenu(selection: selection)
-                    Divider()
+                ReaderContextMenu(selection: selection) {
+                    ScanZoomMenu(actions: zoomActions(viewport), showsStatus: false)
                 }
-                ScanZoomMenu(actions: zoomActions(viewport))
             }
     }
 

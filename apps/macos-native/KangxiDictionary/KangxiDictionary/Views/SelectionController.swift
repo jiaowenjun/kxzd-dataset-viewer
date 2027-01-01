@@ -126,19 +126,47 @@ final class SelectionController {
     }
 }
 
-struct SelectionMenu: View {
+/// 单击定位也有高亮，但只有实际选中文字时才切换为选文菜单。
+struct ReaderContextMenu<DisplayControls: View>: View {
     let selection: SelectionController
+    @ViewBuilder var displayControls: () -> DisplayControls
 
     var body: some View {
-        Button("复制") { selection.copy() }.disabled(!selection.canCopy)
-        Button("复制连续正文") { selection.copy(continuous: true) }.disabled(!selection.canJoin)
-        Button("搜索所选文字", action: selection.searchSelection).disabled(selection.searchQuery == nil)
-        Button("提交勘误…", action: selection.proofread).disabled(!selection.canProofread)
-        Button("复制阅读链接", action: selection.copyLink)
-        Button("全选") { selection.selectAll() }.disabled(selection.transcript == nil)
-        Divider()
-        Button("定位选区") { selection.locate() }.disabled(selection.value == nil)
-        Button("清除选区") { selection.clear() }.disabled(selection.value == nil)
+        if selection.canCopy {
+            SelectionMenu(selection: selection, contextual: true)
+        } else {
+            displayControls()
+        }
+    }
+}
+
+struct SelectionMenu: View {
+    let selection: SelectionController
+    var contextual = false
+
+    var body: some View {
+        let canSearch = selection.onSearch != nil && selection.searchQuery != nil
+        let canProofread = selection.canProofread
+        let canLink = selection.pageNumber != nil
+        item("复制", enabled: selection.canCopy) { selection.copy() }
+        item("复制连续正文", enabled: selection.canJoin) { selection.copy(continuous: true) }
+        if contextual && (canSearch || canProofread || canLink) { Divider() }
+        item("搜索所选文字", enabled: canSearch, action: selection.searchSelection)
+        item("提交勘误…", enabled: canProofread, action: selection.proofread)
+        item("复制阅读链接", enabled: canLink, action: selection.copyLink)
+        if !contextual {
+            Button("全选") { selection.selectAll() }.disabled(selection.transcript == nil)
+            Divider()
+            Button("定位选区") { selection.locate() }.disabled(selection.value == nil)
+            Button("清除选区") { selection.clear() }.disabled(selection.value == nil)
+        }
+    }
+
+    // 「阅读 → 本页选区」保留完整命令，右键只列可执行的操作。
+    @ViewBuilder private func item(_ title: LocalizedStringKey, enabled: Bool, action: @escaping () -> Void) -> some View {
+        if enabled || !contextual {
+            Button(title, action: action).disabled(!enabled)
+        }
     }
 }
 

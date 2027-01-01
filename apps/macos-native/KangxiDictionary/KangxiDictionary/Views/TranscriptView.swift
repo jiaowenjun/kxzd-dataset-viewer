@@ -33,7 +33,7 @@ struct TranscriptView: NSViewRepresentable {
     let id: UUID
     let transcript: Transcript
     let runs: [PreparedPage.FontRun]
-    let fontSize: CGFloat
+    @Binding var fontSize: CGFloat
     let selection: SelectionController
     let turn: (PageTurn) -> Void
 
@@ -54,6 +54,7 @@ struct TranscriptView: NSViewRepresentable {
         var dark = false
         var underlineMatches = false
         var pointSize: CGFloat = 0
+        var fontSizeBinding: Binding<CGFloat>?
         var turn: ((PageTurn) -> Void)?
         var session: SelectionController?
         var applying = false
@@ -220,48 +221,17 @@ struct TranscriptView: NSViewRepresentable {
         }
 
         override func menu(for event: NSEvent) -> NSMenu? {
-            // AppKit 可能在打开菜单前自动按词选取。对搜索命中优先保留完整的匹配范围。
-            if let session, let range = markedRange(at: event.locationInWindow), range != selectedRange() {
+            guard let session else { return super.menu(for: event) }
+            // NSTextView 默认菜单会按词改选。保留跨列选文，右击其他搜索命中时才切换目标。
+            if let range = markedRange(at: event.locationInWindow), range != selectedRange() {
                 session.set(ReaderSelection(range: range))
                 synchronize(session, refreshed: false)
             }
-            let menu = super.menu(for: event) ?? NSMenu()
-            guard let session else { return menu }
-            func add(_ title: String, _ action: Selector, enabled: Bool) {
-                guard !menu.items.contains(where: { $0.action == action }) else { return }
-                let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
-                item.target = self
-                item.isEnabled = enabled
-            }
-            if !menu.items.isEmpty { menu.addItem(.separator()) }
-            add("复制", #selector(copy(_:)), enabled: session.canCopy)
-            add("复制连续正文", #selector(copyContinuous(_:)), enabled: session.canJoin)
-            add("搜索所选文字", #selector(searchSelection(_:)), enabled: session.searchQuery != nil)
-            add("提交勘误…", #selector(proofread(_:)), enabled: session.canProofread)
-            add("复制阅读链接", #selector(copyLink(_:)), enabled: session.pageNumber != nil)
-            add("全选", #selector(selectAll(_:)), enabled: true)
-            add("定位选区", #selector(locateSelection(_:)), enabled: session.value != nil)
-            add("清除选区", #selector(clearSelection(_:)), enabled: session.value != nil)
-            return menu
+            let size = fontSizeBinding
+            return NSHostingMenu(rootView: ReaderContextMenu(selection: session) {
+                if let size { TextSizeMenu(fontSize: size) }
+            })
         }
-
-        override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-            switch menuItem.action {
-            case #selector(copyContinuous(_:)): session?.canJoin == true
-            case #selector(searchSelection(_:)): session?.searchQuery != nil
-            case #selector(proofread(_:)): session?.canProofread == true
-            case #selector(copyLink(_:)): session?.pageNumber != nil
-            case #selector(locateSelection(_:)), #selector(clearSelection(_:)): session?.value != nil
-            default: super.validateMenuItem(menuItem)
-            }
-        }
-
-        @objc private func copyContinuous(_ sender: Any?) { session?.copy(continuous: true) }
-        @objc private func searchSelection(_ sender: Any?) { session?.searchSelection() }
-        @objc private func proofread(_ sender: Any?) { session?.proofread() }
-        @objc private func copyLink(_ sender: Any?) { session?.copyLink() }
-        @objc private func locateSelection(_ sender: Any?) { session?.locate() }
-        @objc private func clearSelection(_ sender: Any?) { session?.clear() }
 
         override func keyDown(with event: NSEvent) {
             guard !hasMarkedText() else { super.keyDown(with: event); return }
@@ -312,6 +282,7 @@ struct TranscriptView: NSViewRepresentable {
         guard let view = scroll.documentView as? TextView else { return }
         view.turn = turn
         view.session = selection
+        view.fontSizeBinding = $fontSize
         view.applying = true
         defer { view.applying = false }
         let changed = view.pageID != id
