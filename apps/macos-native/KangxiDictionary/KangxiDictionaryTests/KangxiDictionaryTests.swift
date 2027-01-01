@@ -88,7 +88,7 @@ struct KangxiDictionaryTests {
 
     @Test func scanUsesFullWindowHeightWhenControlsFit() {
         let insets = ScanPageView.pageInsets(
-            aspectRatio: 0.6, size: CGSize(width: 850, height: 658),
+            aspectRatio: 0.6, size: CGSize(width: 960, height: 658),
             safeArea: EdgeInsets(top: 52, leading: 250, bottom: 0, trailing: 0)
         )
         #expect(insets.top == 4 && insets.bottom == 4)
@@ -102,19 +102,19 @@ struct KangxiDictionaryTests {
 
     @Test func scanClearsWindowControlsWithCollapsedSidebar() {
         let insets = ScanPageView.pageInsets(
-            aspectRatio: 0.6, size: CGSize(width: 940, height: 908),
+            aspectRatio: 0.6, size: CGSize(width: 1000, height: 908),
             safeArea: EdgeInsets(top: 52, leading: 0, bottom: 0, trailing: 0)
         )
-        #expect(insets.leading >= 144 && insets.trailing >= 212)
+        #expect(insets.leading >= 144 && insets.trailing >= 264)
         #expect(insets.top == 4 && insets.bottom == 4)
     }
 
     @Test func narrowScanAvoidsLayerControlsZoomMenuAndFolderButton() {
         let safeArea = EdgeInsets(top: 52, leading: 250, bottom: 0, trailing: 0)
         let beside = ScanPageView.pageInsets(
-            aspectRatio: 0.6, size: CGSize(width: 800, height: 888), safeArea: safeArea
+            aspectRatio: 0.6, size: CGSize(width: 850, height: 888), safeArea: safeArea
         )
-        #expect(beside.top == 4 && beside.trailing >= 212)
+        #expect(beside.top == 4 && beside.trailing >= 264)
         for width: CGFloat in [510, 610, 720] {
             let below = ScanPageView.pageInsets(
                 aspectRatio: 0.6, size: CGSize(width: width, height: 858), safeArea: safeArea

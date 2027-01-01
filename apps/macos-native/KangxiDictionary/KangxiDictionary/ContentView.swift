@@ -5,6 +5,7 @@
 //  Created by 焦文均 on 2027/1/1.
 //
 
+import AppKit
 import Foundation
 import SwiftUI
 import UniformTypeIdentifiers
@@ -15,6 +16,7 @@ struct ContentView: View {
     @State private var bookmarkFailed = false
     @State private var reading: ReadingPosition?
     @State private var scanSettings = ScanSettings()
+    @State private var preferences = ReaderPreferences.load()
     @State private var outlines = AnnotationOptions.load()
     @State private var fullScreen: Bool?
     @State private var slowRequest: ReadingPosition.Request?
@@ -28,6 +30,12 @@ struct ContentView: View {
     @State private var errorMessage: String?
 
     private var dataset: LocalDataset? { reading?.dataset }
+
+    private var awaitingTypesetting: LoadedPage? {
+        guard preferences.mode != .scan, case .loaded(let page) = reading?.scan,
+              page.prepared == nil, page.document != nil else { return nil }
+        return page
+    }
 
     private var selectedPath: [ContentsNode] {
         guard let page = reading?.page else { return [] }
@@ -56,6 +64,8 @@ struct ContentView: View {
         .windowToolbarFullScreenVisibility(.onHover)
         .frame(minWidth: 760, minHeight: 500)
         .onChange(of: outlines.enabled) { outlines.save() }
+        .onChange(of: preferences) { preferences.save() }
+        .focusedSceneValue(\.readerPreferences, reading == nil ? nil : $preferences)
         .task {
             guard let data = startupBookmark else { return }
             startupBookmark = nil
@@ -67,7 +77,13 @@ struct ContentView: View {
         }
         .task(id: reading?.request) {
             guard let request = reading?.request, let dataset else { return }
-            await loadScan(request, in: dataset)
+            await loadPage(request, in: dataset)
+        }
+        .task(id: awaitingTypesetting?.id) {
+            guard let current = awaitingTypesetting, let document = current.document, let dataset,
+                  let result = try? await PreparedPage.prepare(document, root: dataset.root),
+                  !Task.isCancelled else { return }
+            reading?.install(result, for: current.id)
         }
         .focusedSceneValue(\.datasetPickerPresented, pickerBinding)
         .fileImporter(
@@ -113,6 +129,10 @@ struct ContentView: View {
             }
             if let request = reading?.request, request == slowRequest {
                 Text("正在读取第 \(String(request.page)) 页…").monospacedDigit()
+            }
+            if preferences.mode != .scan, case .loaded(let page) = reading?.scan,
+               page.prepared?.fonts.complete == false {
+                Label("配套字体不完整，已启用备用字体。", systemImage: "exclamationmark.triangle")
             }
             if let indexing {
                 HStack {
@@ -177,6 +197,11 @@ struct ContentView: View {
             .toolbar(removing: reading == nil ? nil : .title)
             .toolbar {
                 ToolbarSpacer(.flexible, placement: .primaryAction)
+                if reading != nil {
+                    ToolbarItem(placement: .primaryAction) {
+                        ReaderModeButton(preferences: $preferences)
+                    }
+                }
                 ToolbarItem(placement: .primaryAction) {
                     Button("打开数据集…", systemImage: "folder", action: chooseDataset)
                         .disabled(isLoading)
@@ -213,7 +238,7 @@ struct ContentView: View {
         } else if let position = reading {
             ScanPageView(
                 page: position.page, scan: position.scan, settings: $scanSettings, outlines: $outlines,
-                fullScreen: fullScreen == true,
+                preferences: $preferences, turn: { reading?.turn($0) }, fullScreen: fullScreen == true,
                 root: position.dataset.root, focusReader: { readerFocused = true },
                 retry: { reading?.retry() }
             )
@@ -222,9 +247,8 @@ struct ContentView: View {
             .focusEffectDisabled()
             .focused($readerFocused)
             .onAppear { readerFocused = true }
-            .onTapGesture { readerFocused = true }
             .onKeyPress { event in
-                guard readerFocused,
+                guard readerFocused, !(NSApp.keyWindow?.firstResponder is NSTextView),
                       let direction = PageTurn(key: event.key, modifiers: event.modifiers) else {
                     return .ignored
                 }
@@ -243,11 +267,13 @@ struct ContentView: View {
         }
     }
 
-    private func loadScan(_ request: ReadingPosition.Request, in book: LocalDataset) async {
+    private func loadPage(_ request: ReadingPosition.Request, in book: LocalDataset) async {
         let result: ReadingPosition.Scan
         do {
-            let image = try await DatasetService.loadScan(page: request.page, in: book)
-            result = image.map(ReadingPosition.Scan.loaded) ?? .unavailable
+            let loaded = try await DatasetService.loadPage(
+                page: request.page, in: book, prepareText: preferences.mode != .scan
+            )
+            result = loaded.map(ReadingPosition.Scan.loaded) ?? .unavailable
         } catch {
             result = .failed(error.localizedDescription)
         }

@@ -4,26 +4,52 @@ import CryptoKit
 import Foundation
 import ImageIO
 
-nonisolated struct LoadedScan {
-    let image: CGImage
-    let annotations: ScanAnnotations?
+nonisolated struct LoadedPage: Sendable {
+    let id = UUID()
+    let image: CGImage?
+    let document: PageDocument?
+    let imageError: String?
+    var prepared: PreparedPage?
+    var annotations: ScanAnnotations? { document?.annotations }
     var bodyFrame: CGRect? { annotations?.bodyFrame }
 }
 
 extension DatasetService {
-    /// 只解码选中页。没有登记原图时返回 nil，读盘和校验失败则保留具体原因。
+    /// 同页的原图和标注并行读取，任一来源可用就允许阅读。
     @concurrent
-    static func loadScan(page number: Int, in dataset: LocalDataset) async throws -> LoadedScan? {
+    static func loadPage(page number: Int, in dataset: LocalDataset, prepareText: Bool = false) async throws -> LoadedPage? {
         try Task.checkCancellation()
         guard let page = dataset.page(number) else { throw ScanError.unknownPage }
-        guard page.entry.image_status == "available", let scan = page.entry.image else { return nil }
-        guard let url = relativeFile(scan.path, in: page.folder) else { throw ScanError.invalidPath }
-
         let label = page.folder.appending(path: "labels/annotations/\(page.entry.page_id).json")
-        async let annotations = loadAnnotations(
-            at: label, root: dataset.root, page: number, pageID: page.entry.page_id, scan: scan
+        async let document = loadDocument(
+            at: label, root: dataset.root, page: number, pageID: page.entry.page_id, scan: page.entry.image
         )
-        let data: Data = try await withAccess(to: dataset.root) {
+        var image: CGImage?
+        var failure: Error?
+        do {
+            image = try await loadImage(page.entry, folder: page.folder, root: dataset.root)
+        } catch {
+            failure = error
+        }
+        let doc = await document
+        try Task.checkCancellation()
+        if image == nil && doc?.layout == nil && doc?.transcript == nil {
+            if let failure { throw failure }
+            return nil
+        }
+        var result = LoadedPage(image: image, document: doc, imageError: failure?.localizedDescription)
+        if prepareText, let doc {
+            result.prepared = try await PreparedPage.prepare(doc, root: dataset.root)
+        }
+        return result
+    }
+
+    private static func loadImage(
+        _ entry: CollectionManifest.Page, folder: URL, root: URL
+    ) async throws -> CGImage? {
+        guard entry.image_status == "available", let scan = entry.image else { return nil }
+        guard let url = relativeFile(scan.path, in: folder) else { throw ScanError.invalidPath }
+        let data: Data = try await withAccess(to: root) {
             do {
                 return try Data(contentsOf: url)
             } catch {
@@ -43,19 +69,17 @@ extension DatasetService {
         }
         guard image.width == scan.width, image.height == scan.height else { throw ScanError.mismatch }
         try Task.checkCancellation()
-        let result = await annotations
-        try Task.checkCancellation()
-        return LoadedScan(image: image, annotations: result)
+        return image
     }
 
     // 清单已核对页码。标注与原图并行加载，两者就绪后由同一个翻页请求交付。
-    private static func loadAnnotations(
-        at url: URL, root: URL, page: Int, pageID: String, scan: CollectionManifest.Page.Scan
-    ) async -> ScanAnnotations? {
+    private static func loadDocument(
+        at url: URL, root: URL, page: Int, pageID: String, scan: CollectionManifest.Page.Scan?
+    ) async -> PageDocument? {
         guard !Task.isCancelled else { return nil }
         let data = await withAccess(to: root) { try? Data(contentsOf: url) }
         guard let data, !Task.isCancelled else { return nil }
-        return AnnotationDecoder.decode(data, page: page, pageID: pageID, scan: scan)
+        return AnnotationDecoder.decodePage(data, page: page, pageID: pageID, scan: scan)
     }
 }
 

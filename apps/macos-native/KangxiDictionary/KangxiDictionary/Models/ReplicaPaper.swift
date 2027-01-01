@@ -1,0 +1,148 @@
+import CoreGraphics
+import CoreText
+import Foundation
+
+/// 采用桌面端的第 312 页纸面基准。原图像素坐标不参与逻辑格定位。
+nonisolated struct ReplicaPaper: Sendable {
+    static let page = CGRect(x: 0, y: 0, width: 1891, height: 3284)
+    let inner: CGRect
+    let spineLeft: Bool
+    let raised: [CGRect]
+    var unit: CGFloat { inner.width / 16 }
+    var row: CGFloat { inner.height / 24 }
+    var ruleY: CGFloat { inner.minY + inner.height * 0.747 + 88 * Self.page.width / 1904 }
+    var spine: CGRect {
+        CGRect(x: spineLeft ? 0 : inner.maxX, y: inner.minY, width: unit, height: inner.height)
+    }
+    var focus: CGRect {
+        // 版框适配另留 6% 横向安全边距，确保一整格宽的鱼尾也在可见区。
+        let body = raised.reduce(inner) { $0.union($1) }
+        return body.insetBy(dx: -unit * 0.05, dy: 0)
+    }
+
+    init(layout: PageLayout) {
+        let width: CGFloat = 1607.072 - 77.544
+        let origin = layout.spineLeft ? width / 16 : Self.page.width - width - width / 16
+        let box = CGRect(x: origin, y: 693.914, width: width, height: 2932.585 - 693.914)
+        inner = box
+        spineLeft = layout.spineLeft
+        raised = layout.columns.flatMap(\.cells).filter(\.raised).map {
+            Self.project($0.box, into: box)
+        }.sorted { $0.minX < $1.minX }
+    }
+
+    private static func project(_ grid: CGRect, into box: CGRect) -> CGRect {
+        CGRect(
+            x: box.minX + grid.minX * box.width / 16, y: box.minY + grid.minY * box.height / 24,
+            width: grid.width * box.width / 16, height: grid.height * box.height / 24
+        )
+    }
+
+    func project(_ grid: CGRect) -> CGRect { Self.project(grid, into: inner) }
+
+    func outlines(for layout: PageLayout) -> ScanAnnotations {
+        var result = ScanAnnotations(bodyFrame: focus)
+        result.append(inner.vertices, to: .frame)
+        for column in layout.columns {
+            result.append(project(column.box).vertices, to: .body)
+            for run in column.runs { result.append(project(run).vertices, to: .small) }
+            for cell in column.cells where !cell.text.isEmpty {
+                let layer: AnnotationLayer = cell.large ? (cell.circled ? .circledGlyph : .largeGlyph) : .smallGlyph
+                result.append(project(cell.box).vertices, to: layer)
+            }
+        }
+        for title in layout.titles {
+            result.append(project(title.box).vertices, to: .bookTitle, open: title.edges)
+        }
+        return result
+    }
+}
+
+private extension CGRect {
+    nonisolated var vertices: [CGPoint] {
+        [origin, CGPoint(x: maxX, y: minY), CGPoint(x: maxX, y: maxY), CGPoint(x: minX, y: maxY)]
+    }
+}
+
+/// 预先计算字形、基线和版心位置，缩放时只需变换整个纸面。
+nonisolated struct ReplicaPage: Sendable {
+    struct Letter: Sendable {
+        let face: BookFonts.Face
+        let center: CGPoint
+        let width, height: CGFloat
+        let origin: CGPoint
+
+        init(face: BookFonts.Face, center: CGPoint, width: CGFloat, height: CGFloat) {
+            self.face = face
+            self.center = center
+            self.width = width
+            self.height = height
+            var glyph = face.glyph
+            var advance = CGSize.zero
+            CTFontGetAdvancesForGlyphs(face.font, .horizontal, &glyph, &advance, 1)
+            origin = CGPoint(x: -advance.width / 2,
+                             y: (CTFontGetDescent(face.font) - CTFontGetAscent(face.font)) / 2)
+        }
+    }
+
+    let paper: ReplicaPaper
+    let annotations: ScanAnnotations
+    let letters: [Letter]
+    let rings: [CGRect]
+
+    init(layout: PageLayout, fonts: BookFonts) {
+        let sheet = ReplicaPaper(layout: layout)
+        paper = sheet
+        annotations = sheet.outlines(for: layout)
+        var text: [Letter] = []
+        var circles: [CGRect] = []
+        func vertical(_ string: String, x: CGFloat, y: CGFloat, size: CGFloat, pitch: CGFloat, large: Bool) {
+            for (index, scalar) in string.unicodeScalars.enumerated() {
+                if scalar.properties.isWhitespace { continue }
+                let center = CGPoint(x: x, y: y + pitch * (CGFloat(index) + 0.5))
+                text.append(Letter(face: fonts.resolve(scalar, large: large), center: center,
+                                   width: size, height: min(size, pitch * 0.94)))
+            }
+        }
+        for column in layout.columns {
+            for cell in column.cells where !cell.text.isEmpty {
+                let box = sheet.project(cell.box)
+                if cell.circled {
+                    let diameter = box.width * 0.85
+                    circles.append(CGRect(x: box.midX - diameter / 2, y: box.midY - diameter / 2,
+                                          width: diameter, height: diameter))
+                }
+                let factor: CGFloat = cell.raised ? 0.74 : cell.circled ? 0.75 : cell.large ? 0.9 : 0.8
+                // 多码位合字与抬头共用一个大字格，每个字形纵向压缩。
+                let count = max(1, cell.text.unicodeScalars.count)
+                vertical(cell.text, x: box.midX, y: box.minY, size: box.width * factor,
+                         pitch: box.height / CGFloat(count), large: cell.large)
+            }
+        }
+        let spine = sheet.spine
+        let fold = sheet.spineLeft ? spine.minX : spine.maxX
+        let size = sheet.unit * 0.8
+        vertical("康熙字典", x: fold, y: spine.minY, size: size, pitch: sheet.row, large: false)
+        let register = layout.register
+        // 只有书名沿折线裁半。卷名、部首和余画在版心居中，先给叶号留出空间。
+        let leafCount = register.leaf.unicodeScalars.count
+        let leafPitch = sheet.unit * 0.7 * (leafCount <= 1 ? 1 : leafCount == 2 ? 0.8 : 0.6)
+        let leafY = sheet.ruleY - CGFloat(leafCount) * leafPitch
+        var y = spine.minY + 6 * sheet.row
+        for field in [register.volume, register.radical] where !field.isEmpty {
+            vertical(field, x: spine.midX, y: y, size: size, pitch: sheet.row, large: false)
+            y += CGFloat(field.unicodeScalars.count + 1) * sheet.row
+        }
+        let groups = register.strokes.split(separator: " ")
+        let count = CGFloat(groups.joined().unicodeScalars.count)
+        let room = leafY - y - sheet.unit * 0.35 * CGFloat(max(0, groups.count - 1))
+        let pitch = room >= (count + 1) * sheet.row ? sheet.row : max(1, room / (count + 2))
+        for group in groups {
+            vertical(String(group), x: spine.midX, y: y, size: size, pitch: pitch, large: false)
+            y += CGFloat(group.unicodeScalars.count) * pitch + sheet.unit * 0.35
+        }
+        vertical(register.leaf, x: spine.midX, y: leafY, size: size, pitch: leafPitch, large: false)
+        letters = text
+        rings = circles
+    }
+}

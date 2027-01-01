@@ -19,7 +19,7 @@ struct ScanViewportTests {
         let original = ScanSettings()
         let paper = view.rect(for: original)
         #expect(abs(paper.height - 702) < 0.001)
-        #expect(abs(paper.midX - 425) < 0.001)
+        #expect(abs(paper.maxX - (850 - 264)) < 0.001)
         #expect(abs(paper.minY - 4) < 0.001)
         #expect(view.pan(original, by: CGPoint(x: 24, y: -105)) == original)
         #expect(view.changing(ScanSettings(zoom: .custom(3)), to: .page) == original)

@@ -45,11 +45,13 @@ nonisolated struct ScanSettings: Equatable, Codable {
 
 /// 原图像素和阅读区均以左上角为原点。只改变显示矩形，不重采样或重新载入原图。
 nonisolated struct ScanViewport {
+    static let toolbarWidth: CGFloat = 264
     let page: CGRect
     let bodyFrame: CGRect?
     let size: CGSize
     let safeArea: EdgeInsets
     let fullScreen: Bool
+    var trailingControls: CGFloat = Self.toolbarWidth
 
     private var bounds: CGRect {
         CGRect(x: 0, y: 0, width: size.width, height: size.height + safeArea.top)
@@ -68,7 +70,8 @@ nonisolated struct ScanViewport {
         safe.top = overlays.top
         let insets = ScanPageView.pageInsets(
             aspectRatio: source.width / source.height,
-            size: CGSize(width: size.width, height: size.height - bottom), safeArea: safe
+            size: CGSize(width: size.width, height: size.height - bottom), safeArea: safe,
+            trailingControls: trailingControls
         )
         return CGRect(
             x: insets.leading, y: insets.top,
@@ -145,15 +148,17 @@ nonisolated struct ScanViewport {
         )
     }
 
-    private func progress(for origin: CGPoint, paper: CGRect, zoom: ScanZoom) -> CGPoint? {
+    private func progress(
+        for origin: CGPoint, paper: CGRect, zoom: ScanZoom, retaining previous: CGPoint? = nil
+    ) -> CGPoint? {
         let range = scrollRange(for: paper, zoom: zoom)
         guard range.width > 0 || range.height > 0 else { return nil }
         func fraction(_ distance: CGFloat, _ length: CGFloat) -> CGFloat {
             length > 0 ? min(1, max(0, distance / length)) : 0.5
         }
         return CGPoint(
-            x: fraction(range.maxX - origin.x, range.width),
-            y: fraction(range.maxY - origin.y, range.height)
+            x: range.width > 0 ? fraction(range.maxX - origin.x, range.width) : previous?.x ?? 0.5,
+            y: range.height > 0 ? fraction(range.maxY - origin.y, range.height) : previous?.y ?? 0.5
         )
     }
 
@@ -161,7 +166,8 @@ nonisolated struct ScanViewport {
         guard settings.zoom != .page, delta != .zero else { return settings }
         let paper = rect(for: settings)
         let origin = CGPoint(x: paper.minX + delta.x, y: paper.minY + delta.y)
-        guard let progress = progress(for: origin, paper: paper, zoom: settings.zoom) else { return settings }
+        guard let progress = progress(for: origin, paper: paper, zoom: settings.zoom, retaining: settings.progress)
+        else { return settings }
         return ScanSettings(zoom: settings.zoom, progress: progress)
     }
 

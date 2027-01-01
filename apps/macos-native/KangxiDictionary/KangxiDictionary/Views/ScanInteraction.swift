@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// 只接收原图上的事件。沿用 AppKit 的滚动惯性，坐标与原图一样从左上角起算。
+/// 原图和复刻页分别接收指针事件，共享相对缩放和平移位置。
 struct ScanInteraction: NSViewRepresentable {
     let viewport: ScanViewport
     @Binding var settings: ScanSettings

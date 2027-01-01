@@ -30,7 +30,7 @@ nonisolated struct ReadingPosition {
 
     enum Scan {
         case loading
-        case loaded(LoadedScan)
+        case loaded(LoadedPage)
         case unavailable
         case failed(String)
     }
@@ -81,8 +81,14 @@ nonisolated struct ReadingPosition {
     }
 
     mutating func retry() {
-        scan = .loading
+        if case .failed = scan { scan = .loading }
         request = Request(page: page)
+    }
+
+    mutating func install(_ prepared: PreparedPage, for id: UUID) {
+        guard case .loaded(var current) = scan, current.id == id else { return }
+        current.prepared = prepared
+        scan = .loaded(current)
     }
 
     mutating func finish(_ completed: Request, with result: Scan) {

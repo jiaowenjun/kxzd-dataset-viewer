@@ -3,13 +3,18 @@ import Foundation
 
 /// 只解码当前页所需的标注字段。损坏的单个区域不影响同页其他区域。
 nonisolated enum AnnotationDecoder {
-    private struct Entry<Value: Decodable>: Decodable {
+    struct Entry<Value: Decodable>: Decodable {
         let value: Value?
         init(from decoder: Decoder) { value = try? Value(from: decoder) }
     }
 
-    private struct Document: Decodable {
+    struct Document: Decodable {
         struct Source: Decodable { let source_page: Int }
+        struct Profile: Decodable { let grid_profile: String? }
+        struct Detection: Decodable {
+            struct Tail: Decodable { let source_register, side: String? }
+            let fish_tail_column: Tail?
+        }
         struct Image: Decodable {
             let width, height: Int
             let sha256, coordinate_system, bbox_convention: String
@@ -21,16 +26,22 @@ nonisolated enum AnnotationDecoder {
         let frame_annotation: Entry<Region>?
         let columns, regions, marks, cells: [Entry<Region>]?
         let glyphs: [Entry<Glyph>]?
+        let page_layout: Entry<Profile>?
+        let layout_detection: Entry<Detection>?
+        let transcription: Entry<String>?
+        let reading_order: Entry<[String]>?
     }
 
-    private struct Glyph: Decodable {
+    struct Glyph: Decodable {
         struct Status: Decodable { let cell: String? }
         let id, cell_id, column_id, size_class: String
         let circled: Bool?
+        let text: String?
+        let ligature: Bool?
         let geometry_status: Status?
     }
 
-    private struct Region: Decodable {
+    struct Region: Decodable {
         struct Geometry: Decodable {
             let type: String
             let points: [[CGFloat]]?
@@ -39,6 +50,8 @@ nonisolated enum AnnotationDecoder {
 
         let id, `class`, column_id, glyph_id: String?
         let empty: Bool?
+        let order: Int?
+        let grid_bbox: Entry<[CGFloat]>?
         let geometry_status, coordinate_space, annotation_source: String?
         let geometry: Geometry?
         let bbox_xyxy: [CGFloat]?
@@ -83,15 +96,24 @@ nonisolated enum AnnotationDecoder {
     static func decode(
         _ data: Data, page: Int, pageID: String, scan: CollectionManifest.Page.Scan
     ) -> ScanAnnotations? {
+        decodePage(data, page: page, pageID: pageID, scan: scan)?.annotations
+    }
+
+    static func decodePage(
+        _ data: Data, page: Int, pageID: String, scan: CollectionManifest.Page.Scan?
+    ) -> PageDocument? {
         guard let doc = try? JSONDecoder().decode(Document.self, from: data),
               doc.schema_version == "kangxi-page-annotation/2.0", doc.view_id == "original-scan",
               doc.page_id == pageID, doc.source.source_page == page,
-              doc.image.width == scan.width, doc.image.height == scan.height,
-              doc.image.sha256.lowercased() == scan.sha256.lowercased(),
+              doc.image.width > 0, doc.image.height > 0,
               doc.image.coordinate_system == "pixel-top-left", doc.image.bbox_convention == "xyxy-half-open",
               !Task.isCancelled else { return nil }
+        if let scan {
+            guard doc.image.width == scan.width, doc.image.height == scan.height,
+                  doc.image.sha256.lowercased() == scan.sha256.lowercased() else { return nil }
+        }
 
-        let bounds = CGRect(x: 0, y: 0, width: scan.width, height: scan.height)
+        let bounds = CGRect(x: 0, y: 0, width: doc.image.width, height: doc.image.height)
         var result = ScanAnnotations()
         if let frame = doc.frame_annotation?.value, frame.coordinate_space == "original-image-pixels",
            frame.geometry_status != "unannotated" {
@@ -146,6 +168,10 @@ nonisolated enum AnnotationDecoder {
             }
             cells.removeValue(forKey: glyph.cell_id)
         }
-        return result
+        let layout = PageLayout.build(doc, circled: circled)
+        return PageDocument(
+            annotations: result, layout: layout,
+            transcript: Transcript.build(doc, layout: layout)
+        )
     }
 }

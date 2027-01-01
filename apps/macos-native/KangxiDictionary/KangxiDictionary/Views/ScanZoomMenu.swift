@@ -4,7 +4,7 @@ extension FocusedValues {
     @Entry var scanZoomActions: ScanZoomActions?
 }
 
-/// 菜单项只操作当前窗口中已显示的原图。
+/// 菜单项只操作当前窗口中已显示的书页。
 struct ScanZoomActions {
     let selected: ScanZoom
     let ratio: CGFloat
@@ -49,10 +49,17 @@ struct ScanZoomButton: View {
 
 struct ScanZoomCommands: Commands {
     @FocusedValue(\.scanZoomActions) private var actions
+    @FocusedValue(\.readerPreferences) private var preferences
 
     var body: some Commands {
         CommandGroup(after: .toolbar) {
             Divider()
+            Menu("阅读模式") {
+                if let preferences {
+                    ReaderModeMenu(preferences: preferences, shortcuts: true)
+                }
+            }
+            .disabled(preferences == nil)
             ScanZoomMenu(actions: actions)
         }
     }

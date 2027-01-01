@@ -7,6 +7,8 @@ struct ScanPageView: View {
     let scan: ReadingPosition.Scan
     @Binding var settings: ScanSettings
     @Binding var outlines: AnnotationOptions
+    @Binding var preferences: ReaderPreferences
+    let turn: (PageTurn) -> Void
     let fullScreen: Bool
     let root: URL
     let focusReader: () -> Void
@@ -14,6 +16,7 @@ struct ScanPageView: View {
     @Environment(\.scenePhase) private var phase
     @State private var pending: ReadingBookmark?
     @State private var showingLayers = false
+    @GestureState private var translation: CGFloat = 0
 
     var body: some View {
         ZStack {
@@ -23,6 +26,11 @@ struct ScanPageView: View {
         .onChange(of: page) {
             pending = nil
             showingLayers = false
+        }
+        .onChange(of: preferences.mode) {
+            showingLayers = false
+            outlines.preview = nil
+            focusReader()
         }
         .onChange(of: showingLayers) {
             if !showingLayers { outlines.preview = nil }
@@ -57,48 +65,9 @@ struct ScanPageView: View {
         switch scan {
         case .loading:
             ProgressView("正在读取第 \(String(page)) 页…")
-        case .loaded(let scan):
+        case .loaded(let current):
             GeometryReader { proxy in
-                let viewport = ScanViewport(
-                    page: CGRect(x: 0, y: 0, width: scan.image.width, height: scan.image.height),
-                    bodyFrame: scan.bodyFrame,
-                    size: proxy.size, safeArea: proxy.safeAreaInsets, fullScreen: fullScreen
-                )
-                let rect = viewport.rect(for: settings)
-                let actions = ScanZoomActions(
-                    selected: settings.zoom, ratio: viewport.ratio(for: settings.zoom),
-                    hasFrame: scan.bodyFrame != nil
-                ) { zoom in
-                    settings = viewport.changing(settings, to: zoom)
-                }
-                Image(scan.image, scale: 1, label: Text("康熙字典第 \(String(page)) 页扫描原图"))
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: rect.width, height: rect.height)
-                    .shadow(color: .black.opacity(0.18), radius: actions.ratio <= 1 ? 3 : 0, y: 1)
-                    .position(x: rect.midX, y: rect.midY)
-                    .clipped()
-                    .overlay {
-                        if let annotations = scan.annotations, !outlines.visible.isEmpty {
-                            ScanAnnotationOverlay(
-                                annotations: annotations, visible: outlines.visible,
-                                transform: viewport.annotationTransform(in: rect)
-                            )
-                        }
-                    }
-                    .overlay {
-                        ScanInteraction(viewport: viewport, settings: $settings, focusReader: focusReader)
-                    }
-                    .contextMenu { ScanZoomMenu(actions: actions) }
-                    .toolbar {
-                        AnnotationControls(
-                            annotations: scan.annotations, options: $outlines, presented: $showingLayers
-                        )
-                        ToolbarItem(placement: .primaryAction) {
-                            ScanZoomButton(actions: actions)
-                        }
-                    }
-                    .focusedSceneValue(\.scanZoomActions, actions)
+                spread(current, in: proxy)
                     .ignoresSafeArea(.container, edges: .top)
             }
         case .unavailable:
@@ -118,9 +87,171 @@ struct ScanPageView: View {
         }
     }
 
-    // 只让原图延伸至标题栏。优先用书页两侧的空白容纳控件，空间不足时才避开整行。
+    private func spread(_ current: LoadedPage, in proxy: GeometryProxy) -> some View {
+        let panes = ReaderPanes(width: proxy.size.width, preferences: preferences, translation: translation)
+        let scanView = current.image.flatMap { image -> ScanViewport? in
+            guard panes.divided || panes.mode == .scan else { return nil }
+            return ScanViewport(
+                page: CGRect(x: 0, y: 0, width: image.width, height: image.height),
+                bodyFrame: current.bodyFrame,
+                size: CGSize(width: panes.divided ? panes.left : panes.right, height: proxy.size.height),
+                safeArea: proxy.safeAreaInsets, fullScreen: fullScreen,
+                trailingControls: panes.divided ? 0 : ScanViewport.toolbarWidth
+            )
+        }
+        let replica = panes.mode.includesText || panes.mode == .scan ? nil : current.prepared?.replica
+        let replicaView = replica.map { value in
+            var safe = proxy.safeAreaInsets
+            safe.leading += panes.left
+            return ScanViewport(
+                page: ReplicaPaper.page, bodyFrame: value.paper.focus,
+                size: CGSize(width: panes.right, height: proxy.size.height),
+                safeArea: safe, fullScreen: fullScreen
+            )
+        }
+        let primary = scanView?.bodyFrame != nil ? scanView : replicaView ?? scanView
+        let actions = primary.map(zoomActions)
+        let available = ScanAnnotations.combining(
+            scanView == nil ? nil : current.annotations, replica?.annotations
+        )
+
+        return HStack(spacing: 0) {
+            if panes.divided {
+                original(current, viewport: scanView)
+                    .frame(width: panes.left)
+                Divider().frame(width: ReaderPanes.divider)
+            }
+            Group {
+                if panes.mode == .scan {
+                    original(current, viewport: scanView)
+                } else if current.document != nil && current.prepared == nil {
+                    ProgressView("正在准备排版…")
+                } else if panes.mode.includesText, let text = current.document?.transcript,
+                          let prepared = current.prepared {
+                    TranscriptView(
+                        id: current.id, transcript: text, runs: prepared.runs,
+                        fontSize: preferences.fontSize, turn: turn
+                    )
+                    .padding(.top, proxy.safeAreaInsets.top)
+                    .padding(.bottom, PageControlsLayout.height + PageControlsLayout.bottomInset)
+                } else if let replica, let viewport = replicaView {
+                    paper(viewport, annotations: replica.annotations) { rect in
+                        ReplicaRenderer(replica: replica, transform: viewport.annotationTransform(in: rect))
+                            .accessibilityLabel("康熙字典第 \(String(page)) 页复刻排版")
+                    }
+                } else {
+                    unavailable(
+                        panes.mode.includesText ? "本页暂无纯文本" : "本页无法复刻排版",
+                        reason: current.document == nil ? "标注缺失或与本页不符。" :
+                            (panes.mode.includesText ? "未找到正文转写。" : "字格缺失或版式不受支持。")
+                    )
+                }
+            }
+            .frame(width: panes.right)
+            .frame(maxHeight: .infinity)
+            .clipped()
+        }
+        .frame(maxHeight: .infinity)
+        .overlay(alignment: .leading) {
+            if panes.divided { divider(panes, width: proxy.size.width) }
+        }
+        .toolbar {
+            if let actions {
+                AnnotationControls(annotations: available, options: $outlines, presented: $showingLayers)
+                ToolbarItem(placement: .primaryAction) { ScanZoomButton(actions: actions) }
+            }
+        }
+        .focusedSceneValue(\.scanZoomActions, actions)
+        .onChange(of: panes.mode) {
+            showingLayers = false
+            outlines.preview = nil
+        }
+    }
+
+    @ViewBuilder
+    private func original(_ current: LoadedPage, viewport: ScanViewport?) -> some View {
+        if let image = current.image, let viewport {
+            paper(viewport, annotations: current.annotations) { rect in
+                Image(image, scale: 1, label: Text("康熙字典第 \(String(page)) 页扫描原图"))
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: rect.width, height: rect.height)
+                    .shadow(color: .black.opacity(0.18), radius: viewport.ratio(for: settings.zoom) <= 1 ? 3 : 0, y: 1)
+                    .position(x: rect.midX, y: rect.midY)
+            }
+        } else {
+            unavailable("本页暂无原图", reason: current.imageError ?? "分集清单未收录扫描图。")
+        }
+    }
+
+    private func unavailable(_ title: String, reason: String) -> some View {
+        ContentUnavailableView {
+            Label(title, systemImage: "doc.questionmark")
+        } description: {
+            Text(reason + "可从工具栏切换阅读模式。")
+        } actions: {
+            Button("重试", action: retry)
+        }
+    }
+
+    private func zoomActions(_ viewport: ScanViewport) -> ScanZoomActions {
+        ScanZoomActions(
+            selected: settings.zoom, ratio: viewport.ratio(for: settings.zoom), hasFrame: viewport.bodyFrame != nil
+        ) { zoom in
+            settings = viewport.changing(settings, to: zoom)
+        }
+    }
+
+    private func paper<Content: View>(
+        _ viewport: ScanViewport, annotations: ScanAnnotations?, @ViewBuilder render: (CGRect) -> Content
+    ) -> some View {
+        let rect = viewport.rect(for: settings)
+        return render(rect)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .clipped()
+            .overlay {
+                if let annotations, !outlines.visible.isEmpty {
+                    ScanAnnotationOverlay(
+                        annotations: annotations, visible: outlines.visible,
+                        transform: viewport.annotationTransform(in: rect)
+                    )
+                }
+            }
+            .overlay {
+                ScanInteraction(viewport: viewport, settings: $settings, focusReader: focusReader)
+            }
+            .contextMenu { ScanZoomMenu(actions: zoomActions(viewport)) }
+    }
+
+    private func divider(_ panes: ReaderPanes, width: CGFloat) -> some View {
+        Color.clear
+            .frame(width: 11)
+            .contentShape(Rectangle())
+            .pointerStyle(.columnResize)
+            .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                .updating($translation) { value, state, _ in state = value.translation.width }
+                .onEnded { value in
+                    preferences.split = ReaderPanes(
+                        width: width, preferences: preferences, translation: value.translation.width
+                    ).ratio
+                })
+            .onTapGesture(count: 2) { preferences.split = 0.5 }
+            .accessibilityElement()
+            .accessibilityLabel("对照分隔线")
+            .accessibilityValue("原图占 \(Int(panes.ratio * 100))%")
+            .accessibilityAdjustableAction { direction in
+                let delta: CGFloat = direction == .increment ? 0.05 : -0.05
+                preferences.split = ReaderPanes(
+                    width: width, preferences: preferences, translation: delta * width
+                ).ratio
+            }
+            .offset(x: panes.left - 5)
+    }
+
+    // 让图像阅读区延伸至标题栏。优先用书页两侧的空白容纳控件，空间不足时才避开整行。
     nonisolated static func pageInsets(
-        aspectRatio: CGFloat, size: CGSize, safeArea: EdgeInsets
+        aspectRatio: CGFloat, size: CGSize, safeArea: EdgeInsets,
+        trailingControls: CGFloat = ScanViewport.toolbarWidth
     ) -> EdgeInsets {
         var insets = EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12)
         guard safeArea.top > 0 else { return insets }
@@ -131,9 +262,9 @@ struct ScanPageView: View {
         if (height - width / aspectRatio) / 2 >= safeArea.top { return insets }
 
         // 左侧红绿灯和侧栏开关占约 144 pt，展开的侧栏已承担这部分宽度。
-        // 右侧包含线框、展开箭头、百分比菜单和文件夹。禁用线框时也保留原位置。
+        // 右侧包含阅读模式、线框、展开箭头、百分比菜单和文件夹。禁用线框时也保留原位置。
         let leading = max(insets.leading, 144 - safeArea.leading)
-        let trailing = max(212, safeArea.top)
+        let trailing = max(insets.trailing, trailingControls)
         // 比较两种放法的可用高度，避免窗口略窄时原图突然缩小一整行。
         let heightBetweenButtons = (size.width - leading - trailing) / aspectRatio
         if heightBetweenButtons >= height - safeArea.top {

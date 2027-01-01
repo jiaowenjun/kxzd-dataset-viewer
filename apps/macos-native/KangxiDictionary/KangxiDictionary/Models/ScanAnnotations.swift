@@ -2,11 +2,22 @@ import CoreGraphics
 import Foundation
 import SwiftUI
 
-/// 路径始终使用原图左上角为原点的像素坐标。每层合并为一条路径，平移和缩放时复用。
+/// 路径以各自纸面左上角为原点。每层合并为一条路径，平移和缩放时复用。
 nonisolated struct ScanAnnotations: Sendable {
     var bodyFrame: CGRect?
     var humanFrame = false
     private(set) var layers: [AnnotationLayer: Drawing] = [:]
+
+    // 仅用于对照模式的选项面板。数量优先取原图，补入仅在复刻页可用的图层。
+    static func combining(_ scan: Self?, _ replica: Self?) -> Self? {
+        guard var summary = scan else { return replica }
+        if let replica {
+            for (key, drawing) in replica.layers where summary.layers[key] == nil {
+                summary.layers[key] = drawing
+            }
+        }
+        return summary
+    }
 
     func available(in group: AnnotationLayer.Group) -> [AnnotationLayer] {
         group.layers.filter { layers[$0] != nil }

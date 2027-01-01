@@ -160,11 +160,12 @@ struct ReadingPositionTests {
         let first = try #require(position.request)
         var annotations = ScanAnnotations()
         annotations.append([.zero, CGPoint(x: 1, y: 0), CGPoint(x: 1, y: 1)], to: .largeGlyph)
-        position.finish(first, with: .loaded(LoadedScan(image: image, annotations: annotations)))
+        let doc = PageDocument(annotations: annotations, layout: nil, transcript: nil)
+        position.finish(first, with: .loaded(LoadedPage(image: image, document: doc, imageError: nil)))
         position.turn(.next)
         let pending = try #require(position.request)
         position.turn(.previous)
-        position.finish(pending, with: .loaded(LoadedScan(image: image, annotations: nil)))
+        position.finish(pending, with: .loaded(LoadedPage(image: image, document: nil, imageError: nil)))
         #expect(position.request == nil)
         #expect(position.page == 310)
         guard case .loaded(let displayed) = position.scan else {
@@ -175,10 +176,37 @@ struct ReadingPositionTests {
         #expect(displayed.annotations?.layers[.largeGlyph]?.count == 1)
     }
 
+    @Test func latePreparedTextCannotReplaceANewerSnapshotOfTheSamePage() throws {
+        var position = try #require(ReadingPosition(dataset: book()))
+        let first = try #require(position.request)
+        let doc = PageDocument(annotations: ScanAnnotations(), layout: nil,
+                               transcript: Transcript(text: "一", ranges: [:]))
+        let old = LoadedPage(image: nil, document: doc, imageError: "缺图")
+        position.finish(first, with: .loaded(old))
+        position.retry()
+        let second = try #require(position.request)
+        let current = LoadedPage(image: nil, document: doc, imageError: "缺图")
+        position.finish(second, with: .loaded(current))
+        let result = PreparedPage(document: doc, fonts: BookFonts(large: nil, small: nil))
+        position.install(result, for: old.id)
+        guard case .loaded(let pending) = position.scan else {
+            Issue.record("缺少原图时丢失了转写")
+            return
+        }
+        #expect(pending.id == current.id && pending.prepared == nil)
+        position.install(result, for: current.id)
+        guard case .loaded(let ready) = position.scan else {
+            Issue.record("未收到当前页的排版结果")
+            return
+        }
+        #expect(ready.prepared != nil && ready.image == nil)
+        #expect(ready.document?.transcript?.text == "一")
+    }
+
     @Test func missingScanAndRetryDoNotBlockNavigation() async throws {
         let dataset = try book()
         var position = try #require(ReadingPosition(dataset: dataset))
-        let image = try await DatasetService.loadScan(page: 310, in: dataset)
+        let image = try await DatasetService.loadPage(page: 310, in: dataset)
         #expect(image == nil)
         let failed = try #require(position.request)
         position.finish(failed, with: .failed("读盘失败"))
@@ -228,13 +256,13 @@ struct ReadingPositionTests {
 
     @Test func floatingControlsNeverReserveBottomSpaceForWholePage() {
         let safe = EdgeInsets(top: 52, leading: 250, bottom: 0, trailing: 0)
-        // 横移后可以避开顶部的线框、缩放和文件夹按钮时，保留全部高度。
+        // 横移后可以避开阅读模式、线框、缩放和文件夹按钮时，保留全部高度。
         let shifted = ScanPageView.pageInsets(
-            aspectRatio: 0.6, size: CGSize(width: 720, height: 758), safeArea: safe
+            aspectRatio: 0.6, size: CGSize(width: 770, height: 758), safeArea: safe
         )
         #expect(shifted.top == 4 && shifted.bottom == 4)
-        #expect(shifted.leading < shifted.trailing && shifted.trailing >= 212)
-        #expect(abs(720 - shifted.leading - shifted.trailing - 802 * 0.6) < 0.001)
+        #expect(shifted.leading < shifted.trailing && shifted.trailing >= 264)
+        #expect(abs(770 - shifted.leading - shifted.trailing - 802 * 0.6) < 0.001)
         let narrow = ScanPageView.pageInsets(
             aspectRatio: 0.6, size: CGSize(width: 610, height: 888), safeArea: safe
         )
