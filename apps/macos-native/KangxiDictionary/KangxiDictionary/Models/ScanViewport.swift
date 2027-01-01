@@ -10,12 +10,23 @@ nonisolated enum ScanZoom: Codable, Equatable {
         0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 7, 8
     ]
 
+    // 工具栏只列常用比例，逐档缩放沿用完整档位。
+    static let presets: [CGFloat] = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8]
+
+    static func percentage(_ ratio: CGFloat) -> String {
+        "\(Int((ratio * 100).rounded()))%"
+    }
+
+    static func atRatio(_ ratio: CGFloat) -> Self {
+        ratio == 1 ? .page : .custom(ratio)
+    }
+
     static func step(from ratio: CGFloat, larger: Bool) -> Self? {
         let next = larger
             ? steps.first { $0 > ratio * 1.05 }
             : steps.last { $0 < ratio * 0.95 }
         guard let next else { return nil }
-        return next == 1 ? .page : .custom(next)
+        return atRatio(next)
     }
 }
 
@@ -165,6 +176,6 @@ nonisolated struct ScanViewport {
         let old = ratio(for: settings.zoom)
         let ratio = min(8, max(0.5, old * factor))
         guard factor > 1 ? ratio > old : ratio < old else { return settings }
-        return changing(settings, to: ratio == 1 ? .page : .custom(ratio), anchor: anchor)
+        return changing(settings, to: .atRatio(ratio), anchor: anchor)
     }
 }

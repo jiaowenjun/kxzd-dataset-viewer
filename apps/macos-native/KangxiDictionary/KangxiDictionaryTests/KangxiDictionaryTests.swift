@@ -102,22 +102,29 @@ struct KangxiDictionaryTests {
 
     @Test func scanClearsWindowControlsWithCollapsedSidebar() {
         let insets = ScanPageView.pageInsets(
-            aspectRatio: 0.6, size: CGSize(width: 780, height: 908),
+            aspectRatio: 0.6, size: CGSize(width: 860, height: 908),
             safeArea: EdgeInsets(top: 52, leading: 0, bottom: 0, trailing: 0)
         )
-        #expect(insets.leading >= 144 && insets.trailing >= 52)
+        #expect(insets.leading >= 144 && insets.trailing >= 144)
         #expect(insets.top == 4 && insets.bottom == 4)
     }
 
-    @Test func narrowScanAvoidsFolderButton() {
+    @Test func narrowScanAvoidsZoomMenuAndFolderButton() {
         let safeArea = EdgeInsets(top: 52, leading: 250, bottom: 0, trailing: 0)
         let beside = ScanPageView.pageInsets(
-            aspectRatio: 0.6, size: CGSize(width: 610, height: 888), safeArea: safeArea
+            aspectRatio: 0.6, size: CGSize(width: 720, height: 888), safeArea: safeArea
         )
-        #expect(beside.top == 4 && beside.trailing >= 52)
-        let below = ScanPageView.pageInsets(
-            aspectRatio: 0.6, size: CGSize(width: 510, height: 858), safeArea: safeArea
+        #expect(beside.top == 4 && beside.trailing >= 144)
+        for width: CGFloat in [510, 610] {
+            let below = ScanPageView.pageInsets(
+                aspectRatio: 0.6, size: CGSize(width: width, height: 858), safeArea: safeArea
+            )
+            #expect(below.top == safeArea.top + 4 && below.bottom == 4)
+        }
+        let collapsed = ScanPageView.pageInsets(
+            aspectRatio: 0.6, size: CGSize(width: 780, height: 908),
+            safeArea: EdgeInsets(top: 52, leading: 0, bottom: 0, trailing: 0)
         )
-        #expect(below.top == safeArea.top + 4 && below.bottom == 4)
+        #expect(collapsed.top == 56 && collapsed.bottom == 4)
     }
 }

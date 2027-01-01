@@ -10,6 +10,41 @@ struct ScanZoomActions {
     let ratio: CGFloat
     let hasFrame: Bool
     let choose: (ScanZoom) -> Void
+
+    var mode: String {
+        switch selected {
+        case .page: "适合整页"
+        case .frame: hasFrame ? "适合版框" : "本页无版框，显示整页"
+        case .actual: "实际尺寸"
+        case .custom: "手动缩放"
+        }
+    }
+
+    var percentage: String { ScanZoom.percentage(ratio) }
+}
+
+struct ScanZoomButton: View {
+    let actions: ScanZoomActions
+
+    var body: some View {
+        Menu {
+            ScanZoomMenu(actions: actions)
+            Divider()
+            ForEach(ScanZoom.presets, id: \.self) { ratio in
+                Button(ScanZoom.percentage(ratio)) {
+                    actions.choose(.atRatio(ratio))
+                }
+            }
+        } label: {
+            Text(actions.percentage)
+                .monospacedDigit()
+                .fixedSize()
+        }
+        .menuIndicator(.visible)
+        .accessibilityLabel("缩放比例")
+        .accessibilityValue("\(actions.mode)，\(actions.percentage)")
+        .help("\(actions.mode) · \(actions.percentage)（以适合整页为 100%）")
+    }
 }
 
 struct ScanZoomCommands: Commands {
@@ -46,14 +81,7 @@ struct ScanZoomMenu: View {
             .keyboardShortcut("1")
             .disabled(actions == nil)
         if let actions {
-            let percent = Int((actions.ratio * 100).rounded())
-            let mode = switch actions.selected {
-            case .page: "适合整页"
-            case .frame: actions.hasFrame ? "适合版框" : "本页无版框，显示整页"
-            case .actual: "实际尺寸"
-            case .custom: "手动缩放"
-            }
-            Text("\(mode) · \(String(percent))%")
+            Text("\(actions.mode) · \(actions.percentage)")
         }
     }
 }

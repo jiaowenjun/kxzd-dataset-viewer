@@ -10,6 +10,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ContentView: View {
+    @Binding var startupBookmark: Data?
+    @State private var unavailableBookmark: Data?
+    @State private var bookmarkFailed = false
     @State private var reading: ReadingPosition?
     @State private var scanSettings = ScanSettings()
     @State private var fullScreen: Bool?
@@ -51,6 +54,12 @@ struct ContentView: View {
         .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
         .windowToolbarFullScreenVisibility(.onHover)
         .frame(minWidth: 760, minHeight: 500)
+        .task {
+            guard let data = startupBookmark else { return }
+            startupBookmark = nil
+            guard dataset == nil, !showingPicker else { return }
+            await loadDataset(.saved(data))
+        }
         .task(id: dataset?.id) {
             if let dataset { await buildContents(for: dataset) }
         }
@@ -68,6 +77,11 @@ struct ContentView: View {
             Button("好", role: .cancel) {}
         } message: {
             Text(errorMessage ?? "")
+        }
+        .alert("无法记住数据集目录", isPresented: $bookmarkFailed) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text("本次可以继续阅读。下次启动时可能需要重新选择文件夹。")
         }
     }
 
@@ -176,10 +190,21 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if dataset == nil {
             ContentUnavailableView {
-                Label("打开本地数据集", systemImage: "books.vertical")
+                if unavailableBookmark != nil {
+                    Label("无法打开上次的数据集", systemImage: "folder.badge.questionmark")
+                } else {
+                    Label("打开本地数据集", systemImage: "books.vertical")
+                }
             } description: {
-                Text("请选择包含 data/catalog.json 的康熙字典数据集根目录。")
+                if unavailableBookmark != nil {
+                    Text("请确认磁盘已连接、目录可读后重试，或重新选择数据集文件夹。")
+                } else {
+                    Text("请选择包含 data/catalog.json 的康熙字典数据集根目录。")
+                }
             } actions: {
+                if let data = unavailableBookmark {
+                    Button("重试") { Task { await loadDataset(.saved(data)) } }
+                }
                 Button("选择文件夹…", action: chooseDataset)
                     .buttonStyle(.borderedProminent)
             }
@@ -243,18 +268,23 @@ struct ContentView: View {
     private func handleFolderSelection(_ result: Result<URL, Error>) {
         switch result {
         case .success(let root):
-            Task { await loadDataset(at: root) }
+            Task { await loadDataset(.selected(root)) }
         case .failure(let error):
             errorMessage = error.localizedDescription
         }
     }
 
-    private func loadDataset(at root: URL) async {
+    private func loadDataset(_ source: DatasetSource) async {
+        guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
         do {
             // 先展示清单中的分集，卷和部首由后台任务逐集补上。
-            let loaded = try await DatasetService.open(root)
+            let (loaded, folderBookmark) = try await DatasetService.open(source)
+            guard !Task.isCancelled else { return }
+            source.remember(folderBookmark)
+            bookmarkFailed = folderBookmark == nil
+            unavailableBookmark = nil
             roots = loaded.collections.compactMap { collection in
                 guard let first = collection.pages.first else { return nil }
                 return ContentsNode(level: .collection, title: collection.volume.name, page: first.page)
@@ -266,7 +296,11 @@ struct ContentView: View {
             scanSettings = bookmark?.settings ?? ScanSettings()
             reading = ReadingPosition(dataset: loaded, restoring: bookmark?.page)
         } catch {
-            errorMessage = error.localizedDescription
+            guard !Task.isCancelled else { return }
+            switch source {
+            case .saved(let data): unavailableBookmark = data
+            case .selected: errorMessage = error.localizedDescription
+            }
         }
     }
 
@@ -304,5 +338,5 @@ struct ContentView: View {
 }
 
 #Preview {
-    ContentView()
+    ContentView(startupBookmark: .constant(nil))
 }

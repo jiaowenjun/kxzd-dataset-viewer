@@ -223,17 +223,20 @@ struct ReadingPositionTests {
         #expect(PageTurn(key: .upArrow, modifiers: []) == nil)
     }
 
-    @Test func floatingControlsLeaveScanHeightAndCenterUnchanged() {
+    @Test func floatingControlsNeverReserveBottomSpaceForWholePage() {
         let safe = EdgeInsets(top: 52, leading: 250, bottom: 0, trailing: 0)
-        // 原先宽工具栏会让 700 pt 阅读区内的书页偏移，610 pt 时还会让出整行。
-        for size in [CGSize(width: 700, height: 758), CGSize(width: 610, height: 888)] {
-            let insets = ScanPageView.pageInsets(
-                aspectRatio: 0.6, size: size, safeArea: safe
-            )
-            #expect(insets.top == 4 && insets.bottom == 4)
-            #expect(insets.trailing >= 52)
-            if size.width == 700 { #expect(insets.leading == insets.trailing) }
-        }
+        // 普通窗口只有顶部的缩放菜单和文件夹需要避让。横移能容纳书页时保留全部高度。
+        let shifted = ScanPageView.pageInsets(
+            aspectRatio: 0.6, size: CGSize(width: 700, height: 758), safeArea: safe
+        )
+        #expect(shifted.top == 4 && shifted.bottom == 4)
+        #expect(shifted.leading < shifted.trailing && shifted.trailing >= 144)
+        #expect(abs(700 - shifted.leading - shifted.trailing - 802 * 0.6) < 0.001)
+        let narrow = ScanPageView.pageInsets(
+            aspectRatio: 0.6, size: CGSize(width: 610, height: 888), safeArea: safe
+        )
+        #expect(narrow.top == 56 && narrow.bottom == 4)
+        #expect(narrow.leading == narrow.trailing)
         let fullScreen = ScanPageView.pageInsets(
             aspectRatio: 0.6, size: CGSize(width: 1920, height: 1080), safeArea: EdgeInsets()
         )

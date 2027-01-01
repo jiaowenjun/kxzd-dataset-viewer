@@ -122,6 +122,29 @@ struct ScanViewportTests {
         #expect(ScanZoom.step(from: 0.5, larger: false) == nil)
     }
 
+    @Test func toolbarPresetsMatchStepsAndResetAtOneHundredPercent() {
+        let view = viewport()
+        let start = ScanSettings(zoom: .custom(3), progress: .zero)
+        #expect(ScanZoom.presets.first == 0.5)
+        #expect(ScanZoom.presets.last == 8)
+        for ratio in ScanZoom.presets {
+            #expect(ScanZoom.steps.contains(ratio))
+            let result = view.changing(start, to: .atRatio(ratio))
+            #expect(view.ratio(for: result.zoom) == ratio)
+        }
+        #expect(view.changing(start, to: .atRatio(1)) == ScanSettings())
+    }
+
+    @Test func toolbarPercentageReflectsFitModeAndGestures() {
+        let view = viewport(frame: frame)
+        #expect(ScanZoom.percentage(view.ratio(for: .page)) == "100%")
+        #expect(ScanZoom.percentage(view.ratio(for: .actual)) == "470%")
+        #expect(ScanZoom.percentage(viewport().ratio(for: .frame)) == "100%")
+        #expect(ScanZoom.percentage(view.ratio(for: .frame)) == "130%")
+        let settings = view.magnify(ScanSettings(), by: 1.376, at: .zero)
+        #expect(ScanZoom.percentage(view.ratio(for: settings.zoom)) == "138%")
+    }
+
     @Test func magnificationPreservesThePixelUnderThePointer() {
         let view = viewport()
         let point = CGPoint(x: 465, y: 296)

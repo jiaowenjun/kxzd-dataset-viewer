@@ -69,6 +69,11 @@ struct ScanPageView: View {
                         ScanInteraction(viewport: viewport, settings: $settings, focusReader: focusReader)
                     }
                     .contextMenu { ScanZoomMenu(actions: actions) }
+                    .toolbar {
+                        ToolbarItem(placement: .primaryAction) {
+                            ScanZoomButton(actions: actions)
+                        }
+                    }
                     .focusedSceneValue(\.scanZoomActions, actions)
                     .ignoresSafeArea(.container, edges: .top)
             }
@@ -102,9 +107,9 @@ struct ScanPageView: View {
         if (height - width / aspectRatio) / 2 >= safeArea.top { return insets }
 
         // 左侧红绿灯和侧栏开关占约 144 pt，展开的侧栏已承担这部分宽度。
-        // 右侧仅避开文件夹按钮。底部翻页胶囊不参与扫描图布局。
+        // 右侧为百分比菜单、文件夹按钮和系统间距留出空间。
         let leading = max(insets.leading, 144 - safeArea.leading)
-        let trailing = max(insets.trailing, safeArea.top)
+        let trailing = max(144, safeArea.top)
         // 比较两种放法的可用高度，避免窗口略窄时原图突然缩小一整行。
         let heightBetweenButtons = (size.width - leading - trailing) / aspectRatio
         if heightBetweenButtons >= height - safeArea.top {

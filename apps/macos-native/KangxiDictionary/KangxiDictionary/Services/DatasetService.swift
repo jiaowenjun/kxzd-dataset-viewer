@@ -5,8 +5,9 @@ nonisolated enum DatasetService {
     private static let firstReadingPage = 310
 
     @concurrent
-    static func open(_ root: URL) async throws -> LocalDataset {
-        try await withAccess(to: root) {
+    static func open(_ source: DatasetSource) async throws -> (dataset: LocalDataset, bookmark: Data?) {
+        let (root, currentBookmark) = try source.resolve()
+        return try await withAccess(to: root) {
             let directory = root.appending(path: "data")
             let volumes = try loadVolumes(from: directory.appending(path: "catalog.json"))
             var collections: [LocalCollection] = []
@@ -29,7 +30,10 @@ nonisolated enum DatasetService {
                 }
             }
             guard !collections.isEmpty else { throw CatalogError.noPages }
-            return LocalDataset(root: root, collections: collections, skipped: skipped)
+            let dataset = LocalDataset(root: root, collections: collections, skipped: skipped)
+            // 首次选择或系统标记书签过期时，在本次只读授权结束前创建书签。
+            let bookmark = currentBookmark ?? (try? DatasetSource.makeBookmark(for: root))
+            return (dataset, bookmark)
         }
     }
 

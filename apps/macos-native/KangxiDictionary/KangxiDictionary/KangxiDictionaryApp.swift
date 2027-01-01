@@ -9,9 +9,12 @@ import SwiftUI
 
 @main
 struct KangxiDictionaryApp: App {
+    // 启动时只恢复一次。⌘N 创建的窗口仍可独立选择另一份数据集。
+    @State private var startupBookmark = DatasetSource.lastBookmark()
+
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            ContentView(startupBookmark: $startupBookmark)
         }
         .commands {
             DatasetCommands()
