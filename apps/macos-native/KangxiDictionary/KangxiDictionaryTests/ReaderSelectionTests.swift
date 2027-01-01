@@ -536,10 +536,10 @@ struct ReaderSelectionTests {
         let range = ReaderSelection(range: NSRange(location: 3, length: 6), backward: true)
         session.set(range, from: .replica)
         let menu = paperMenu(session)
-        try #require(menu.items.map(\.title) == ["复制", "复制连续正文", "", "搜索所选文字", "提交勘误…", "复制阅读链接"])
+        try #require(menu.items.map(\.title) == ["复制", "搜索所选文字", "", "提交勘误…"])
         #expect(menu.items[2].isSeparatorItem)
+        menu.performActionForItem(at: 1)
         menu.performActionForItem(at: 3)
-        menu.performActionForItem(at: 4)
         #expect(query == "𠀤十五")
         #expect(correction == range && session.value == range)
         #expect(paperMenu(other).items.first?.title == "放大")
@@ -555,13 +555,42 @@ struct ReaderSelectionTests {
         raw.onSearch = { _ in }
         raw.pageNumber = 312
         raw.onProofread = { _ in }
-        #expect(paperMenu(raw).items.map(\.title) == ["复制", "", "搜索所选文字", "复制阅读链接"])
+        #expect(paperMenu(raw).items.map(\.title) == ["复制", "搜索所选文字"])
+        #expect(!raw.canJoin)
 
         let session = SelectionController(document: try document())
         session.onSearch = { _ in }
         session.onProofread = { _ in }
         session.set(ReaderSelection(range: NSRange(location: 1, length: 2)))
-        #expect(paperMenu(session).items.map(\.title) == ["复制", "复制连续正文"])
+        #expect(paperMenu(session).items.map(\.title) == ["复制"])
+    }
+
+    @Test @MainActor func continuousCopyOnlyAppearsForDistinctOutputInReadingMenu() throws {
+        let session = SelectionController(document: try document())
+        session.pageNumber = 312
+        func titles() -> [String] {
+            NSHostingMenu(rootView: SelectionMenu(selection: session)).items.map(\.title)
+        }
+        for range in [NSRange(location: 0, length: 0), NSRange(location: 3, length: 2),
+                      NSRange(location: 5, length: 2), NSRange(location: 8, length: 1)] {
+            session.set(ReaderSelection(range: range))
+            #expect(!titles().contains("复制连续正文"))
+        }
+        let reverse = ReaderSelection(range: NSRange(location: 3, length: 6), backward: true)
+        session.set(reverse)
+        #expect(titles().prefix(2) == ["复制", "复制连续正文"])
+        #expect(!titles().contains("复制阅读链接"))
+        #expect(paperMenu(session).items.map(\.title) == ["复制"])
+        #expect(session.transcript?.selectedText(reverse) == "𠀤\n\n十五")
+        #expect(session.sharingURL(for: 312) == session.link(page: 312).url)
+        #expect(session.value == reverse)
+    }
+
+    @Test @MainActor func selectedMenuKeepsCorrectionAvailableWithoutSearch() throws {
+        let session = SelectionController(document: try document())
+        session.onProofread = { _ in }
+        session.selectAll()
+        #expect(paperMenu(session).items.map(\.title) == ["复制", "", "提交勘误…"])
     }
 
     @Test @MainActor func textMenuResizesOrUsesTheExactSharedSelection() throws {
@@ -778,6 +807,44 @@ struct ReaderSelectionTests {
         let before = session.value
         let bad = SearchDestination(term: term, offset: 1, continues: false)
         #expect(!session.locate(.search(bad)) && session.value == before)
+    }
+
+    @Test @MainActor func pairedPapersHitTheSameCellAtTheirNewPositions() throws {
+        let session = SelectionController(document: try document())
+        let cell = try #require(session.index["d"])
+        let bounds = CGRect(x: 0, y: 0, width: 800, height: 500)
+        let window = NSWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: true)
+        let input = ScanInteraction.InputView(frame: bounds)
+        window.contentView?.addSubview(input)
+        func viewport(_ page: CGRect) -> ScanViewport {
+            ScanViewport(page: page, bodyFrame: nil, size: bounds.size, safeArea: EdgeInsets(), fullScreen: true)
+        }
+        let settings = ScanSettings()
+        let pair = ScanViewport.facingPages(
+            scan: viewport(CGRect(x: 0, y: 0, width: 100, height: 160)), replica: viewport(ReplicaPaper.page),
+            besideText: false, settings: settings
+        )
+        for side: SelectionPaper in [.scan, .replica] {
+            let view = try #require(side == .scan ? pair.scan : pair.replica)
+            let rect = view.rect(for: settings)
+            #expect(side == .scan ? rect.midX > bounds.midX : rect.midX < bounds.midX)
+            input.interaction = ScanInteraction(
+                viewport: view, settings: .constant(settings), side: side, selection: session,
+                turn: { _ in }, focusReader: {}
+            )
+            let box = cell.box(on: side).applying(view.annotationTransform(in: rect))
+            let point = input.convert(CGPoint(x: box.midX, y: box.midY), to: nil)
+            func click(_ type: NSEvent.EventType) throws -> NSEvent {
+                try #require(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: 0,
+                                               windowNumber: window.windowNumber, context: nil,
+                                               eventNumber: 1, clickCount: 2, pressure: 1))
+            }
+            session.clear()
+            input.mouseDown(with: try click(.leftMouseDown))
+            input.mouseUp(with: try click(.leftMouseUp))
+            #expect(session.value?.range == cell.range)
+            #expect(session.reveal?.source == side)
+        }
     }
 
     @Test @MainActor func nativeMouseEventsDistinguishPanningFromSelection() throws {

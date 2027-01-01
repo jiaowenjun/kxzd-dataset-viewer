@@ -40,11 +40,6 @@ final class SelectionController {
         return link(page: page).url
     }
 
-    func copyLink() {
-        guard let pageNumber else { return }
-        Self.copyLink(link(page: pageNumber).url)
-    }
-
     static func copyLink(_ url: URL) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(url.absoluteString, forType: .string)
@@ -56,7 +51,13 @@ final class SelectionController {
     }
 
     var canCopy: Bool { value?.caret == false }
-    var canJoin: Bool { canCopy && !index.cells.isEmpty }
+    var canJoin: Bool {
+        guard let value, let transcript, !index.cells.isEmpty,
+              let raw = transcript.selectedText(value), raw.contains("\n"),
+              let joined = transcript.selectedText(value, continuous: true) else { return false }
+        return !joined.isEmpty && joined != raw
+    }
+
     var searchQuery: String? {
         guard let value, let text = transcript?.selectedText(value),
               !SearchText.compact(text).isEmpty else { return nil }
@@ -156,13 +157,13 @@ struct SelectionMenu: View {
     var body: some View {
         let canSearch = selection.onSearch != nil && selection.searchQuery != nil
         let canProofread = selection.canProofread
-        let canLink = selection.pageNumber != nil
         item("复制", enabled: selection.canCopy) { selection.copy() }
-        item("复制连续正文", enabled: selection.canJoin) { selection.copy(continuous: true) }
-        if contextual && (canSearch || canProofread || canLink) { Divider() }
+        if !contextual && selection.canJoin {
+            Button("复制连续正文") { selection.copy(continuous: true) }
+        }
         item("搜索所选文字", enabled: canSearch, action: selection.searchSelection)
+        if contextual && canProofread { Divider() }
         item("提交勘误…", enabled: canProofread, action: selection.proofread)
-        item("复制阅读链接", enabled: canLink, action: selection.copyLink)
         if !contextual {
             Button("全选") { selection.selectAll() }.disabled(selection.transcript == nil)
             Divider()
@@ -171,7 +172,7 @@ struct SelectionMenu: View {
         }
     }
 
-    // 「阅读 → 本页选区」保留完整命令，右键只列可执行的操作。
+    // 右键只列可执行的操作，选区管理留在「阅读」，链接统一从「文件 → 分享」获取。
     @ViewBuilder private func item(_ title: LocalizedStringKey, enabled: Bool, action: @escaping () -> Void) -> some View {
         if enabled || !contextual {
             Button(title, action: action).disabled(!enabled)

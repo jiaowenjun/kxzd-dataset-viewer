@@ -14,6 +14,122 @@ struct ScanViewportTests {
         )
     }
 
+    private func spread(
+        width: CGFloat = 1920, split: CGFloat = 0.5, top: CGFloat = 0, fullScreen: Bool = true
+    ) -> (scan: ScanViewport, replica: ScanViewport) {
+        let panes = ReaderPanes(width: width, preferences: ReaderPreferences(mode: .compareReplica, split: split))
+        let scan = ScanViewport(
+            page: CGRect(x: 0, y: 0, width: 1877, height: 3280), bodyFrame: frame,
+            size: CGSize(width: panes.left, height: 1080 - top),
+            safeArea: EdgeInsets(top: top, leading: 0, bottom: 0, trailing: 0),
+            fullScreen: fullScreen, trailingControls: 0
+        )
+        let replica = ScanViewport(
+            page: ReplicaPaper.page, bodyFrame: frame,
+            size: CGSize(width: panes.right, height: 1080 - top),
+            safeArea: EdgeInsets(top: top, leading: panes.left, bottom: 0, trailing: 0),
+            fullScreen: fullScreen
+        )
+        return (scan, replica)
+    }
+
+    @Test func wideComparisonLimitsTheGapWithoutRescalingEitherPage() throws {
+        let settings = ScanSettings()
+        let original = spread()
+        let pair = ScanViewport.facingPages(scan: original.scan, replica: original.replica, besideText: false, settings: settings)
+        let left = try #require(pair.scan).rect(for: settings)
+        let right = try #require(pair.replica).rect(for: settings)
+        let gap = original.scan.size.width - left.maxX + ReaderPanes.divider + right.minX
+        #expect(abs(gap - 100) < 0.001)
+        #expect(abs(right.minX - 49.5) < 0.001)
+        #expect(left.size == original.scan.rect(for: settings).size)
+        #expect(right.size == original.replica.rect(for: settings).size)
+        #expect(abs(left.minY - 4) < 0.001 && abs(right.maxY - 1076) < 0.001)
+    }
+
+    @Test func narrowOrUnevenComparisonOnlyMovesExcessWhitespace() throws {
+        let settings = ScanSettings()
+        for width: CGFloat in [641, 1100, 1350, 1920, 2560] {
+            for split: CGFloat in [0.25, 0.4, 0.5, 0.6, 0.75] {
+                let (scan, replica) = spread(width: width, split: split)
+                let pair = ScanViewport.facingPages(scan: scan, replica: replica, besideText: false, settings: settings)
+                let left = try #require(pair.scan).rect(for: settings)
+                let right = try #require(pair.replica).rect(for: settings)
+                let oldLeft = scan.rect(for: settings)
+                let oldRight = replica.rect(for: settings)
+                let originalGap = scan.size.width - oldLeft.maxX + ReaderPanes.divider + oldRight.minX
+                let gap = scan.size.width - left.maxX + ReaderPanes.divider + right.minX
+                #expect(abs(gap - min(100, originalGap)) < 0.001)
+                #expect(left.minX >= oldLeft.minX && right.minX <= oldRight.minX)
+                #expect(left.maxX < scan.size.width && right.minX > 0)
+                if originalGap <= 100 {
+                    #expect(left == oldLeft && right == oldRight)
+                }
+            }
+        }
+    }
+
+    @Test func missingPeerKeepsOriginalPlacementAndTextOnlyMovesTheScan() throws {
+        let settings = ScanSettings()
+        let (scan, replica) = spread()
+        let single = ScanViewport.facingPages(scan: scan, replica: nil, besideText: false, settings: settings)
+        let missing = ScanViewport.facingPages(scan: nil, replica: replica, besideText: false, settings: settings)
+        #expect(single.scan?.rect(for: settings) == scan.rect(for: settings))
+        #expect(missing.replica?.rect(for: settings) == replica.rect(for: settings))
+        let text = ScanViewport.facingPages(scan: scan, replica: nil, besideText: true, settings: settings)
+        let rect = try #require(text.scan).rect(for: settings)
+        #expect(text.replica == nil)
+        #expect(abs(scan.size.width - rect.maxX - 49.5) < 0.001)
+        #expect(rect.size == scan.rect(for: settings).size)
+    }
+
+    @Test func pairedFrameFitKeepsToolbarClearAndFullScreenSymmetric() throws {
+        let settings = ScanSettings(zoom: .frame)
+        for fullScreen in [false, true] {
+            let (scan, replica) = spread(width: 2800, top: 52, fullScreen: fullScreen)
+            let pair = ScanViewport.facingPages(scan: scan, replica: replica, besideText: false, settings: settings)
+            let left = try #require(pair.scan)
+            let right = try #require(pair.replica)
+            for view in [left, right] {
+                let rect = view.rect(for: settings)
+                let body = frame.applying(view.annotationTransform(in: rect))
+                #expect(body.minX >= 0 && body.maxX <= view.size.width)
+                if fullScreen {
+                    #expect(abs(body.midY - 540) < 0.001)
+                } else {
+                    #expect(body.maxY <= 1080 - PageControlsLayout.height - PageControlsLayout.bottomInset)
+                }
+            }
+            if !fullScreen {
+                #expect(left.rect(for: settings).minX > 188)
+                #expect(right.rect(for: settings).maxX < right.size.width - ScanViewport.toolbarWidth)
+            }
+        }
+    }
+
+    @Test func comparisonZoomRespectsPointerAndDoesNotShiftPannedPaper() throws {
+        let settings = ScanSettings()
+        let (scan, replica) = spread()
+        let pair = ScanViewport.facingPages(scan: scan, replica: replica, besideText: false, settings: settings)
+        let aligned = try #require(pair.scan)
+        let old = aligned.rect(for: settings)
+        let point = CGPoint(x: old.midX + 35, y: old.midY - 40)
+        let pixel = point.applying(aligned.annotationTransform(in: old).inverted())
+        let zoomed = aligned.magnify(settings, by: 3, at: point)
+        let next = ScanViewport.facingPages(scan: scan, replica: replica, besideText: false, settings: zoomed)
+        let enlarged = try #require(next.scan)
+        let projected = pixel.applying(enlarged.annotationTransform(in: enlarged.rect(for: zoomed)))
+        #expect(abs(projected.x - point.x) < 0.001 && abs(projected.y - point.y) < 0.001)
+        let centered = aligned.changing(settings, to: .actual)
+        #expect(abs(scan.rect(for: centered).midX - scan.size.width / 2) < 0.001)
+        for dx: CGFloat in [-10000, 10000] {
+            let moved = enlarged.pan(zoomed, by: CGPoint(x: dx, y: -dx))
+            let panned = ScanViewport.facingPages(scan: scan, replica: replica, besideText: false, settings: moved)
+            #expect(panned.scan?.rect(for: moved) == scan.rect(for: moved))
+            #expect(panned.replica?.rect(for: moved) == replica.rect(for: moved))
+        }
+    }
+
     @Test func pageFitPreservesOriginalHeightAndCannotDrift() {
         let view = viewport()
         let original = ScanSettings()

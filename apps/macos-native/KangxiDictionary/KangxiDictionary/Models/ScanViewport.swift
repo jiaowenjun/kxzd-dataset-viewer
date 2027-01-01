@@ -54,6 +54,31 @@ nonisolated struct ScanViewport {
     let fullScreen: Bool
     var trailingControls: CGFloat = Self.toolbarWidth
     var searchNavigation = false
+    private(set) var comparisonShift: (zoom: ScanZoom, x: CGFloat)?
+    static let maximumPaperGap: CGFloat = 100
+
+    // 先按各栏实际宽度适配，再向分隔线收拢。窄侧留白不足一半时，余量留给宽侧。
+    static func facingPages(
+        scan: Self?, replica: Self?, besideText: Bool, settings: ScanSettings
+    ) -> (scan: Self?, replica: Self?) {
+        guard var scan, replica != nil || besideText else { return (scan, replica) }
+        var replica = replica
+        let space = maximumPaperGap - ReaderPanes.divider
+        let left = max(0, scan.size.width - scan.rect(for: settings).maxX)
+        // 纯文本紧贴分隔线，保留自身的内边距和可用行宽。
+        let right = replica.map { max(0, $0.rect(for: settings).minX) } ?? space / 2
+        guard left + right > space else { return (scan, replica) }
+        let leftLimit = max(space / 2, space - right)
+        let rightLimit = max(space / 2, space - left)
+        scan.comparisonShift = (settings.zoom, max(0, left - leftLimit))
+        replica?.comparisonShift = (settings.zoom, -max(0, right - rightLimit))
+        return (scan, replica)
+    }
+
+    private func shift(for zoom: ScanZoom) -> CGFloat {
+        guard let comparisonShift, comparisonShift.zoom == zoom else { return 0 }
+        return comparisonShift.x
+    }
 
     private var bounds: CGRect {
         CGRect(x: 0, y: 0, width: size.width, height: size.height + safeArea.top)
@@ -128,6 +153,8 @@ nonisolated struct ScanViewport {
         } else if settings.zoom == .actual || scale > pageScale {
             origin = CGPoint(x: bounds.midX - paper.width / 2, y: bounds.midY - paper.height / 2)
         }
+        // 渲染、线框、选区与命中测试共用此矩形。计算下一档缩放时不可复用旧档位的偏移。
+        origin.x += shift(for: settings.zoom)
         let rect = CGRect(origin: origin, size: paper)
         guard let progress = settings.progress else { return rect }
         let range = scrollRange(for: rect, zoom: settings.zoom)
@@ -204,11 +231,13 @@ nonisolated struct ScanViewport {
         var result = ScanSettings(zoom: zoom)
         guard zoom != .page, zoom != .frame else { return result }
         let point = anchor ?? CGPoint(x: bounds.midX, y: bounds.midY)
+        // 工具栏缩放仍以收拢前的栏中心为基准。捏合则以指针下的实际像素为准。
+        let sourceX = point.x + (anchor == nil ? shift(for: settings.zoom) : 0)
         let old = rect(for: settings)
         let new = rect(for: result)
         let factor = new.width / old.width
         let origin = CGPoint(
-            x: point.x - (point.x - old.minX) * factor,
+            x: point.x - (sourceX - old.minX) * factor,
             y: point.y - (point.y - old.minY) * factor
         )
         result.progress = progress(for: origin, paper: new, zoom: zoom)

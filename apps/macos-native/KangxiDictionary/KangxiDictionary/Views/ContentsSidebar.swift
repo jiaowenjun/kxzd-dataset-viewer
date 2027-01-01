@@ -108,6 +108,16 @@ struct ContentsSidebar: View {
     }
 }
 
+extension ContentsNode.Level {
+    var sidebarWeight: Font.Weight {
+        switch self {
+        case .collection: .semibold
+        case .volume: .medium
+        case .radical: .regular
+        }
+    }
+}
+
 private struct ContentsRow: View {
     let node: ContentsNode
     let expansion: (String) -> Binding<Bool>
@@ -128,23 +138,16 @@ private struct ContentsRow: View {
         }
     }
 
-    private var icon: String {
-        switch node.level {
-        case .collection: "books.vertical"
-        case .volume: "book.closed"
-        case .radical: "bookmark"
-        }
-    }
-
     private var label: some View {
         HStack {
-            Label(node.title, systemImage: icon).lineLimit(1)
+            Text(node.title)
+                .fontWeight(node.level.sidebarWeight)
+                .lineLimit(1)
             Spacer(minLength: 4)
             Text(String(node.page))
                 .font(.caption)
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
-                .accessibilityLabel("第 \(String(node.page)) 页")
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)

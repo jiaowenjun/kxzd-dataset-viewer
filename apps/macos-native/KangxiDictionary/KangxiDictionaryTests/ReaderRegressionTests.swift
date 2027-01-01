@@ -6,6 +6,17 @@ import Testing
 @testable import KangxiDictionary
 
 @MainActor struct ReaderSidebarTests {
+    @Test func textRowsKeepHierarchyAndStartPagesWhenFiltered() throws {
+        let radical = ContentsNode(level: .radical, title: "一部", page: 312)
+        let volume = ContentsNode(level: .volume, title: "子集上", page: 310, children: [radical])
+        let collection = ContentsNode(level: .collection, title: "子集", page: 310, children: [volume])
+        let filtered = try #require(collection.matching("一部"))
+        let path = ContentsNode.path(for: 316, in: [filtered])
+        #expect(path.map(\.id) == [collection.id, volume.id, radical.id])
+        #expect(path.map { $0.level.sidebarWeight } == [.semibold, .medium, .regular])
+        #expect(path.map(\.spokenTitle) == ["分集，子集，起始页 310", "卷，子集上，起始页 310", "部首，一部，起始页 312"])
+    }
+
     @Test func newWindowsInheritTheLastManualChoiceButStayIndependent() throws {
         let suite = UUID().uuidString
         let defaults = try #require(UserDefaults(suiteName: suite))

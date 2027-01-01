@@ -88,7 +88,7 @@ struct ScanPageView: View {
 
     private func spread(_ current: LoadedPage, in proxy: GeometryProxy) -> some View {
         let panes = ReaderPanes(width: proxy.size.width, preferences: preferences, translation: translation)
-        let scanView = current.image.flatMap { image -> ScanViewport? in
+        let scanViewport = current.image.flatMap { image -> ScanViewport? in
             guard panes.divided || panes.mode == .scan else { return nil }
             return ScanViewport(
                 page: CGRect(x: 0, y: 0, width: image.width, height: image.height),
@@ -100,7 +100,7 @@ struct ScanPageView: View {
             )
         }
         let replica = panes.mode.includesText || panes.mode == .scan ? nil : current.prepared?.replica
-        let replicaView = replica.map { value in
+        let replicaViewport = replica.map { value in
             var safe = proxy.safeAreaInsets
             safe.leading += panes.left
             return ScanViewport(
@@ -109,6 +109,11 @@ struct ScanPageView: View {
                 safeArea: safe, fullScreen: fullScreen, searchNavigation: searchNavigation
             )
         }
+        let (scanView, replicaView) = ScanViewport.facingPages(
+            scan: scanViewport, replica: replicaViewport,
+            besideText: panes.mode == .compareText && current.document?.transcript != nil && current.prepared != nil,
+            settings: settings
+        )
         let primary = scanView?.bodyFrame != nil ? scanView : replicaView ?? scanView
         let actions = primary.map(zoomActions)
         let available = ScanAnnotations.combining(
