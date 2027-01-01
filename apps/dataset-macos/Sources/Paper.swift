@@ -51,22 +51,30 @@ struct Paper {
             ctx.fill(frame)
         }
         guard let doc = page.document else { return }
+        func highlight(_ grid: CGRect?, _ outline: CGPath?) {
+            if scan, let outline {
+                ctx.addPath(outline)
+                ctx.fillPath()
+            } else if !scan, let grid {
+                ctx.fill(grid)
+            }
+        }
         if !marks.isEmpty {
             ctx.setFillColor(CGColor(red: 1, green: 0.8, blue: 0, alpha: 0.24))
             for cell in doc.cells where marks.contains(where: cell.intersects) && !cell.intersects(selection) {
-                if scan, let path = cell.outline { ctx.addPath(path); ctx.fillPath() }
-                else if !scan, let grid = cell.grid { ctx.fill(grid) }
+                highlight(cell.grid, cell.outline)
+            }
+            for space in doc.selectionSpaces where !space.included(in: selection) && marks.contains(where: space.included) {
+                highlight(space.grid, space.outline)
             }
         }
         if selection.length > 0 {
             ctx.setFillColor(CGColor(red: 1, green: 0.62, blue: 0.04, alpha: 0.39))
             for cell in doc.cells where cell.intersects(selection) {
-                if scan, let path = cell.outline {
-                    ctx.addPath(path)
-                    ctx.fillPath()
-                } else if !scan, let grid = cell.grid {
-                    ctx.fill(grid)
-                }
+                highlight(cell.grid, cell.outline)
+            }
+            for space in doc.selectionSpaces where space.included(in: selection) {
+                highlight(space.grid, space.outline)
             }
         }
         if scan {

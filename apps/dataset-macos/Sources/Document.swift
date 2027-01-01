@@ -82,6 +82,7 @@ struct Document {
     let register: String
     let text: String
     let cells: [ReadingCell]
+    let selectionSpaces: [SelectionSpace]
     let entryStarts: Set<Int>
     let titles: [Region]
     let layers: [Layer: [CGPath]]
@@ -123,14 +124,19 @@ struct Document {
         if lines.last == "" { lines.removeLast() }
         guard lines.count == columns.count else { throw invalid }
         var output = "", cells = [ReadingCell](), cursor = 0
+        var highlights = [SelectionSpace]()
+        let emptySlots = Dictionary(grouping: page.cells.filter { $0.empty == true }, by: \.column_id)
         var starts = Set<Int>(), ancient = false, afterCircle = false
         for (i, column) in columns.enumerated() {
             guard column.order == i, let columnID = column.id else { throw invalid }
             if i != 0 { output += "\n\n" }
             let line = lines[i].unicodeScalars.filter { !CharacterSet.punctuationCharacters.contains($0) }
+            let blanks = emptySlots[columnID] ?? []
+            var offsets = [Int]()
             var remainder = line[...]
             func spaces() {
                 while remainder.first?.properties.isWhitespace == true {
+                    offsets.append(output.utf16.count)
                     output += " "
                     remainder.removeFirst()
                 }
@@ -170,10 +176,20 @@ struct Document {
             }
             spaces()
             guard remainder.isEmpty else { throw invalid }
+            if !blanks.isEmpty, blanks.count == offsets.count {
+                let runs = page.regions.filter { $0.column_id == columnID && $0.class == "small-text-run" }
+                for (slot, offset) in zip(SelectionSpace.ordered(blanks, runs: runs), offsets) {
+                    highlights.append(SelectionSpace(slot, offset: offset))
+                }
+            }
         }
         guard cursor == page.reading_order.count, glyphs.isEmpty, !cells.isEmpty else { throw invalid }
         self.entryStarts = starts
         self.cells = cells
+        for (first, last) in zip(cells, cells.dropFirst()) {
+            if let gap = SelectionSpace(between: first, and: last, slots: slots) { highlights.append(gap) }
+        }
+        selectionSpaces = highlights
         self.text = output
         layers = paths
         hasRaised = cells.contains { ($0.grid?.minY ?? 0) < 0 }

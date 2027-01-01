@@ -52,6 +52,59 @@ final class ReaderTests: XCTestCase {
         }
     }
 
+    func testSelectionFillsInternalSpacesOnPage377() throws {
+        let page = try load(377, from: dataset())
+        let doc = try XCTUnwrap(page.document)
+        let start = try XCTUnwrap(doc.occurrences(of: "史記韓信傳").first)
+        let end = try XCTUnwrap(doc.occurrences(of: "諸侯九旒至").first)
+        let range = NSUnionRange(start, end)
+        let gaps = doc.selectionSpaces.filter { $0.included(in: range) }
+        XCTAssertEqual(gaps.count, 2)
+        XCTAssertTrue(doc.copyText(range).contains("與荒同 又集韻"))
+        XCTAssertTrue(doc.copyText(range).contains("皆通用\n增㐬"))
+
+        // “用”和“增”之间只有版面留白，“同”和“又”之间另有正文空格。
+        for (x, y, pair) in [(6, 7, "用增"), (7, 18, "同又")] {
+            let rect = CGRect(x: x, y: y, width: 1, height: 1)
+            let gap = try XCTUnwrap(gaps.first { $0.grid == rect })
+            let span = try XCTUnwrap(doc.occurrences(of: pair).first { NSLocationInRange($0.location, range) })
+            XCTAssertTrue(gap.included(in: span))
+            XCTAssertFalse(gap.included(in: NSRange(location: span.location, length: 1)))
+            XCTAssertFalse(gap.included(in: NSRange(location: NSMaxRange(span) - 1, length: 1)))
+            for scan in [false, true] {
+                let paper = Paper(page: page, scan: scan)
+                let box = scan ? try XCTUnwrap(gap.outline?.boundingBoxOfPath) : rect
+                let center = CGPoint(x: box.midX, y: box.midY)
+                XCTAssertNil(doc.hit(center, scan: scan))
+                func sample(_ selection: NSRange) throws -> Data {
+                    let ctx = try XCTUnwrap(CGContext(data: nil, width: 4, height: 4, bitsPerComponent: 8,
+                        bytesPerRow: 16, space: CGColorSpaceCreateDeviceRGB(),
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                    let scale: CGFloat = scan ? 1 : 32
+                    ctx.translateBy(x: 2, y: 2)
+                    ctx.scaleBy(x: scale, y: scale)
+                    ctx.translateBy(x: -center.x, y: -center.y)
+                    paper.draw(ctx, scale: scale, selection: selection, layers: [])
+                    return Data(bytes: try XCTUnwrap(ctx.data), count: 64)
+                }
+                let plain = try sample(NSRange(location: 0, length: 0))
+                XCTAssertNotEqual(try sample(range), plain)
+                XCTAssertEqual(try sample(start), plain)
+            }
+        }
+    }
+
+    func testExplicitSpaceOrderFollowsRightColumnBeforeLeft() throws {
+        let doc = try XCTUnwrap(load(377, from: dataset()).document)
+        for (phrase, x, y) in [("會也 又唐韻", 13, 12), ("天子 又唐韻", 12, 9)] {
+            let span = try XCTUnwrap(doc.occurrences(of: phrase).first)
+            let gaps = doc.selectionSpaces.filter { $0.included(in: span) }
+            XCTAssertEqual(gaps.count, 1)
+            XCTAssertEqual(gaps.first?.grid, CGRect(x: x, y: y, width: 1, height: 1))
+            XCTAssertEqual(doc.selectedText(span), phrase)
+        }
+    }
+
     func testSpecialCellsAndFrames() throws {
         let book = try dataset()
         let page = try load(362, from: book)
