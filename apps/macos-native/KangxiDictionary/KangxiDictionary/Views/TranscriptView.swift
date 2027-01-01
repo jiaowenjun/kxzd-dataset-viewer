@@ -2,6 +2,25 @@ import AppKit
 import CoreText
 import SwiftUI
 
+/// 只给滚动视图衬底，切换外观或键盘焦点时不改变正文的可用宽高。
+struct TranscriptPanel: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    @FocusState private var focused: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .focused($focused)
+            .background {
+                if colorScheme == .dark {
+                    let border = focused ? DarkReaderPalette.focusedBorder : DarkReaderPalette.border
+                    RoundedRectangle(cornerRadius: 18)
+                        .fill(Color(cgColor: DarkReaderPalette.glass))
+                        .strokeBorder(Color(cgColor: border), lineWidth: 1)
+                }
+            }
+    }
+}
+
 /// 文本使用系统选区、查找栏和剪贴板。页内滚动独立于原图的像素缩放。
 struct TranscriptView: NSViewRepresentable {
     let id: UUID
@@ -12,6 +31,18 @@ struct TranscriptView: NSViewRepresentable {
     let turn: (PageTurn) -> Void
 
     final class TextView: NSTextView, NSTextViewDelegate {
+        // 动态色由当前窗口解析。切换外观不重写正文、重建选区或触发滚动定位。
+        static let bodyInk = adaptive(.textColor, dark: DarkReaderPalette.text)
+        private static let caretInk = adaptive(.textBackgroundColor, dark: DarkReaderPalette.caretInk)
+        private static let caretFill = adaptive(.textColor, dark: DarkReaderPalette.caretFill)
+
+        private static func adaptive(_ light: NSColor, dark: CGColor) -> NSColor {
+            let ink = NSColor(cgColor: dark)!
+            return NSColor(name: nil) { appearance in
+                appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? ink : light
+            }
+        }
+
         var pageID: UUID?
         var pointSize: CGFloat = 0
         var turn: ((PageTurn) -> Void)?
@@ -91,14 +122,12 @@ struct TranscriptView: NSViewRepresentable {
             }
             if !refreshed, let previous = textRange(highlight) {
                 layout.removeRenderingAttribute(.backgroundColor, for: previous)
-                if highlight?.caret == true { layout.removeRenderingAttribute(.foregroundColor, for: previous) }
+                layout.removeRenderingAttribute(.foregroundColor, for: previous)
             }
             highlight = current
             guard let current, let range = textRange(current) else { return }
-            if current.caret {
-                layout.addRenderingAttribute(.foregroundColor, value: NSColor.textBackgroundColor, for: range)
-            }
-            layout.addRenderingAttribute(.backgroundColor, value: current.caret ? NSColor.textColor : yellow, for: range)
+            layout.addRenderingAttribute(.foregroundColor, value: current.caret ? Self.caretInk : ink, for: range)
+            layout.addRenderingAttribute(.backgroundColor, value: current.caret ? Self.caretFill : yellow, for: range)
         }
 
         func synchronize(_ controller: SelectionController, refreshed: Bool) {
@@ -223,7 +252,7 @@ struct TranscriptView: NSViewRepresentable {
         style.lineBreakMode = .byCharWrapping
         let text = NSMutableAttributedString(
             string: transcript.text,
-            attributes: [.foregroundColor: NSColor.textColor, .paragraphStyle: style,
+            attributes: [.foregroundColor: TextView.bodyInk, .paragraphStyle: style,
                          .font: NSFont.systemFont(ofSize: fontSize)]
         )
         var fonts: [ObjectIdentifier: NSFont] = [:]

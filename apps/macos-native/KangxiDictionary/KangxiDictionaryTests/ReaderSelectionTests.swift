@@ -84,6 +84,11 @@ struct ReaderSelectionTests {
     }
 
     @Test func replicaRendersBothLigatureGlyphsOverSolidYellow() throws {
+        try checkLigatureColors(.light)
+        try checkLigatureColors(.dark)
+    }
+
+    private func checkLigatureColors(_ scheme: ColorScheme) throws {
         let doc = try document()
         let text = try #require(doc.transcript)
         let layout = try #require(doc.layout)
@@ -99,7 +104,8 @@ struct ReaderSelectionTests {
             data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
             space: space, bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
         ))
-        replica.draw(in: context, transform: CGAffineTransform(translationX: -box.minX, y: -box.minY), selection: drawing)
+        replica.draw(in: context, transform: CGAffineTransform(translationX: -box.minX, y: -box.minY),
+                     colorScheme: scheme, selection: drawing)
         context.flush()
         let bytes = try #require(context.data?.assumingMemoryBound(to: UInt8.self))
         for half in 0...1 {
@@ -278,6 +284,50 @@ struct ReaderSelectionTests {
         text.synchronize(session, refreshed: false)
         #expect(text.selectedRange().length == 0)
         #expect(text.window == nil)
+    }
+
+    @Test @MainActor func textColorsFollowAppearanceWithoutReplacingTheSelection() throws {
+        let doc = try document()
+        let session = SelectionController(document: doc)
+        let view = TranscriptView.TextView(frame: CGRect(x: 0, y: 0, width: 360, height: 480))
+        view.string = try #require(doc.transcript?.text)
+        view.textColor = TranscriptView.TextView.bodyInk
+        let layout = try #require(view.textLayoutManager)
+        let content = try #require(layout.textContentManager)
+        let dark = try #require(NSAppearance(named: .darkAqua))
+        let light = try #require(NSAppearance(named: .aqua))
+        func resolved(_ color: NSColor?, in appearance: NSAppearance) -> NSColor? {
+            var result: NSColor?
+            appearance.performAsCurrentDrawingAppearance { result = color?.usingColorSpace(.sRGB) }
+            return result
+        }
+        func temporary(_ key: NSAttributedString.Key) -> NSColor? {
+            var value: NSColor?
+            layout.enumerateRenderingAttributes(from: content.documentRange.location, reverse: false) { _, attrs, _ in
+                value = attrs[key] as? NSColor
+                return false
+            }
+            return value
+        }
+        #expect(session.locate(.cell("a")))
+        view.synchronize(session, refreshed: true)
+        let selected = view.selectedRange()
+        for appearance in [dark, light, dark] {
+            view.appearance = appearance
+            let body = resolved(view.textColor, in: appearance)
+            let expected = appearance === dark ? NSColor(cgColor: DarkReaderPalette.text) : resolved(.textColor, in: light)
+            #expect(body == expected)
+            #expect(view.selectedRange() == selected)
+            #expect(temporary(.foregroundColor) == NSColor(cgColor: SelectionPalette.ink))
+            #expect(temporary(.backgroundColor) == NSColor(cgColor: SelectionPalette.background))
+        }
+        session.set(ReaderSelection(range: NSRange(location: 1, length: 0)))
+        view.synchronize(session, refreshed: false)
+        #expect(resolved(temporary(.foregroundColor), in: dark) == NSColor(cgColor: DarkReaderPalette.caretInk))
+        #expect(resolved(temporary(.backgroundColor), in: dark) == NSColor(cgColor: DarkReaderPalette.caretFill))
+        session.clear()
+        view.synchronize(session, refreshed: false)
+        #expect(temporary(.foregroundColor) == nil && temporary(.backgroundColor) == nil)
     }
 
     @Test @MainActor func linkedTextHighlightIsTemporaryAndClearsWithoutChangingTheText() throws {

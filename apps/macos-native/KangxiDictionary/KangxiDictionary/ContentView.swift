@@ -11,6 +11,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct ContentView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Binding var startupBookmark: Data?
     @State private var unavailableBookmark: Data?
     @State private var bookmarkFailed = false
@@ -187,6 +188,12 @@ struct ContentView: View {
 
     private var detail: some View {
         readingArea
+            .background {
+                if colorScheme == .dark {
+                    Color(cgColor: DarkReaderPalette.canvas)
+                        .ignoresSafeArea(.container, edges: .top)
+                }
+            }
             .overlay(alignment: .bottom) {
                 if !isLoading, let position = Binding($reading) {
                     PageControls(position: position, fullScreen: windowFullScreen) { readerFocused = true }

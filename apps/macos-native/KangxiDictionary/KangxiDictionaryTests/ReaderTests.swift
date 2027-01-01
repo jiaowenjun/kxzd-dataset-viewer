@@ -168,6 +168,38 @@ struct ReaderTests {
         #expect(styled == "天𠀀\u{F0000}上下")
     }
 
+    @Test func darkPaperAndCircledSelectionUseDesktopColors() throws {
+        let doc = try decode()
+        let replica = ReplicaPage(layout: try #require(doc.layout), fonts: BookFonts(large: nil, small: nil))
+        let ring = try #require(replica.rings.first)
+        let text = try #require(doc.transcript)
+        let range = try #require(text.ranges["r"])
+        let selection = SelectionProjection(ReaderSelection(range: range), index: doc.selectionIndex, text: text.text)
+        let space = try #require(CGColorSpace(name: CGColorSpace.sRGB))
+        let context = try #require(CGContext(
+            data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 32,
+            space: space, bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        // 只取圆圈左端的横截面，避开字形和字格边界，避免依赖当前系统字体。
+        context.setShouldAntialias(false)
+        let transform = CGAffineTransform(translationX: 4 - ring.rect.minX, y: 4 - ring.rect.midY)
+        func colors(_ drawing: SelectionProjection) throws -> Set<Int> {
+            replica.draw(in: context, transform: transform, colorScheme: .dark, selection: drawing)
+            context.flush()
+            let bytes = try #require(context.data?.assumingMemoryBound(to: UInt8.self))
+            var result: Set<Int> = []
+            for x in 0..<8 {
+                let i = 4 * 32 + x * 4
+                result.insert(Int(bytes[i]) << 16 | Int(bytes[i + 1]) << 8 | Int(bytes[i + 2]))
+            }
+            return result
+        }
+        let plain = try colors(SelectionProjection())
+        let selected = try colors(selection)
+        #expect(plain == [0x171717, 0xddd5c3])
+        #expect(selected == [0xffdf78, 0x261900])
+    }
+
     @Test func narrowComparisonRestoresThePreferredRatioAndMode() {
         for mode in [ReaderMode.compareReplica, .compareText] {
             let preferences = ReaderPreferences(mode: mode, split: 0.65)

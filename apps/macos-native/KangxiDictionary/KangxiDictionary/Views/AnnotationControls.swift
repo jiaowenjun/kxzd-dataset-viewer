@@ -33,6 +33,7 @@ struct AnnotationControls: ToolbarContent {
 private struct AnnotationPanel: View {
     let annotations: ScanAnnotations
     @Binding var options: AnnotationOptions
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -54,7 +55,13 @@ private struct AnnotationPanel: View {
                     let count = annotations.layers[layer]?.count
                     Toggle(isOn: binding(layer)) {
                         HStack(spacing: 7) {
-                            Circle().fill(layer.color).frame(width: 8, height: 8)
+                            Circle().fill(layer.color)
+                                .overlay {
+                                    if colorScheme == .dark {
+                                        Circle().strokeBorder(.white.opacity(0.28), lineWidth: 1)
+                                    }
+                                }
+                                .frame(width: 8, height: 8)
                             Text(layer.title)
                             Spacer()
                             Text(layer == .frame && annotations.humanFrame

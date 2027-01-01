@@ -1,20 +1,6 @@
 import CoreGraphics
 import SwiftUI
 
-/// 对应桌面端 dataset.css 的 .ocr-highlight、.ocr-text::selection 和 matrix.css 的 [data-selected]。
-nonisolated enum SelectionPalette {
-    static let scanFill = color(0xffed27, alpha: 0.45)
-    static let scanBorder = color(0x713605)
-    static let scanLineWidth: CGFloat = 1.8
-    static let background = color(0xffdf78)
-    static let ink = color(0x261900)
-
-    private static func color(_ rgb: Int, alpha: CGFloat = 1) -> CGColor {
-        CGColor(srgbRed: CGFloat(rgb >> 16) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
-                blue: CGFloat(rgb & 255) / 255, alpha: alpha)
-    }
-}
-
 /// 选区与常规线框独立，只在端点改变时重新建立两份纸面路径。
 nonisolated struct SelectionProjection {
     struct Drawing {

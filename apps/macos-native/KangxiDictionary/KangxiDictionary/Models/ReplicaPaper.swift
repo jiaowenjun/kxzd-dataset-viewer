@@ -66,6 +66,11 @@ private extension CGRect {
 
 /// 预先计算字形、基线和版心位置，缩放时只需变换整个纸面。
 nonisolated struct ReplicaPage: Sendable {
+    struct Ring: Sendable {
+        let cellID: String
+        let rect: CGRect
+    }
+
     struct Letter: Sendable {
         let cellID: String?
         let face: BookFonts.Face
@@ -90,14 +95,14 @@ nonisolated struct ReplicaPage: Sendable {
     let paper: ReplicaPaper
     let annotations: ScanAnnotations
     let letters: [Letter]
-    let rings: [CGRect]
+    let rings: [Ring]
 
     init(layout: PageLayout, fonts: BookFonts) {
         let sheet = ReplicaPaper(layout: layout)
         paper = sheet
         annotations = sheet.outlines(for: layout)
         var text: [Letter] = []
-        var circles: [CGRect] = []
+        var circles: [Ring] = []
         func vertical(_ string: String, x: CGFloat, y: CGFloat, size: CGFloat, pitch: CGFloat,
                       large: Bool, cellID: String? = nil) {
             for (index, scalar) in string.unicodeScalars.enumerated() {
@@ -112,8 +117,9 @@ nonisolated struct ReplicaPage: Sendable {
                 let box = sheet.project(cell.box)
                 if cell.circled {
                     let diameter = box.width * 0.85
-                    circles.append(CGRect(x: box.midX - diameter / 2, y: box.midY - diameter / 2,
-                                          width: diameter, height: diameter))
+                    let rect = CGRect(x: box.midX - diameter / 2, y: box.midY - diameter / 2,
+                                      width: diameter, height: diameter)
+                    circles.append(Ring(cellID: cell.id, rect: rect))
                 }
                 let factor: CGFloat = cell.raised ? 0.74 : cell.circled ? 0.75 : cell.large ? 0.9 : 0.8
                 // 多码位合字与抬头共用一个大字格，每个字形纵向压缩。

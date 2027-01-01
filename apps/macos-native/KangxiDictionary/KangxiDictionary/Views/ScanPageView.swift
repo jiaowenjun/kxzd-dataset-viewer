@@ -133,6 +133,7 @@ struct ScanPageView: View {
                         id: current.id, transcript: text, runs: prepared.runs,
                         fontSize: preferences.fontSize, selection: selection, turn: turn
                     )
+                    .modifier(TranscriptPanel())
                     .padding(.top, proxy.safeAreaInsets.top)
                     .padding(.bottom, PageControlsLayout.height + PageControlsLayout.bottomInset)
                 } else if let replica, let viewport = replicaView {

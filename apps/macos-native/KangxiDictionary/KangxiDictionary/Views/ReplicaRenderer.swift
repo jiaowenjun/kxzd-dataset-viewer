@@ -3,15 +3,17 @@ import CoreText
 import SwiftUI
 
 struct ReplicaRenderer: View {
+    @Environment(\.colorScheme) private var colorScheme
     let replica: ReplicaPage
     let transform: CGAffineTransform
     let selection: SelectionProjection
 
     var body: some View {
+        let scheme = colorScheme
         // 仅为可见阅读区创建画布，放大时重绘矢量字形。
         Canvas { context, _ in
             context.withCGContext { cg in
-                replica.draw(in: cg, transform: transform, selection: selection)
+                replica.draw(in: cg, transform: transform, colorScheme: scheme, selection: selection)
             }
         }
     }
@@ -19,30 +21,47 @@ struct ReplicaRenderer: View {
 
 extension ReplicaPage {
     nonisolated func draw(
-        in context: CGContext, transform: CGAffineTransform, selection: SelectionProjection = SelectionProjection()
+        in context: CGContext, transform: CGAffineTransform, colorScheme: ColorScheme,
+        selection: SelectionProjection = SelectionProjection()
     ) {
         guard transform.a > 0 else { return }
         context.saveGState()
         defer { context.restoreGState() }
         context.concatenate(transform)
         context.clip(to: ReplicaPaper.page)
-        context.setFillColor(red: 0.993, green: 0.977, blue: 0.933, alpha: 1)
+        let dark = colorScheme == .dark
+        let ink = dark ? DarkReaderPalette.ink : CGColor(gray: 0.13, alpha: 1)
+        if dark {
+            context.setFillColor(DarkReaderPalette.paper)
+        } else {
+            context.setFillColor(red: 0.993, green: 0.977, blue: 0.933, alpha: 1)
+        }
         context.fill(ReplicaPaper.page)
+        // 抬头字格伸出版框，桌面端这部分以阅读区底色衬底。
+        if dark && !paper.raised.isEmpty {
+            context.setFillColor(DarkReaderPalette.canvas)
+            context.fill(paper.raised)
+        }
         // 实心底色必须先于书名框、圈线和字形绘制，合字共用同一格。
         if !selection.caret, !selection.replica.path.isEmpty {
             context.setFillColor(SelectionPalette.background)
             context.addPath(selection.replica.path.cgPath)
             context.fillPath()
         }
-        context.setStrokeColor(gray: 0.13, alpha: 1)
-        context.setFillColor(gray: 0.13, alpha: 1)
+        context.setStrokeColor(ink)
+        context.setFillColor(ink)
         context.setLineJoin(.round)
         paper.drawRules(in: context, scale: transform.a)
         if let titles = annotations.layers[.bookTitle] {
             context.addPath(titles.outline.cgPath)
             context.strokePath()
         }
-        for ring in rings { context.strokeEllipse(in: ring) }
+        // 圈线继承所在字的墨色，深色模式下选中后也能在黄底上看清。
+        for ring in rings {
+            let selected = !selection.caret && selection.replicaIDs.contains(ring.cellID)
+            context.setStrokeColor(selected ? SelectionPalette.ink : ink)
+            context.strokeEllipse(in: ring.rect)
+        }
         let clip = context.boundingBoxOfClipPath
         for letter in letters {
             let center = letter.center
@@ -65,6 +84,12 @@ extension ReplicaPage {
             context.setFillColor(gray: 1, alpha: 1)
             context.addPath(selection.replica.path.cgPath)
             context.fillPath()
+        }
+        if dark {
+            let width = 1 / transform.a
+            context.setBlendMode(.normal)
+            context.setStrokeColor(DarkReaderPalette.paperBorder)
+            context.stroke(ReplicaPaper.page.insetBy(dx: width / 2, dy: width / 2), width: width)
         }
     }
 }
