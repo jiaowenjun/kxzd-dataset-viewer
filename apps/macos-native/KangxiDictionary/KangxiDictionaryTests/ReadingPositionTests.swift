@@ -128,6 +128,97 @@ struct ReadingPositionTests {
         #expect(position.request == nil)
     }
 
+    @Test @MainActor func invalidPageDraftStaysSelectedWithoutChangingThePage() throws {
+        let dataset = try book(includeChou: false)
+        var position = try #require(ReadingPosition(dataset: dataset, restoring: 328))
+        let request = try #require(position.request)
+        position.finish(request, with: .unavailable)
+        var input = PageNumberInput()
+        let cases: [(String, PageInputError)] = [
+            ("", .invalid), ("0", .invalid), ("三百页", .invalid), (String(repeating: "9", count: 80), .invalid),
+            (" 0329 ", .blank(329)), ("792", .unavailable(792)), ("7732", .unavailable(7732))
+        ]
+        for (draft, error) in cases {
+            input.draft = draft
+            #expect(input.error == nil)
+            input.submit(to: &position)
+            #expect(input.error == error)
+            #expect(input.text(for: position.page) == draft)
+            #expect(input.selection?.indices == .selection(draft.startIndex..<draft.endIndex))
+            #expect(position.page == 328 && position.request == nil)
+        }
+    }
+
+    @Test @MainActor func correctingBlankPageClearsFeedbackAndUsesNormalJump() throws {
+        let dataset = try book()
+        var position = try #require(ReadingPosition(dataset: dataset, restoring: 328))
+        var input = PageNumberInput()
+        input.draft = "329"
+        input.submit(to: &position)
+        #expect(input.error?.inlineMessage == "第 329 页是空白页")
+        #expect(position.target == 328 && position.neighbor(.next) == 330)
+        input.draft = "330"
+        #expect(input.error == nil && position.target == 328)
+        input.submit(to: &position)
+        #expect(input.draft == nil && input.selection == nil && input.error == nil)
+        let request = try #require(position.request)
+        #expect(request.page == 330 && input.text(for: position.page) == "328")
+        position.finish(request, with: .unavailable)
+        #expect(input.text(for: position.page) == "330")
+    }
+
+    @Test @MainActor func invalidJumpPreservesPendingTurnAndCancelRestoresDisplayedNumber() throws {
+        let dataset = try book()
+        var position = try #require(ReadingPosition(dataset: dataset, restoring: 776))
+        position.turn(.next)
+        let pending = try #require(position.request)
+        var input = PageNumberInput()
+        input.draft = "0"
+        input.submit(to: &position)
+        #expect(input.error?.inlineMessage == "请输入正整数页码")
+        #expect(position.request == pending && pending.page == 792)
+        position.finish(pending, with: .unavailable)
+        #expect(input.text(for: position.page) == "0")
+        input.reset()
+        #expect(input.text(for: position.page) == "792")
+        #expect(input.selection == nil && input.error == nil)
+    }
+
+    @Test @MainActor func repeatedSubmissionReselectsDraftAndStaysInOneWindow() throws {
+        let dataset = try book(includeChou: false)
+        var position = try #require(ReadingPosition(dataset: dataset))
+        var first = PageNumberInput()
+        var second = PageNumberInput()
+        first.draft = "792"
+        second.draft = "312"
+        first.submit(to: &position)
+        #expect(first.error?.inlineMessage == "此页不可读，请检查页码或分集")
+        #expect(first.error?.localizedDescription.contains("792") == true)
+        let all = first.selection
+        first.selection = nil
+        first.submit(to: &position)
+        #expect(all != nil && first.selection == all)
+        #expect(second.error == nil && second.selection == nil && second.draft == "312")
+        second.reset()
+        #expect(first.error == .unavailable(792) && first.draft == "792")
+    }
+
+    @Test @MainActor func inlineErrorKeepsControlsVisibleUntilEditingEnds() throws {
+        let dataset = try book()
+        var position = try #require(ReadingPosition(dataset: dataset))
+        for fullScreen in [false, true] {
+            var input = PageNumberInput()
+            input.draft = "329"
+            input.submit(to: &position)
+            let warning = PageControlsMode(fullScreen: fullScreen, showingError: input.error != nil)
+            #expect(warning.expanded && warning.visible)
+            input.reset()
+            let idle = PageControlsMode(fullScreen: fullScreen, showingError: input.error != nil)
+            #expect(!idle.expanded && idle.visible == !fullScreen)
+            #expect(idle.delay(from: warning) == .milliseconds(fullScreen ? 500 : 300))
+        }
+    }
+
     @Test func rapidTurnsDiscardStaleResultsEvenForTheSamePage() throws {
         let dataset = try book()
         var position = try #require(ReadingPosition(dataset: dataset))

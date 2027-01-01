@@ -1,3 +1,4 @@
+import Accessibility
 import AppKit
 import Foundation
 import SwiftUI
@@ -51,6 +52,45 @@ nonisolated enum PageControlsLayout {
     static let expandedWidth = pageWidth + 2 * (buttonSize + spacing)
 }
 
+extension PageInputError {
+    // 胶囊旁只放简短原因，辅助朗读沿用完整的错误说明。
+    var inlineMessage: String {
+        switch self {
+        case .invalid: "请输入正整数页码"
+        case .blank(let page): "第 \(page) 页是空白页"
+        case .unavailable: "此页不可读，请检查页码或分集"
+        }
+    }
+}
+
+/// 草稿、文本选择和提示只属于当前窗口。提交失败时保留原输入，便于直接替换。
+struct PageNumberInput {
+    var draft: String? {
+        didSet { if draft != oldValue { error = nil } }
+    }
+    var selection: TextSelection?
+    private(set) var error: PageInputError?
+
+    func text(for page: Int) -> String { draft ?? String(page) }
+
+    mutating func selectAll(page: Int) {
+        let text = text(for: page)
+        selection = TextSelection(range: text.startIndex..<text.endIndex)
+    }
+
+    mutating func submit(to position: inout ReadingPosition) {
+        do {
+            try position.jump(text(for: position.page))
+            reset()
+        } catch {
+            self.error = error
+            selectAll(page: position.page)
+        }
+    }
+
+    mutating func reset() { self = Self() }
+}
+
 struct PageControls: View {
     @Binding var position: ReadingPosition
     @Binding var fullScreen: Bool
@@ -61,18 +101,17 @@ struct PageControls: View {
 
     @Namespace private var glassNamespace
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.appearsActive) private var active
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @FocusState private var focus: Control?
     @State private var pointerInside = false
     @State private var displayed = PageControlsMode(fullScreen: true)
-    @State private var textSelection: TextSelection?
-    @State private var draft: String?
-    @State private var inputError: String?
+    @State private var input = PageNumberInput()
 
     var body: some View {
         let target = PageControlsMode(
             fullScreen: fullScreen, pointerInside: pointerInside, focused: focus != nil || requestingPage,
-            showingError: inputError != nil, voiceOver: voiceOver
+            showingError: input.error != nil, voiceOver: voiceOver
         )
         PageControlsRegion(fullScreen: $fullScreen, pointerInside: $pointerInside)
             .frame(maxWidth: .infinity)
@@ -83,6 +122,13 @@ struct PageControls: View {
                     controls
                         .padding(.bottom, PageControlsLayout.bottomInset)
                         .transition(.opacity)
+                }
+            }
+            .overlay(alignment: .bottom) {
+                if displayed.visible, let error = input.error {
+                    feedback(error)
+                        .padding(.bottom, PageControlsLayout.bottomInset + PageControlsLayout.height + PageControlsLayout.spacing)
+                        .allowsHitTesting(false)
                 }
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: fullScreen ? 0.16 : 0.18), value: displayed)
@@ -97,14 +143,19 @@ struct PageControls: View {
                 guard !Task.isCancelled else { return }
                 displayed = target
             }
-            .alert("无法跳页", isPresented: Binding(
-                get: { inputError != nil },
-                set: { if !$0 { inputError = nil } }
-            )) {
-                Button("好", role: .cancel) {}
-            } message: {
-                Text(inputError ?? "")
-            }
+    }
+
+    private func feedback(_ error: PageInputError) -> some View {
+        Label(error.inlineMessage, systemImage: "exclamationmark.triangle")
+            .font(.callout)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .glassEffect(.regular, in: .rect(cornerRadius: 12))
+            .padding(.horizontal, 12)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("reader.pageError")
+            .accessibilityLabel(Text(error.inlineMessage))
     }
 
     private var controls: some View {
@@ -128,9 +179,9 @@ struct PageControls: View {
     // 展开和收缩只插入或移除两侧按钮，保留同一个居中的输入框及其编辑焦点。
     private var pageField: some View {
         TextField("页码", text: Binding(
-            get: { draft ?? String(position.page) },
-            set: { draft = $0 }
-        ), selection: $textSelection)
+            get: { input.text(for: position.page) },
+            set: { input.draft = $0 }
+        ), selection: $input.selection)
         .textFieldStyle(.plain)
         .multilineTextAlignment(.center)
         .monospacedDigit()
@@ -140,21 +191,24 @@ struct PageControls: View {
         .glassEffectID(Control.page, in: glassNamespace)
         .accessibilityIdentifier("reader.page")
         .accessibilityLabel("跳至页码")
-        .accessibilityHint("输入原书页码，按回车跳转，按 Esc 取消")
+        .accessibilityHint(Text(input.error?.localizedDescription ?? "输入原书页码，按回车跳转，按 Esc 取消"))
         .help("输入原书页码，按回车跳转，按 Esc 取消")
         .focused($focus, equals: .page)
         // 在全屏下先挂载输入框，再请求焦点。直接给隐藏的输入框写焦点会丢失请求。
         .task(id: requestingPage) {
             guard requestingPage else { return }
             focus = .page
-            let text = draft ?? String(position.page)
-            textSelection = TextSelection(range: text.startIndex..<text.endIndex)
+            input.selectAll(page: position.page)
             requestingPage = false
         }
         .onSubmit(submit)
         .onExitCommand { endEditing() }
         .onChange(of: focus) {
-            if focus != .page { draft = nil; textSelection = nil }
+            if focus != .page { input.reset() }
+        }
+        .onChange(of: position.target) {
+            // 目录、菜单和外部链接也可能改变目标页，不让旧草稿盖住新页码。
+            input.reset()
         }
     }
 
@@ -182,17 +236,19 @@ struct PageControls: View {
     }
 
     private func submit() {
-        do {
-            try position.jump(draft ?? String(position.page))
+        input.submit(to: &position)
+        if let error = input.error {
+            focus = .page
+            if active && voiceOver {
+                AccessibilityNotification.Announcement(error.localizedDescription).post()
+            }
+        } else {
             endEditing()
-        } catch {
-            inputError = error.localizedDescription
         }
     }
 
     private func endEditing() {
-        textSelection = nil
-        draft = nil
+        input.reset()
         focus = nil
         focusReader()
     }
