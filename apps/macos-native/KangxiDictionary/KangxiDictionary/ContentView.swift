@@ -45,7 +45,9 @@ struct ContentView: View {
         } detail: {
             detail
         }
-        .searchable(text: $query, placement: .toolbar, prompt: "筛选集、卷或部首")
+        .searchable(text: $query, placement: .sidebar, prompt: "筛选集、卷或部首")
+        .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        .windowToolbarFullScreenVisibility(.onHover)
         .frame(minWidth: 760, minHeight: 500)
         .task(id: dataset?.id) {
             if let dataset { await buildContents(for: dataset) }
@@ -79,6 +81,13 @@ struct ContentView: View {
 
     private func sidebarStatus(for book: LocalDataset) -> some View {
         VStack(alignment: .leading, spacing: 4) {
+            let location = subtitle
+            if !location.isEmpty {
+                Text(location)
+                    .font(.callout)
+                    .foregroundStyle(.primary)
+                    .monospacedDigit()
+            }
             if let indexing {
                 HStack {
                     ProgressView().controlSize(.small)
@@ -113,7 +122,9 @@ struct ContentView: View {
         readingArea
             .navigationTitle("康熙字典")
             .navigationSubtitle(subtitle)
+            .toolbar(removing: selectedID == nil ? nil : .title)
             .toolbar {
+                ToolbarSpacer(.flexible, placement: .primaryAction)
                 ToolbarItem(placement: .primaryAction) {
                     Button("打开数据集…", systemImage: "folder", action: chooseDataset)
                         .disabled(isLoading)

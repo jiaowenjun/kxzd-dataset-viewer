@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import SwiftUI
 import Testing
 @testable import KangxiDictionary
 
@@ -82,5 +83,40 @@ struct KangxiDictionaryTests {
         for path in ["", "/other.jpg", "../other.jpg", "images/../other.jpg", "images\\page.jpg"] {
             #expect(DatasetService.relativeFile(path, in: folder) == nil)
         }
+    }
+
+    @Test func scanUsesFullWindowHeightWhenControlsFit() {
+        let insets = ScanPageView.pageInsets(
+            aspectRatio: 0.6, size: CGSize(width: 850, height: 658),
+            safeArea: EdgeInsets(top: 52, leading: 250, bottom: 0, trailing: 0)
+        )
+        #expect(insets.top == 4 && insets.bottom == 4)
+        #expect(insets.leading == insets.trailing)
+
+        let fullScreen = ScanPageView.pageInsets(
+            aspectRatio: 0.6, size: CGSize(width: 760, height: 960), safeArea: EdgeInsets()
+        )
+        #expect(fullScreen == EdgeInsets(top: 4, leading: 12, bottom: 4, trailing: 12))
+    }
+
+    @Test func scanClearsWindowControlsWithCollapsedSidebar() {
+        let insets = ScanPageView.pageInsets(
+            aspectRatio: 0.6, size: CGSize(width: 780, height: 908),
+            safeArea: EdgeInsets(top: 52, leading: 0, bottom: 0, trailing: 0)
+        )
+        #expect(insets.leading >= 144 && insets.trailing >= 52)
+        #expect(insets.top == 4 && insets.bottom == 4)
+    }
+
+    @Test func narrowScanAvoidsFolderButton() {
+        let safeArea = EdgeInsets(top: 52, leading: 250, bottom: 0, trailing: 0)
+        let beside = ScanPageView.pageInsets(
+            aspectRatio: 0.6, size: CGSize(width: 610, height: 888), safeArea: safeArea
+        )
+        #expect(beside.top == 4 && beside.trailing >= 52)
+        let below = ScanPageView.pageInsets(
+            aspectRatio: 0.6, size: CGSize(width: 510, height: 858), safeArea: safeArea
+        )
+        #expect(below.top == safeArea.top + 4 && below.bottom == 4)
     }
 }
