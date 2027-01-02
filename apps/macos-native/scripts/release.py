@@ -68,7 +68,7 @@ def check_identity(path, release, team=None):
             require(f"TeamIdentifier={team}\n" in report, "导出应用的签名团队不符")
 
 
-def check_info(info, entitlements, release):
+def check_info(info, entitlements, release, *, adhoc=False):
     require(info["CFBundleIdentifier"] == IDENTIFIER, "Bundle ID 不符")
     require(info["LSMinimumSystemVersion"] == "27.2", "最低部署目标不符")
     require(any("kxzd" in kind.get("CFBundleURLSchemes", []) for kind in info["CFBundleURLTypes"]),
@@ -80,17 +80,26 @@ def check_info(info, entitlements, release):
     services = entitlements.get("com.apple.security.temporary-exception.mach-lookup.global-name", [])
     require({IDENTIFIER + "-spki", IDENTIFIER + "-spks"}.issubset(services), "缺少 Sparkle XPC 权限")
     if release:
+        require((info.get("KXZDDistribution") == "adhoc") == adhoc, "分发渠道与校验模式不符")
+        # ad-hoc 签名不带 Team ID。默认的库验证会在进入 main 前拒绝 Sparkle。
+        require(bool(entitlements.get("com.apple.security.cs.disable-library-validation")) == adhoc,
+                "仅 ad-hoc 渠道需要 Sparkle 动态库加载例外")
         require(not entitlements.get("com.apple.security.get-task-allow"), "发布包包含调试权限")
         require(info.get("CFBundleIconFile") or info.get("CFBundleIconName"), "缺少应用图标")
         validate_channel(info.get("SUFeedURL", ""), info.get("SUPublicEDKey", ""), info.get("KXZDSecondaryFeed", ""))
 
 
-def verify(app, release, team=None):
+def verify(app, release, team=None, *, adhoc=False):
+    require(not (release and adhoc), "不能同时验证 Developer ID 和 ad-hoc 渠道")
     contents = app / "Contents"
     info = plistlib.loads((contents / "Info.plist").read_bytes())
     run("codesign", "--verify", "--deep", "--strict", "--all-architectures", app)
     entitlements = plistlib.loads(output("codesign", "-d", "--entitlements", "-", "--xml", app))
-    check_info(info, entitlements, release)
+    check_info(info, entitlements, release or adhoc, adhoc=adhoc)
+    if adhoc:
+        report = output("codesign", "-dvv", app, diagnostics=True).decode()
+        require("Signature=adhoc" in report.splitlines(), "需要 ad-hoc 签名")
+        migration_version(info)
     sparkle = contents / "Frameworks/Sparkle.framework"
     resources = contents / "Resources"
     version = plistlib.loads((sparkle / "Resources/Info.plist").read_bytes())["CFBundleShortVersionString"]
@@ -104,7 +113,7 @@ def verify(app, release, team=None):
         require(digest(resources / file.name) == digest(file), "内嵌清单与仓库不符 " + file.name)
     manifest = json.loads((resources / "modelscope.json").read_bytes())
     require(manifest["version"] == json.loads(LOCK.read_bytes())["dataset"]["releaseVersion"], "数据版本不符")
-    print("Release" if release else "本地检查", info["CFBundleShortVersionString"], info["CFBundleVersion"],
+    print("Release" if release else "ad-hoc" if adhoc else "本地检查", info["CFBundleShortVersionString"], info["CFBundleVersion"],
           "Sparkle", version, "数据", manifest["version"])
     return info
 
@@ -294,7 +303,9 @@ def main():
     commands = cli.add_subparsers(dest="command", required=True)
     check = commands.add_parser("check", help="只读校验已有应用")
     check.add_argument("app", type=Path)
-    check.add_argument("--release", action="store_true")
+    channel = check.add_mutually_exclusive_group()
+    channel.add_argument("--release", action="store_true")
+    channel.add_argument("--adhoc", action="store_true")
     archive = commands.add_parser("build", help="Developer ID 归档并生成已签名的 DMG")
     archive.add_argument("--work", type=Path, required=True)
     for name in ["team", "identity", "version", "feed", "public-key"]:
@@ -310,7 +321,7 @@ def main():
     migrate.add_argument("--prefix", required=True)
     args = cli.parse_args()
     if args.command == "check":
-        verify(args.app, args.release)
+        verify(args.app, args.release, adhoc=args.adhoc)
     elif args.command == "build":
         build(args)
     elif args.command == "migration":

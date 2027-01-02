@@ -32,6 +32,23 @@ class NativeReleaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             release.check_info(self.info, self.entitlements, True)
 
+    def test_library_validation_exception_is_exclusive_to_adhoc(self):
+        adhoc = dict(self.info, KXZDDistribution="adhoc")
+        key = "com.apple.security.cs.disable-library-validation"
+        signing = dict(self.entitlements, **{key: True})
+        release.check_info(adhoc, signing, True, adhoc=True)
+        with self.assertRaises(ValueError):
+            release.check_info(adhoc, self.entitlements, True, adhoc=True)
+        with self.assertRaises(ValueError):
+            release.check_info(self.info, signing, True)
+        with self.assertRaises(ValueError):
+            release.check_info(adhoc, signing, True)
+        folder = release.PROJECT.parent
+        regular = plistlib.loads((folder / "KangxiDictionary/KangxiDictionary.entitlements").read_bytes())
+        special = plistlib.loads((folder / "AdHoc.entitlements").read_bytes())
+        self.assertNotIn(key, regular)
+        self.assertEqual(special, {**regular, key: True})
+
     def test_required_entitlements(self):
         for key in self.entitlements:
             with self.subTest(key=key), self.assertRaises(ValueError):

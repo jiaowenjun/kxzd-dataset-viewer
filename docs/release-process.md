@@ -107,9 +107,9 @@ cp "$CARGO_TARGET_DIR/release/bundle/dmg/康熙字典_<版本>_aarch64.dmg" \
 
 #### 无公证的 ad-hoc 渠道
 
-本次原生版 1.0.0（构建 1）与 Tauri 0.2.3 并排安装。使用 Release 配置，指定 `CODE_SIGN_IDENTITY=- CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO KXZD_DISTRIBUTION=adhoc`。设置原生 Sparkle 公钥、GitHub 与 Gitee 的 `native-migration/appcast.xml` 源。用 `release.py` 的 `verify(app, False)` 核对嵌套代码、资源和沙箱，再用 `check_info(info, entitlements, True)` 排除调试权限，检查更新配置。用 `migration_archive` 打包同一应用，保留符号链接。单独对 DMG 运行 Sparkle `generate_appcast --account com.jwj.KangxiDictionary` 并验证签名。Developer ID 流程仍独立要求公证和装订。
+本次原生版 1.0.0（构建 1）与 Tauri 0.2.3 并排安装。使用 Release 配置，指定 `CODE_SIGN_IDENTITY=- CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO KXZD_DISTRIBUTION=adhoc CODE_SIGN_ENTITLEMENTS=AdHoc.entitlements`。设置原生 Sparkle 公钥、GitHub 与 Gitee 的 `native-migration/appcast.xml` 源。运行 `python3 apps/macos-native/scripts/release.py check --adhoc <应用路径>` 核对签名、嵌套代码、资源、沙箱和更新配置。ad-hoc 的主程序和 Sparkle 均无 Team ID，仅此构建通过专用权限文件关闭同团队动态库验证。Developer ID 构建必须保持库验证开启。检查后通过系统实际启动，确认动态库能加载。用 `migration_archive` 打包同一应用，保留符号链接。单独对 DMG 运行 Sparkle `generate_appcast --account com.jwj.KangxiDictionary` 并验证签名。Developer ID 流程仍独立要求公证和装订。
 
-更新私钥仅在 GitHub Actions 时，在同一 main 提交创建两个草稿，分别附上 Tauri 与原生版的 .app.tar.gz。手动触发 `sign-macos`，传入两个归档各自的 SHA-256、原生版本和构建号。下载签名后用内置公钥核验版本和内容。验证安装与数据保留后，先发布 `macos-v1.0.0`（禁用 latest），再更新专用清单和发布 `v0.2.3`。对两个镜像分别检查清单、签名和附件。
+若更新私钥仅保存在 GitHub Actions 中，在同一 main 提交创建两个草稿，分别附上 Tauri 与原生版的 .app.tar.gz。手动触发 `sign-macos`，传入两个归档各自的 SHA-256、原生版本和构建号。下载签名后用内置公钥核验版本和内容。验证安装与数据保留后，先发布 `macos-v1.0.0`（禁用 latest），再更新专用清单和发布 `v0.2.3`。对两个镜像分别检查清单、签名和附件。
 
 Tauri 会标记网络下载的原生应用，保留系统首次运行检查。用户可选择继续使用 Tauri。同名应用仅在签名有效且代码摘要匹配时可重试，不覆盖其他应用。
 
