@@ -57,7 +57,7 @@ const PAIRS: readonly (readonly [string, string])[] = [
   ['客戶端', '客户端'],
   ['正在獲取下載連結…', '正在获取下载链接…'],
   ['Windows x64 安裝包（NSIS）', 'Windows x64 安装包（NSIS）'],
-  ['僅適用於 Apple Silicon，需 macOS 13.3 或更高版本（DMG）', '仅适用于 Apple Silicon，需 macOS 13.3 或更高版本（DMG）'],
+  ['macOS 原生版（DMG），僅適用於 Apple Silicon，需 macOS 27.2 或更高版本', 'macOS 原生版（DMG），仅适用于 Apple Silicon，需 macOS 27.2 或更高版本'],
   ['在 ModelScope 下載數據集', '在 ModelScope 下载数据集'],
   ['線框顯示類別', '线框显示类别'],
   ['OCR 顯示模式', 'OCR 显示模式'],

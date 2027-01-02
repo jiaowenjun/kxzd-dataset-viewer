@@ -14,7 +14,7 @@ const server = await createServer({
   server: { middlewareMode: true, watch: null, ws: false }, optimizeDeps: { noDiscovery: true },
 })
 after(() => server.close())
-const { HomePage, openDatasetDownloader, detectDownloadPlatform, resolveDownload, releaseAssetUrl } = await server.ssrLoadModule('/src/home-page.tsx')
+const { HomePage, openDatasetDownloader, detectDownloadPlatform, resolveDownload, windowsInstallerUrl } = await server.ssrLoadModule('/src/home-page.tsx')
 
 test('the browse link opens page 312 and the embedded preview shows all outline types', () => {
   const html = renderToStaticMarkup(createElement(HomePage))
@@ -133,6 +133,7 @@ for (const [device, userAgent, maxTouchPoints, label] of [
     match(action, /href="#"/)
     match(action, /aria-busy="true"/)
     match(action.replace(/<[^>]+>/g, ''), label)
+    if (device === 'macOS') match(action, /title="macOS 原生版（DMG），仅适用于 Apple Silicon，需 macOS 27\.2 或更高版本"/)
   })
 }
 
@@ -165,7 +166,7 @@ test('platform detection keeps Linux and touch Macintosh devices on the dataset 
   equal(detectDownloadPlatform('Mozilla/5.0 (X11; Linux x86_64)', 0), 'other')
 })
 
-test('latest release asset selection accepts versioned package names and excludes the App ZIP', () => {
+test('Windows selects the NSIS installer from the general release', () => {
   const release = {
     assets: [
       { name: 'kxzd-dataset_0.1.0_macos-aarch64.app.zip', browser_download_url: 'https://example.org/app.zip' },
@@ -173,8 +174,7 @@ test('latest release asset selection accepts versioned package names and exclude
       { name: 'kxzd-dataset-viewer_0.2.0_x64-setup.exe', browser_download_url: 'https://example.org/win.exe' },
     ],
   }
-  equal(releaseAssetUrl('mac', release), 'https://example.org/mac.dmg')
-  equal(releaseAssetUrl('windows', release), 'https://example.org/win.exe')
+  equal(windowsInstallerUrl(release), 'https://example.org/win.exe')
 })
 
 test('latest download URL queries country and the selected release API', async () => {
@@ -190,21 +190,22 @@ test('latest download URL queries country and the selected release API', async (
   equal(requested[1], 'https://gitee.com/api/v5/repos/jiaowenjun/kxzd-dataset-viewer/releases/latest')
 })
 
-test('latest download URL uses GitHub for a non-mainland country', async () => {
-  const requested: string[] = []
-  const fetcher = async (input: RequestInfo | URL): Promise<Response> => {
-    const url = String(input)
-    requested.push(url)
-    if (url.includes('country.is')) return new Response(JSON.stringify({ country: 'US' }), { status: 200 })
-    return new Response(JSON.stringify({ assets: [{ name: 'kxzd-dataset-viewer_0.2.0_macos-aarch64.dmg', browser_download_url: 'https://github.example/latest.dmg' }] }), { status: 200 })
-  }
-  equal((await resolveDownload('mac', fetcher)).href, 'https://github.example/latest.dmg')
-  equal(requested[1], 'https://api.github.com/repos/jiaowenjun/kxzd-dataset-viewer/releases/latest')
-})
+for (const [country, host] of [['CN', 'gitee.com'], ['US', 'github.com'], [undefined, 'gitee.com']] as const) {
+  test(`macOS links directly to the native DMG on ${host} for ${country ?? 'unknown location'}`, async () => {
+    const requested: string[] = []
+    const result = await resolveDownload('mac', async (input: RequestInfo | URL) => {
+      requested.push(String(input))
+      if (!country) throw new DOMException('Timeout', 'TimeoutError')
+      return Response.json({ country })
+    })
+    deepEqual(requested, ['https://api.country.is/'])
+    equal(result.href, `https://${host}/jiaowenjun/kxzd-dataset-viewer/releases/download/macos-v1.0.0/KangxiDictionary-1.0.0-1.dmg`)
+  })
+}
 
 test('a country lookup timeout defaults to Gitee and a release failure opens its latest page', async () => {
   const requests: { url: string; signal?: AbortSignal | null }[] = []
-  const result = await resolveDownload('mac', async (input: RequestInfo | URL, init?: RequestInit) => {
+  const result = await resolveDownload('windows', async (input: RequestInfo | URL, init?: RequestInit) => {
     requests.push({ url: String(input), signal: init?.signal })
     if (requests.length === 1) throw new DOMException('Timeout', 'TimeoutError')
     return new Response(null, { status: 503 })
@@ -215,7 +216,7 @@ test('a country lookup timeout defaults to Gitee and a release failure opens its
 })
 
 test('a missing installer opens the selected release page instead of downloading a ZIP', async () => {
-  const result = await resolveDownload('mac', async (input: RequestInfo | URL) =>
+  const result = await resolveDownload('windows', async (input: RequestInfo | URL) =>
     String(input).includes('country.is')
       ? Response.json({ country: 'JP' })
       : Response.json({ assets: [{ name: 'kxzd-dataset_0.1.0_macos-aarch64.app.zip', browser_download_url: 'https://example.org/app.zip' }] }))

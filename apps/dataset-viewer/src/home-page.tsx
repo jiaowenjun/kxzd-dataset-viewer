@@ -28,10 +28,12 @@ type DownloadPlatform = 'mac' | 'windows' | 'other'
 type DownloadTarget = { href: string; site?: string; icon?: string }
 type ReleaseSource = 'github' | 'gitee'
 
-const RELEASE_PAGES: Record<ReleaseSource, string> = {
-  github: `${VIEWER_REPOSITORY}/releases/latest`,
-  gitee: 'https://gitee.com/jiaowenjun/kxzd-dataset-viewer/releases/latest',
+const RELEASES: Record<ReleaseSource, string> = {
+  github: `${VIEWER_REPOSITORY}/releases`,
+  gitee: 'https://gitee.com/jiaowenjun/kxzd-dataset-viewer/releases',
 }
+// macOS 原生版独立发布，通用 latest 中的 DMG 是旧的 Tauri 版。
+const NATIVE_MAC_DMG = 'macos-v1.0.0/KangxiDictionary-1.0.0-1.dmg'
 const RELEASE_APIS: Record<ReleaseSource, string> = {
   github: 'https://api.github.com/repos/jiaowenjun/kxzd-dataset-viewer/releases/latest',
   gitee: 'https://gitee.com/api/v5/repos/jiaowenjun/kxzd-dataset-viewer/releases/latest',
@@ -44,13 +46,11 @@ export function detectDownloadPlatform(userAgent = '', maxTouchPoints = 0): Down
   return 'other'
 }
 
-export function releaseAssetUrl(platform: Exclude<DownloadPlatform, 'other'>, release: { assets?: unknown }): string | undefined {
-  // v0.1.0 使用旧前缀 kxzd-dataset，按平台后缀匹配以兼容新旧包名。
-  const suffix = platform === 'windows' ? '_x64-setup.exe' : '_macos-aarch64.dmg'
+export function windowsInstallerUrl(release: { assets?: unknown }): string | undefined {
   if (!Array.isArray(release.assets)) return undefined
   for (const asset of release.assets) {
     const { name, browser_download_url: url } = asset ?? {}
-    if (typeof name === 'string' && name.endsWith(suffix) && typeof url === 'string' && url.startsWith('https://')) return url
+    if (typeof name === 'string' && name.endsWith('_x64-setup.exe') && typeof url === 'string' && url.startsWith('https://')) return url
   }
 }
 
@@ -68,11 +68,14 @@ export async function resolveDownload(
   }
 
   const source = mainland ? 'gitee' : 'github'
+  if (platform === 'mac') return { href: `${RELEASES[source]}/download/${NATIVE_MAC_DMG}` }
+
+  const fallback = `${RELEASES[source]}/latest`
   try {
     const release = await fetchJson(RELEASE_APIS[source], fetcher) as { assets?: unknown }
-    return { href: releaseAssetUrl(platform, release) ?? RELEASE_PAGES[source] }
+    return { href: windowsInstallerUrl(release) ?? fallback }
   } catch {
-    return { href: RELEASE_PAGES[source] }
+    return { href: fallback }
   }
 }
 
@@ -101,7 +104,7 @@ function DownloadLink() {
   const title = {
     other: download?.site && t(`在 ${download.site} 下載數據集`),
     windows: t('Windows x64 安裝包（NSIS）'),
-    mac: t('僅適用於 Apple Silicon，需 macOS 13.3 或更高版本（DMG）'),
+    mac: t('macOS 原生版（DMG），僅適用於 Apple Silicon，需 macOS 27.2 或更高版本'),
   }[platform]
   return (
     <a
