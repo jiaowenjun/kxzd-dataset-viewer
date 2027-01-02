@@ -1,15 +1,15 @@
 {
-  "version": "0.2.4",
-  "notes": "Tauri Mac 版改为提示手动安装原生版。已下载的数据集可继续使用，手动切换前请记下阅读页码。Windows 更新方式保持不变。",
-  "pub_date": "2027-01-02T05:07:32Z",
+  "version": "0.3.0",
+  "notes": "支持数据集 v0.1.0 的卷首与等韻特殊排版。请同时更新子集与配套字体。",
+  "pub_date": "2027-01-02T07:00:00Z",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUdWE4UHVoYkVGY1BFN1FicmQ2dVR4MkFKM0VyNmJyMm0vQ29WOEpJMjIveUx5ZmdSZ0FUTkxFZEtyQmJnWE9UeUoyNHpvV1dYbTNIRFBBR0lRV0hqb25XZkMvWjgxaWdzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODY1ODYzCWZpbGU6a3h6ZC1kYXRhc2V0LXZpZXdlci5hcHAudGFyLmd6CXZlcnNpb246MC4yLjQKOTFjODd6OGFwUjdjVjEvMFNiZ0dVcUJPUWJseUdaOWFiNnBqcklQZnQvWDM3YWxGZTlVcjNDVmJVVU1BK0JoWE5HQmNFdGlPQS95TnBCdVNjQ3FhRHc9PQo=",
-      "url": "https://gitee.com/jiaowenjun/kxzd-dataset-viewer/releases/download/v0.2.4/kxzd-dataset-viewer.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUdWE4UHVoYkVGY0Qzc2FMcWY5OTAzN0xZNklKZFZqclRQNHFLZ1RhNWUyZW1DdVpwWVYrR0tMS0JFTjl0WC9TcjNpUjd6eWVpMXVTeExyVDYvU0c0bkdHUFBGdTJJMkFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODczMTgxCWZpbGU6a3h6ZC1kYXRhc2V0LXZpZXdlci5hcHAudGFyLmd6CXZlcnNpb246MC4zLjAKemExMGhDQmduSURwNjZPRTBYekNKRWdsTmZEaXA2OFI0QXVuVnNyQ3hxN1V5OWJEN0VYcEhkQ3k5RUJmU3VFQ0pjMG5DdkRIblQ3dFRrelBNUktlQ2c9PQo=",
+      "url": "https://gitee.com/jiaowenjun/kxzd-dataset-viewer/releases/download/v0.3.0/kxzd-dataset-viewer.app.tar.gz"
     },
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUdWE4UHVoYkVGY0U5N2RSc29PY2pielZxWHhJcG9mMmhXQmhkYmlPaE1idCtQdmM5MlZEV0l0dGJKTEhUMXdROERjT2lzc0oyWmNIVkE5RDlVSEY0ZlVMeFJkelZMS3dJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODY2MzgzCWZpbGU65bq354aZ5a2X5YW4XzAuMi40X3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjIuNApPdG5VU3pGaGRFWUZVZy9CTUZ3a1E0SG9sTXMxTTRZMnBxbm1rVHdrN0EzclNaTXR1Z2Z3d0lxcnU4YmwxZzRyK1FpNm52WGgzRGF0clpiTFQ2QnpDZz09Cg==",
-      "url": "https://gitee.com/jiaowenjun/kxzd-dataset-viewer/releases/download/v0.2.4/kxzd-dataset-viewer_0.2.4_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUdWE4UHVoYkVGY0VwYWF1cG1DRmtNeHZ6Q3o1aUp6aVF0OEJ2bFowU0wzdFJsTWxwcTRyQXFQbmdSQjhhWExTL3RMVzFzR1dnYVN5V2p5KzdjejBZRVBHUjA5d3ZFL0FBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODcyODYxCWZpbGU65bq354aZ5a2X5YW4XzAuMy4wX3g2NC1zZXR1cC5leGUJdmVyc2lvbjowLjMuMApmT041YzhNNE81bEQrc1ZWeGtWUGtHZUhFam92UzQ1UThzYmhmWlNST0kzb3FveG5lQWl0RFpFRjRFREFkYVVNL0syZ1F6WHYrN2Z2WVV6eDNuSnlEdz09Cg==",
+      "url": "https://gitee.com/jiaowenjun/kxzd-dataset-viewer/releases/download/v0.3.0/kxzd-dataset-viewer_0.3.0_x64-setup.exe"
     }
   }
 }
