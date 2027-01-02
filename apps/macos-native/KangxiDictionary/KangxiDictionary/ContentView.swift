@@ -14,6 +14,7 @@ import UniformTypeIdentifiers
 struct ContentView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @Environment(\.isFocusEffectEnabled) private var focusEffectsEnabled
     @Environment(\.appearsActive) private var active
     @Binding var startupBookmark: Data?
     @State private var unavailableBookmark: Data?
@@ -460,9 +461,12 @@ struct ContentView: View {
                 focusReader: { readerFocused = true },
                 retry: { reading?.retry() }
             )
+            // 只隐藏整块阅读区的焦点环，分隔线和重试按钮仍沿用窗口的焦点效果。
+            .environment(\.isFocusEffectEnabled, focusEffectsEnabled)
             .contentShape(Rectangle())
             .focusable()
             .focused($readerFocused)
+            .focusEffectDisabled()
             .onAppear { readerFocused = true }
             .onKeyPress { event in
                 guard readerFocused, !search.presented, !requestingPage, proof == nil,

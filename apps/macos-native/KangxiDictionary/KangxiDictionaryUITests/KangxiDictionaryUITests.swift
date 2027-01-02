@@ -55,7 +55,9 @@ struct KangxiDictionaryUITests {
         let app = launch()
         defer { app.terminate() }
         try await expectPage(310, in: app)
-        try await jump(312, in: app)
+        // 启动后直接翻页，避免先跳页把焦点交还给阅读区而掩盖初始焦点丢失。
+        app.typeKey(.leftArrow, modifierFlags: [])
+        try await expectPage(312, in: app)
         app.typeKey(.leftArrow, modifierFlags: [])
         try await expectPage(313, in: app)
         app.typeKey(.rightArrow, modifierFlags: [])
