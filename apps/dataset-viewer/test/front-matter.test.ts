@@ -5,6 +5,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createServer } from 'vite'
 import { appRoot, generatedDataDir } from '../scripts/paths.ts'
+import columnRules from '../src/renderer/column-rules.json' with { type: 'json' }
 import { parseAnnotations } from '../src/page-document.ts'
 import { annotations, example } from './examples.ts'
 
@@ -29,6 +30,34 @@ test('the front matter uses its own grid, including fractional positions and hal
   match(render(88), /data-half="true"/)
   equal(annotations(32).layout?.register?.leaf, '一')
   equal(annotations(312).layout?.grid, undefined)
+})
+
+test('御製序 keeps its text grid without rules, including the signature page', () => {
+  for (let page = 8; page <= 26; page++) {
+    const html = render(page)
+    match(html, /data-extended/)
+    equal(html.includes('m-column-rules'), false, String(page))
+  }
+  for (const page of [28, 38, 86, 152, 191]) match(render(page), /class="m-column-rules"/)
+  for (const page of [195, 200, 202]) equal(render(page).includes('m-column-rules'), false)
+})
+
+test('radical indexes rule all eight columns, including unoccupied ones, and stop before entries', () => {
+  const expected = 'M2 0V1 M4 0V1 M6 0V1 M8 0V1 M10 0V1 M12 0V1 M14 0V1'
+  let pages = 0
+  for (const [start, end] of columnRules.radicalIndexes) {
+    for (let page = start; page <= end; page++) {
+      if (example(page).page_content?.kind === 'ruled_blank') continue
+      const html = render(page)
+      match(html, /class="m-column-rules" viewBox="0 0 16 1"/, String(page))
+      equal(html.includes(expected), true, String(page))
+      pages++
+    }
+    if (end >= 310) equal(render(end + 1).includes('m-column-rules'), false, String(end + 1))
+  }
+  equal(pages, 137)
+  equal(render(311).match(/class="m-band"/g)?.length, 2)
+  equal(render(1309).match(/class="m-band"/g)?.length, 1)
 })
 
 test('seam anchors and source polygons are independent of OCR spans', () => {

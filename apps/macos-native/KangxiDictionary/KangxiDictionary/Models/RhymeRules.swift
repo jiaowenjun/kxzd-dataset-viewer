@@ -1,5 +1,22 @@
 import CoreGraphics
+import Foundation
 import SwiftUI
+
+/// 与 Web 共用原图核对过的页码区间，包含首尾两页。空栏没有字格，不能靠文字列数推断栏数。
+private nonisolated struct ColumnRules: Decodable {
+    let unruled: [ClosedRange<Int>]
+    let radicalIndexes: [ClosedRange<Int>]
+
+    static let book: ColumnRules = {
+        guard let url = Bundle.main.url(forResource: "column-rules", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let rules = try? JSONDecoder().decode(Self.self, from: data) else {
+            assertionFailure("无法读取 column-rules.json")
+            return Self(unruled: [], radicalIndexes: [])
+        }
+        return rules
+    }()
+}
 
 /// 《等韻》界栏和掌图。采用与 Web 版 RhymeRules 相同的版面坐标，指节文字来自字格。
 nonisolated enum RhymeRules {
@@ -20,8 +37,13 @@ nonisolated enum RhymeRules {
         let odd = !paper.pageNumber.isMultiple(of: 2)
         switch paper.grid.chart {
         case .text, nil:
-            guard paper.grid.extended else { return path }
-            for column in layout.columns.dropFirst() { vertical([column.box.maxX / 2]) }
+            let rules = ColumnRules.book
+            guard !rules.unruled.contains(where: { $0.contains(paper.pageNumber) }) else { return path }
+            if rules.radicalIndexes.contains(where: { $0.contains(paper.pageNumber) }) {
+                vertical((1..<Int(width)).map { CGFloat($0) })
+            } else if paper.grid.extended {
+                vertical(layout.columns.dropFirst().map { $0.box.maxX / 2 })
+            }
         case .sounds:
             break
         case .end:

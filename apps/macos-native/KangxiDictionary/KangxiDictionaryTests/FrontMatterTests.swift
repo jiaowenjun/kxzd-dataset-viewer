@@ -69,6 +69,42 @@ struct FrontMatterTests {
         }
     }
 
+    @Test func radicalIndexesIncludeUnoccupiedColumnsAndStopBeforeBodyText() {
+        // 第 311 页只排「二部」「亠部」，原版仍有八栏。
+        let columns = [14, 12].map { x in
+            PageLayout.Column(id: String(x), box: CGRect(x: x, y: 0, width: 2, height: 24), cells: [], runs: [])
+        }
+        var layout = PageLayout(columns: columns, titles: [], register: PageRegister(nil), spineLeft: false)
+        for n in [54, 85, 310, 311, 398, 558, 1309, 7218, 7390, 7412, 7536, 7563] {
+            layout.page = n
+            let paper = ReplicaPaper(layout: layout)
+            var points: [CGPoint] = []
+            RhymeRules.path(for: paper, layout: layout).forEach { element in
+                switch element {
+                case .move(let point), .line(let point): points.append(point)
+                default: break
+                }
+            }
+            let expected = (1...7).flatMap { i in
+                let x = paper.inner.minX + CGFloat(i) * paper.inner.width / 8
+                return [CGPoint(x: x, y: paper.inner.minY), CGPoint(x: x, y: paper.inner.maxY)]
+            }
+            #expect(points.count == expected.count)
+            #expect(zip(points, expected).allSatisfy { abs($0.x - $1.x) < 0.001 && abs($0.y - $1.y) < 0.001 })
+        }
+        for n in [312, 400, 560, 1310, 7220, 7414, 7564] {
+            layout.page = n
+            #expect(replica(layout).decorations.rules.isEmpty)
+        }
+        layout.grid.extended = true
+        for n in 8...26 {
+            layout.page = n
+            #expect(replica(layout).decorations.rules.isEmpty)
+        }
+        layout.page = 28
+        #expect(!replica(layout).decorations.rules.isEmpty)
+    }
+
     @Test func mixedColumnsHaveEqualHalfPagesAndAlignedBottoms() throws {
         let doc = try decode(fixture.replacingOccurrences(of: "sounds", with: "mixed")
             .replacingOccurrences(of: #""width":28"#, with: #""width":22"#))

@@ -99,6 +99,7 @@ scripts/deploy-txy.sh --full --version 0.1.4
 - [页面解析器](src/page-document.ts) 读取 `kangxi-page-annotation/2.0` 标注，校验页码和视图，拒绝其他版本。网页将 JSON 中的图像尺寸和 SHA-256 与本地清单核对，并检查已加载图片的实际尺寸。
 - [排版逻辑](src/renderer/page-layout.ts) 优先使用 `kangxi-page-layout/1.0` 的逐页网格。旧版 `kangxi-wuyingdian-v1` 使用 16 × 24 小格网格。大列、字格和书名框按 `grid_bbox` 排放。按字格引用放入字形，保留空位、半格居中、圈注、合字与书名框开口。鱼尾栏文字读取 `layout_detection.fish_tail_column.source_register`。缺少必要的逻辑坐标时，排版提示不可用，独立有效的文字和标注仍可查看。
 - `seams` 的逐字锚点控制排版位置，像素框用于原图「列缝字」图层。列缝字独立于正文选区和检索偏移。第 195 页可核对「開」「口」，第 200 页可核对「韻」，第 283–284 页可核对云头下的连排字。
+- Web、Tauri 和 Swift 共用[界栏页码表](src/renderer/column-rules.json)，页码区间包含首尾两页。《御製序》8～26 页保留版框，去掉大字列之间的界栏。《總目》54～85 页、十二集各卷的部首目录、《補遺總目》和《備考總目》均为八栏。界栏按整版绘制，空列也保留。例如第 311 页仅两列有字，仍绘七条内线。纯空栏页沿用原图。
 - `glyphs[].composition` 指定右上左下、先右后左或两小列排法。每格保留一个选区。第 202 页掌图与韵表界线使用[等韻图形](src/renderer/RhymeRules.tsx)，指节文字来自标注。图形和[辨似刻形](src/renderer/biansi-outlines.json)沿用 `guji-ocr/apps/guji-preview-grid/src/components/matrix/` 的校对资源。刻形按页和原字匹配，保留可检索的原字。
 - [纸张尺寸、版框尺寸和上沿位置](src/ocr-paper.ts) 固定采用第 312 页的测量值。鱼尾栏在奇数页靠右、偶数页靠左。扫描图上的像素几何用于原图标注、OCR 选区高亮和原图裁切。
 

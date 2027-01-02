@@ -5,6 +5,7 @@ import { PagePaper } from './PagePaper'
 import { captionOffset, grid, mixedColumn, type Item, type LayoutCell, type PageLayout } from './page-layout'
 import type { Rhyme } from '../page-document'
 import { marks, RhymeRules } from './RhymeRules'
+import columnRules from './column-rules.json'
 import './matrix.css'
 import './rhyme.css'
 
@@ -71,6 +72,21 @@ function TextItem({ item, left, page, chart, ...selection }: {
   return <div className={classes.join(' ')} style={style} data-composition={item.composition} {...attrs}>{text}</div>
 }
 
+// 区间含首尾两页。目录的空栏没有文字列，按整版大字格绘制，不生成多余的选字区域。
+function ColumnRules({ page, layout }: { page: number; layout: PageLayout }) {
+  if (columnRules.unruled.some(([start, end]) => page >= start && page <= end)) return null
+  const { cols } = layout.grid ?? grid
+  const full = columnRules.radicalIndexes.some(([start, end]) => page >= start && page <= end)
+  if (!full && !layout.grid) return null
+  const boundaries = full
+    ? Array.from({ length: cols / 2 - 1 }, (_, i) => 2 * (i + 1))
+    : layout.bands.slice(1).map(({ left }) => left + 2)
+  if (!boundaries.length) return null
+  return <svg className="m-column-rules" viewBox={`0 0 ${cols} 1`} preserveAspectRatio="none" aria-hidden="true">
+    <path d={boundaries.map(x => `M${x} 0V1`).join(' ')} />
+  </svg>
+}
+
 // 缩放时只改变纸面上的 CSS 变量，字格与书名框共用同一份逻辑网格。
 const Matrix = memo(function Matrix({ layout, page, ...selection }: { layout: PageLayout; page: number } & SelectionProps) {
   const { cols, rows } = layout.grid ?? grid
@@ -93,7 +109,9 @@ const Matrix = memo(function Matrix({ layout, page, ...selection }: { layout: Pa
     <div className="lines m-lines" data-rhyme={chart} data-rhyme-small={layout.rhyme?.body_font === 'small' || undefined}
       data-extended={layout.grid && ''} style={{ gridTemplateColumns: columns, gridTemplateRows: `repeat(${rows}, var(--guji-unit-v))`,
         '--large-rows': layout.grid?.largeRows ?? 2 } as CSSProperties}>
-      {chart && <RhymeRules page={page} chart={chart} />}
+      {chart && chart !== 'text'
+        ? <RhymeRules page={page} chart={chart} />
+        : <ColumnRules page={page} layout={layout} />}
       <div className="m-content" style={{ gridTemplateColumns: columns }}>
         {layout.bands.map(({ left, items }) => (
           <div key={left} className={chart === 'mixed' && left < 8 ? 'm-band dy-verse' : 'm-band'} data-left={left} style={{ gridColumn: `${left + 1} / span 2`, gridRow: '1 / -1' }}>

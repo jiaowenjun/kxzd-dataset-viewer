@@ -39,10 +39,6 @@
   line-height: calc(var(--guji-unit-v) / 2);
   font-size: min(calc(var(--guji-unit-v) * .48), calc(var(--guji-unit) * .9));
 }
-.m-lines[data-rhyme="text"] .m-band + .m-band,
-.m-lines[data-extended]:not([data-rhyme]) .m-band + .m-band {
-  box-shadow: 1px 0 0 color-mix(in srgb, currentColor 55%, transparent);
-}
 .m-seam {
   position: absolute;
   z-index: 2;
@@ -116,6 +112,7 @@
   font-size: min(calc(var(--dy-w) * .49), calc(var(--dy-h) * .41));
   line-height: 1;
 }
+.m-column-rules,
 .dy-lines {
   width: 100%;
   height: 100%;
@@ -126,6 +123,8 @@
   stroke-opacity: .75;
   pointer-events: none;
 }
+.m-column-rules { stroke-opacity: .55; }
+.m-column-rules path,
 .dy-lines path { vector-effect: non-scaling-stroke; }
 /* 十九列的字面在横向压缩前比格宽，先居中以免挤向右侧邻格。 */
 .m-lines[data-rhyme="chapter"] .m-large:not(.dy-mark, .dy-pair, .dy-note) {

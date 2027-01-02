@@ -33,6 +33,7 @@
       ],
     },
     { "path": "../../dataset-viewer/src/renderer/biansi-outlines.json", "target-membership": [ "KangxiDictionary/resources" ] },
+    { "path": "../../dataset-viewer/src/renderer/column-rules.json", "target-membership": [ "KangxiDictionary/resources" ] },
     { "path": "../../dataset-desktop/src/modelscope.json", "target-membership": [ "KangxiDictionary/resources" ] },
     { "path": "../../dataset-desktop/src/download/legacy/22bfa801e8803ed52211b29144f1f3a7e43387d9.json.gz", "target-membership": [ "KangxiDictionary/resources" ] },
     { "path": "../../dataset-desktop/src/download/legacy/65cc36e1dbf1816e6461b45d113baa788dea309f.json.gz", "target-membership": [ "KangxiDictionary/resources" ] },
