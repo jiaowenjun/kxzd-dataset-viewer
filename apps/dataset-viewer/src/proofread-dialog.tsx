@@ -1,21 +1,22 @@
 import { PencilLine, X } from 'lucide-react'
-import { useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
-import { pageId, type PageDirectory } from './catalog'
-import type { OcrRange } from './ocr-selection'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react'
+import { pageId, type PageDirectory, type PageEntry } from './catalog'
+import { projectSelection, type OcrRange } from './ocr-selection'
 import type { ScanAnnotations } from './scan-annotations'
 import { SelectionCrops } from './selection-crops'
 import type { TocPlace } from './toc'
 import { useSelectionHeadword } from './use-selection-headword'
 import { useUiText } from './ui-locale'
+import { correctionSegment, correctionSelection } from './correction-selection'
+import { loadAnnotations } from './load-annotations'
+import { partRange, wholeMatch, type SearchPart } from './search'
+import { usePageFonts } from './use-page-directory'
 
-async function saveCorrectionRecord(page: number, range: OcrRange, place: TocPlace & { headword?: string }, selectedText: string,
-  markedCellIds: readonly string[], markedSpans: readonly (readonly [number, number])[]) {
+async function saveCorrectionRecord(selection: ReturnType<typeof correctionSelection>, place: TocPlace & { headword?: string }) {
   const response = await fetch(import.meta.env.BASE_URL + '__app/corrections', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      pageId: pageId(page), page,
-      range: { start: range.start, end: range.end, direction: range.direction ?? 'none' },
-      selectedText, markedCellIds, markedSpans,
+      ...selection,
       location: { volume: place.volume ?? '', radical: place.radical ?? '', headword: place.headword ?? '' },
     }),
   })
@@ -26,51 +27,69 @@ type ProofreadProps = {
   scan: RefObject<HTMLElement | null>
   data: ScanAnnotations
   range: OcrRange
+  parts?: SearchPart[]
   missingCoordinates: boolean
   directory: PageDirectory
   place: TocPlace
   onClose: () => void
 }
 
-function markedTextSpans(data: ScanAnnotations, range: OcrRange, markedCellIds: ReadonlySet<string>) {
-  if (!data.ocr) return []
-  const spans: Array<[number, number]> = []
-  for (const id of markedCellIds) {
-    const cell = data.ocr.cells.get(id)
-    if (!cell) continue
-    const start = Math.max(cell.start, range.start) - range.start
-    const end = Math.min(cell.end, range.end) - range.start
-    if (start < end) spans.push([start, end])
-  }
-  return spans.sort((a, b) => a[0] - b[0])
+type ProofPage = Pick<ProofreadProps, 'data' | 'range'> & { scan: ProofreadProps['scan'] | string; entry?: PageEntry }
+
+function PageCrops({ page, location, marked, toggle }: {
+  page: ProofPage; location: TocPlace; marked?: ReadonlySet<string>; toggle: (id: string) => void
+}) {
+  usePageFonts(page.entry)
+  return <SelectionCrops pageId={pageId(page.data.page)} range={page.range}
+    reader={{ data: page.data, scan: page.scan, location }} markedCellIds={marked} onToggleMark={toggle} />
 }
 
-export function ProofreadDialog({ scan, data, range, missingCoordinates, directory, place, onClose }: ProofreadProps) {
+export function ProofreadDialog({ scan, data, range, parts, missingCoordinates, directory, place, onClose }: ProofreadProps) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const headword = useSelectionHeadword(data, range.start, directory)
+  const [loaded, setLoaded] = useState<ProofPage[]>()
+  const [error, setError] = useState<string>()
+  useEffect(() => {
+    if (!parts) return
+    const controller = new AbortController()
+    const { signal } = controller
+    void Promise.all(parts.map(async ({ page }): Promise<ProofPage> => {
+      if (page === data.page) return { data, range, scan }
+      const entry = await directory.lookup(page)
+      const source = entry.original ?? entry.image
+      const { data: other } = await loadAnnotations(entry, path => import.meta.env.BASE_URL + path, signal)
+      const span = other?.ocr && partRange(other.ocr.text, parts, page)
+      if (!source || !other?.layout || other.page !== page || !span || !other.ocr ||
+        !projectSelection(other.ocr, span).polygons.length) throw new Error(`無法核對第 ${page} 頁選區`)
+      return { data: other, range: span, scan: import.meta.env.BASE_URL + source, entry }
+    })).then(result => { if (!signal.aborted) setLoaded(result) })
+      .catch(reason => { if (!signal.aborted) setError(String(reason)) })
+    return () => controller.abort()
+  }, [parts, data, range, scan, directory])
+  const pages = parts ? loaded : [{ data, range, scan }]
+  const headword = useSelectionHeadword(pages?.[0].data, pages?.[0].range.start ?? 0, directory)
   const location = { ...place, headword }
-  const [marked, setMarked] = useState<ReadonlySet<string>>(() => new Set())
+  const [marked, setMarked] = useState(new Map<number, ReadonlySet<string>>())
   const [submitting, setSubmitting] = useState(false)
   const [submitted, setSubmitted] = useState(false)
   const [submitError, setSubmitError] = useState<string>()
   const t = useUiText()
-  const selectedText = data.ocr?.text.slice(range.start, range.end) ?? ''
-  const canSubmit = !!selectedText && !submitting && !submitted
+  const canSubmit = pages?.length && !submitting && !submitted
 
-  const toggleMarked = (id: string) => setMarked(current => {
-    const next = new Set(current)
+  const toggleMarked = (page: number, id: string) => setMarked(current => {
+    const next = new Set(current.get(page))
     if (next.has(id)) next.delete(id)
     else next.add(id)
-    return next
+    return new Map(current).set(page, next)
   })
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!canSubmit) return
+    if (!canSubmit || !pages) return
     setSubmitting(true)
     setSubmitError(undefined)
-    const spans = markedTextSpans(data, range, marked)
-    void saveCorrectionRecord(data.page, range, location, selectedText, [...marked], spans).then(() => {
+    const selection = correctionSelection(pages.map(p =>
+      correctionSegment(p.data, p.range, marked.get(p.data.page) ?? new Set())))
+    void saveCorrectionRecord(selection, location).then(() => {
       setSubmitted(true)
     }).catch(error => {
       const message = error instanceof Error ? error.message : String(error)
@@ -94,12 +113,17 @@ export function ProofreadDialog({ scan, data, range, missingCoordinates, directo
         <header>
           <PencilLine aria-hidden="true" size={17} />
           <h2>{t('勘誤')}</h2>
-          <span>{t(`第 ${data.page} 頁`)}</span>
+          <span>{t(`第 ${parts ? parts[0].page + "–" + parts.at(-1)!.page : data.page} 頁`)}</span>
           <button type="button" aria-label={t('關閉勘誤')} onClick={() => dialog.current?.close()}><X size={18} /></button>
         </header>
         <div className="proof-body">
-          <SelectionCrops pageId={pageId(data.page)} range={range} reader={{ data, scan, location }}
-            markedCellIds={marked} onToggleMark={toggleMarked} />
+          {parts && <p className="proof-whole">{wholeMatch(parts)}</p>}
+          {error ? <p role="alert">{t(error)}</p> : !pages ? <p role="status">{t('正在載入對照圖…')}</p> :
+            pages.map(page => <div key={page.data.page} className={parts && 'proof-segment'}>
+              {parts && <p>{t(`第 ${page.data.page} 頁`)}</p>}
+              <PageCrops page={page} location={location} marked={marked.get(page.data.page)}
+                toggle={id => toggleMarked(page.data.page, id)} />
+            </div>)}
           <form className="proof-controls" onSubmit={submit}>
             {submitError && <p className="proof-submit-error" role="alert">{t(submitError)}</p>}
             <div className="proof-actions">

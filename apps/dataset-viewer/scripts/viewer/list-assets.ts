@@ -13,6 +13,7 @@ import { puaIndex } from '../../src/pua-data.ts'
 import { matchesScan, type ScanAnnotations } from '../../src/scan-annotations.ts'
 
 type Correction = {
+  segments?: unknown[]
   id: string
   location?: { volume?: string; radical?: string; headword?: string }
   page: number
@@ -105,6 +106,8 @@ function buildJobs(site: string, records: Correction[], full: boolean) {
     // 旧字即使不在本页新版分组字体中，也要能以小字刻体显示。
     jobs.corrections.large += original + selectedText
     jobs.corrections.small += original + selectedText
+    // 跨页详情逐页加载标注，单页详情包不能代表整条记录。
+    if (record.segments) continue
     if (!add(jobs.corrections, page, record.id, () => ({ range, expectedText: selectedText }), record)) {
       console.warn('跳过与当前标注不符的勘误选区', page)
     }

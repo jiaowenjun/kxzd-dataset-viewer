@@ -1,18 +1,21 @@
+import type { CrossPageSelection, SearchPart } from './search.ts'
 import type { OcrRange } from './ocr-selection.ts'
 
 export type ReaderSelection = { page: number; range: OcrRange; selectedText: string }
 
-const selectionKeys = ['selectionStart', 'selectionEnd', 'selectionDirection', 'selectionText'] as const
+const selectionKeys = ['selectionStart', 'selectionEnd', 'selectionDirection', 'selectionText', 'selectionParts'] as const
 export const CORRECTION_ID_PARAM = 'correction'
 
-export function readerSelectionHref({ page, range, selectedText }: ReaderSelection, correctionId?: string) {
-  const params = new URLSearchParams({
-    page: String(page),
-    selectionStart: String(range.start),
-    selectionEnd: String(range.end),
-    selectionDirection: range.direction ?? 'none',
-    selectionText: selectedText,
-  })
+export function readerSelectionHref({ page, range, selectedText, segments }: ReaderSelection & { segments?: ReaderSelection[] }, correctionId?: string) {
+  const params = new URLSearchParams({ page: String(page) })
+  if (segments) {
+    params.set('selectionParts', JSON.stringify(segments.map(({ page, selectedText: match, range }) => ({ page, match, range }))))
+  } else {
+    params.set('selectionStart', String(range.start))
+    params.set('selectionEnd', String(range.end))
+    params.set('selectionDirection', range.direction ?? 'none')
+    params.set('selectionText', selectedText)
+  }
   if (correctionId) params.set(CORRECTION_ID_PARAM, correctionId)
   return '?' + params
 }
@@ -67,6 +70,25 @@ export function readReaderSelection(params: URLSearchParams): ReaderSelection | 
     || selectedText?.length !== end - start
     || (direction !== 'forward' && direction !== 'backward' && direction !== 'none')) return null
   return { page, range: { start, end, direction }, selectedText }
+}
+
+export function readCrossPageSelection(params: URLSearchParams): CrossPageSelection | null {
+  const page = readOffset(params.get('page'))
+  const encoded = params.get('selectionParts')
+  if (!page || !encoded || params.has('pua') || params.getAll('selectionParts').length !== 1 ||
+    selectionKeys.some(key => key !== 'selectionParts' && params.has(key))) return null
+  try {
+    const parts: SearchPart[] = JSON.parse(encoded)
+    if (!Array.isArray(parts) || parts.length < 2 || !parts.some(p => p.page === page)
+      || !parts.every((p, i) => Number.isSafeInteger(p.page) && p.page === parts[0].page + i && p.page > 0 && p.page <= 99999
+        && typeof p.match === 'string' && !!p.match.trim()
+        && (p.offset === undefined || (Number.isSafeInteger(p.offset) && p.offset >= 0))
+        && (p.range ? Number.isSafeInteger(p.range.start) && p.range.start >= 0 && p.range.end < 1_000_000
+          && p.range.end === p.range.start + p.match.length
+          && ['forward', 'backward', 'none'].includes(p.range.direction)
+          : !params.has(CORRECTION_ID_PARAM)))) return null
+    return { page, parts }
+  } catch { return null }
 }
 
 export function clearReaderSelection(params: URLSearchParams) {

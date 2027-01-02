@@ -15,10 +15,27 @@ nonisolated struct ReaderLink: Equatable, Sendable {
         }
     }
 
+    init?(page: Int, parts: [SearchPart], correction: String?) {
+        guard parts.count > 1, let first = parts.first, (1...99999).contains(first.page),
+              parts.enumerated().allSatisfy({ i, part in
+                  guard part.page == first.page + i, part.page <= 99999,
+                        !SearchText.compact(part.match).isEmpty else { return false }
+                  if let range = part.range { return range.selection?.range.length == part.match.utf16.count }
+                  return correction == nil
+              }) else { return nil }
+        guard let index = parts.firstIndex(where: { $0.page == page }) else { return nil }
+        self.page = page
+        self.correction = correction
+        target = .search(.crossPage(parts: parts, index: index))
+    }
+
     var url: URL {
         var parts = URLComponents(string: Self.site)!
         var items = [URLQueryItem(name: "page", value: String(page))]
-        if case let .text(selection, expected) = target {
+        if case let .search(.crossPage(segments, _)) = target, let encoded = try? JSONEncoder().encode(segments) {
+            items.append(.init(name: "selectionParts", value: String(decoding: encoded, as: UTF8.self)))
+            if let correction { items.append(.init(name: "correction", value: correction)) }
+        } else if case let .text(selection, expected) = target {
             items += [
                 .init(name: "selectionStart", value: String(selection.range.location)),
                 .init(name: "selectionEnd", value: String(NSMaxRange(selection.range))),
@@ -60,6 +77,13 @@ nonisolated struct ReaderLink: Equatable, Sendable {
             return Int(raw)
         }
         guard let page = number("page"), (1...99999).contains(page) else { return nil }
+        if let encoded = fields["selectionParts"] {
+            guard fields["pua"] == nil, !fields.keys.contains(where: { $0.hasPrefix("selection") && $0 != "selectionParts" }),
+                  let parts = try? JSONDecoder().decode([SearchPart].self, from: Data(encoded.utf8)),
+                  let link = Self(page: page, parts: parts, correction: fields["correction"]) else { return nil }
+            self = link
+            return
+        }
         self.page = page
         if fields.keys.contains(where: { $0.hasPrefix("selection") }) {
             guard let a = number("selectionStart"), let b = number("selectionEnd"), b > a,

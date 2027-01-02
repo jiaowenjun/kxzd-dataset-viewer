@@ -77,7 +77,7 @@ export function rebaseCorrection<T extends Selection>(record: T, before: OcrText
   return rebased
 }
 
-function readPage(dir: string, record: CorrectionRecord) {
+function readPage(dir: string, record: Pick<CorrectionRecord, 'page' | 'pageId'>) {
   const file = join(dir, `${record.pageId}.json.gz`)
   const annotation = parseAnnotations(JSON.parse(gunzipSync(readFileSync(file)).toString('utf8')), record.page)
   if (!annotation.ocr) throw new Error(`没有可用 OCR：${file}`)
@@ -96,11 +96,16 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
   }
   const records = collection.records.map((record: CorrectionRecord) => {
     try {
-      if (pageId(record.page) !== record.pageId) throw new Error('勘误记录的页面 ID 与页码不一致')
-      const before = readPage(beforeDir, record)
-      const after = readPage(afterDir, record)
-      if (before.sha256 !== after.sha256) throw new Error('新旧标注使用不同的扫描图')
-      return rebaseCorrection(record, before.ocr, after.ocr)
+      function migrate<T extends Selection & { page: number; pageId: string }>(part: T) {
+        if (pageId(part.page) !== part.pageId) throw new Error('勘误记录的页面 ID 与页码不一致')
+        const before = readPage(beforeDir, part)
+        const after = readPage(afterDir, part)
+        if (before.sha256 !== after.sha256) throw new Error('新旧标注使用不同的扫描图')
+        return rebaseCorrection(part, before.ocr, after.ocr)
+      }
+      if (!record.segments) return migrate(record)
+      const segments = record.segments.map(part => ({ ...migrate(part), original: part.original ?? part.selectedText }))
+      return { ...record, segments, range: segments[0].range, selectedText: segments.map(s => s.selectedText).join('') }
     } catch (error) {
       throw new Error(`第 ${record.page} 页 ${record.id} 迁移失败`, { cause: error })
     }

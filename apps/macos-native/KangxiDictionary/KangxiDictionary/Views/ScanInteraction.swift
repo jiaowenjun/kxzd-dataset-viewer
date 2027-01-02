@@ -97,6 +97,12 @@ struct ScanInteraction: NSViewRepresentable {
         override func mouseUp(with event: NSEvent) {
             defer { stopTracking() }
             guard let interaction, let gesture else { return }
+            if !moved, event.clickCount == 1, event.modifierFlags.intersection([.option, .shift]).isEmpty,
+               interaction.selection.crossPage != nil,
+               let cell = hit(previous), interaction.selection.mark(at: cell) != nil {
+                interaction.selection.popUpMenu(in: self, at: event)
+                return
+            }
             switch gesture {
             case .pendingClick(let caret):
                 interaction.selection.set(caret, from: interaction.side)

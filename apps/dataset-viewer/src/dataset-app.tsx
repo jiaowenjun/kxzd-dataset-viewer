@@ -7,7 +7,7 @@ import { loadDirectory, usePageEntry, usePageFonts, useWarmFonts } from './use-p
 import { widePaneLimits } from './ocr-paper'
 import { OutlineControls, ScanView, SplitButton, useScanAnnotations, type ScanLocation } from './scan-layers'
 import { SearchMenu } from './search-menu'
-import { currentHit, hitLocation, neighborHits, type SearchHit } from './search'
+import { compactText, currentHit, hitLocation, neighborHits, onSelectionPage, wholeMatch, type SearchHit } from './search'
 import { useBookSearch } from './use-book-search'
 import { toc as bookToc } from 'virtual:kxzd/toc-data'
 import { tocForDirectory, tocPlace } from './toc'
@@ -18,7 +18,7 @@ import { nextOpenMenu, type ToolbarMenu } from './use-toolbar-menu'
 import { useScanZoom } from './use-scan-view'
 import { turnButton } from './page-turn'
 import { watchReadingControls } from './reading-controls'
-import { clearReaderSelection, CORRECTION_ID_PARAM, correctionsHref, readReaderSelection } from './reader-selection'
+import { clearReaderSelection, CORRECTION_ID_PARAM, correctionsHref, readCrossPageSelection, readReaderSelection } from './reader-selection'
 import {
   createOcrStateMessage, createOutlineStateMessage, initialOcrPanel, PREVIEW_OUTLINE_MODES, readOcrRequest,
   readOutlineRequest, selectOcrMode, usesDesktopPageLoading, type PreviewOutlineMode,
@@ -104,13 +104,19 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
   const locale = useUiLocale()
   const [index, setIndex] = useState<PageDirectory | null>(null)
   const [loadError, setLoadError] = useState('')
-  const [linkedSelection] = useState(() => mode === 'web' ? readReaderSelection(new URLSearchParams(location.search)) : null)
+  const [linkedSelection] = useState(() => {
+    if (mode === 'preview') return null
+    const params = new URLSearchParams(location.search)
+    return params.has('selectionParts') ? readCrossPageSelection(params) : readReaderSelection(params)
+  })
   const [linkedPua] = useState(() => mode === 'web' ? readPuaReaderLink(new URLSearchParams(location.search)) : undefined)
   const [correctionId, setCorrectionId] = useState(() => linkedSelection
     ? new URLSearchParams(location.search).get(CORRECTION_ID_PARAM) : null)
   const [puaId, setPuaId] = useState(() => linkedPua?.occurrenceId)
   const [targetPage, setPageNo] = useState(() => linkedSelection?.page ?? linkedPua?.page ?? (preview ? FIRST_READING_PAGE : initialPage()))
-  const returnToCorrection = correctionId && linkedSelection?.page === targetPage ? correctionsHref(correctionId) : undefined
+  const inCorrection = linkedSelection && ('parts' in linkedSelection
+    ? linkedSelection.parts.some(p => p.page === targetPage) : linkedSelection.page === targetPage)
+  const returnToCorrection = correctionId && inCorrection ? correctionsHref(correctionId) : undefined
   const returnToPua = puaId && linkedPua?.page === targetPage ? puaHref(undefined, puaId) : undefined
   // 悬停「线框」菜单里某一勾选行时的预览：只画这一行的线框，其余暂时隐藏（分项一行是它自己，组名一行是整组）。
   const [previewLayers, setPreviewLayers] = useState<readonly OutlineLayer[] | null>(null)
@@ -133,9 +139,11 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
   const [jumpOpen, setJumpOpen] = useState(false)
   const jumpInput = useRef<HTMLInputElement>(null)
   const [pageInput, setPageInput] = useState('')
-  // 目标页的正文就绪后恢复勘误选区、生僻字目标字格或搜索命中，用掉即清。
+  // 目标页的正文就绪后恢复选区。跨页命中在连续翻页时保留。
   const [locate, setLocate] = useState<ScanLocation | null>(linkedSelection ?? (linkedPua
     ? { page: linkedPua.page, glyphId: linkedPua.occurrenceId } : null))
+  const linkedPartsActive = linkedSelection && 'parts' in linkedSelection && locate && 'parts' in locate
+    && locate.parts === linkedSelection.parts
   const located = useCallback(() => setLocate(null), [])
   const shell = useRef<HTMLElement>(null)
   useSystemTheme()
@@ -232,7 +240,8 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
     }
     if (index.version || mode === 'web') {
       const url = new URL(location.href)
-      if (mode === 'web' && url.searchParams.get('page') !== String(pageNo)) {
+      if (mode !== 'preview' && !linkedPartsActive &&
+        (url.searchParams.get('page') !== String(pageNo) || url.searchParams.has('selectionParts'))) {
         clearReaderSelection(url.searchParams)
         setCorrectionId(null)
         url.searchParams.delete(PUA_ID_PARAM)
@@ -244,7 +253,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
     if (index.version) {
       document.title = t(`康熙字典 · 第 ${pageNo} 頁 · 數據集 v${index.version}`)
     }
-  }, [pageNo, index, preview, mode, locale, t])
+  }, [pageNo, index, preview, mode, locale, t, linkedPartsActive])
 
   // 离开目标页后这项就作废：那一页没有可用正文时它一直没被用掉，不该等到日后再翻回来才生效。
   useEffect(() => { if (locate && locate.page !== targetPage) setLocate(null) }, [locate, targetPage])
@@ -253,6 +262,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
     const target = direction < 0 ? previous : next
     if (target) {
       setPageInput('')
+      setLocate(current => current && 'parts' in current ? onSelectionPage(current, target) : null)
       setPageNo(target)
     }
   }, [next, previous])
@@ -303,9 +313,13 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
     setOpenMenu(current => nextOpenMenu(current, menu, open))
     if (open) setControl(true)
   }
+  const changeQuery = (text: string) => {
+    if (locate && 'parts' in locate && compactText(text) !== wholeMatch(locate.parts)) setLocate(null)
+    setSearchQuery(text)
+  }
   const searchSelection = (text: string) => {
     setImmersive(false)
-    setSearchQuery(text)
+    changeQuery(text)
     menuChanged('search')(true)
   }
   // 搜索结果的前后按钮（顶栏中间），按目标页算：连点两下时第一页还没到，也从要去的那一页接着数。
@@ -384,7 +398,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
             <ReaderNavigation mode={mode} pageNo={pageNo} />
             <TocMenu toc={toc} available={available} page={pageNo} open={openMenu === 'toc'} onOpenChange={menuChanged('toc')} onSelect={setPageNo} />
             <SearchMenu search={search} toc={toc} open={openMenu === 'search'} onOpenChange={menuChanged('search')}
-              query={searchQuery} onQueryChange={setSearchQuery} current={searchCurrent} onSelect={chooseHit} />
+              query={searchQuery} onQueryChange={changeQuery} current={searchCurrent} onSelect={chooseHit} />
           </TopBar>
           {/* 中间一栏：有搜索结果时是「上一条／下一条」搜索结果的前后按钮，与两侧翻页键同向（page-turn.ts）——往左是书序靠后的一条，
               往右是靠前的一条；来自勘误或生僻字详情时返回入口跟在后面。没有搜索结果时只剩返回入口，单独一颗圆钮；都没有时这一栏不出现。 */}

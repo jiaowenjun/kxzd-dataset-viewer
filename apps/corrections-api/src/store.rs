@@ -13,6 +13,20 @@ pub struct CorrectionRange {
     pub direction: String,
 }
 
+/// Ranges and spans are local to each page. The record's range anchors the first page.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CorrectionSegment {
+    pub page_id: String,
+    pub page: u32,
+    pub range: CorrectionRange,
+    pub selected_text: String,
+    pub marked_cell_ids: Vec<String>,
+    pub marked_spans: Vec<[usize; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original: Option<String>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct CorrectionLocation {
@@ -39,6 +53,8 @@ pub struct CorrectionRecord {
     pub selected_text: String,
     pub marked_cell_ids: Vec<String>,
     pub marked_spans: Vec<[usize; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub segments: Option<Vec<CorrectionSegment>>,
     pub location: CorrectionLocation,
     pub original: String,
     pub status: CorrectionStatus,
@@ -64,6 +80,7 @@ pub struct NewCorrection {
     pub selected_text: String,
     pub marked_cell_ids: Vec<String>,
     pub marked_spans: Vec<[usize; 2]>,
+    pub segments: Option<Vec<CorrectionSegment>>,
     pub location: CorrectionLocation,
 }
 
@@ -128,6 +145,7 @@ impl CorrectionStore {
             selected_text: input.selected_text,
             marked_cell_ids: input.marked_cell_ids,
             marked_spans: input.marked_spans,
+            segments: input.segments,
             location: input.location,
             status: CorrectionStatus::Unresolved,
             submitted_at: now_string(),
@@ -199,31 +217,103 @@ impl CorrectionStore {
 }
 
 fn validate_input(input: &NewCorrection) -> Result<(), String> {
-    let expected = format!("kwyd-{:05}", input.page);
-    if input.page == 0 || input.page > 99_999 || input.page_id != expected {
+    let mut marked = HashSet::new();
+    if input
+        .marked_cell_ids
+        .iter()
+        .any(|id| id.trim().is_empty() || !marked.insert(id))
+    {
+        return Err("markedCellIds 不能包含空 ID 或重复 ID".into());
+    }
+    let Some(parts) = &input.segments else {
+        return validate_page(
+            input.page,
+            &input.page_id,
+            &input.range,
+            &input.selected_text,
+            &input.marked_spans,
+        );
+    };
+    if parts.len() < 2
+        || parts[0].page != input.page
+        || parts[0].page_id != input.page_id
+        || parts[0].range != input.range
+    {
+        return Err("跨页记录需包含至少两页，且起始位置必须与首段一致".into());
+    }
+    let mut text = String::new();
+    let mut ids = Vec::new();
+    let mut spans = Vec::new();
+    let mut offset = 0;
+    for (i, part) in parts.iter().enumerate() {
+        validate_page(
+            part.page,
+            &part.page_id,
+            &part.range,
+            &part.selected_text,
+            &part.marked_spans,
+        )?;
+        if (i > 0 && part.page != parts[i - 1].page + 1) || part.original.is_some() {
+            return Err("选区页码必须连续，新记录不能指定修订前原文".into());
+        }
+        if part.range.end >= 1_000_000
+            || part
+                .selected_text
+                .trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
+                .is_empty()
+        {
+            return Err("跨页选区必须包含有效的页内文字".into());
+        }
+        for id in &part.marked_cell_ids {
+            if let Some((number, _)) = id.strip_prefix("cell-p").and_then(|s| s.split_once('-')) {
+                if number.parse::<u32>().ok() != Some(part.page) {
+                    return Err("跨页标记字格的页码与所在分段不符".into());
+                }
+            }
+        }
+        text.push_str(&part.selected_text);
+        ids.extend_from_slice(&part.marked_cell_ids);
+        spans.extend(
+            part.marked_spans
+                .iter()
+                .map(|[a, b]| [offset + a, offset + b]),
+        );
+        offset += part.range.end - part.range.start;
+    }
+    if text != input.selected_text || ids != input.marked_cell_ids || spans != input.marked_spans {
+        return Err("跨页选文和标记必须与分段拼接结果一致".into());
+    }
+    Ok(())
+}
+
+fn validate_page(
+    page: u32,
+    page_id: &str,
+    range: &CorrectionRange,
+    text: &str,
+    spans: &[[usize; 2]],
+) -> Result<(), String> {
+    let expected = format!("kwyd-{page:05}");
+    if page == 0 || page > 99_999 || page_id != expected {
         return Err("pageId 必须与 page 一致，格式为 kwyd-xxxxx".into());
     }
-    if input.range.start >= input.range.end {
+    if range.start >= range.end {
         return Err("range 必须是非空的半开区间".into());
     }
-    if input.range.end - input.range.start != input.selected_text.encode_utf16().count() {
+    if range.end - range.start != text.encode_utf16().count() {
         return Err("range 长度必须与 selectedText 的 UTF-16 长度一致".into());
     }
-    if !matches!(
-        input.range.direction.as_str(),
-        "forward" | "backward" | "none"
-    ) {
+    if !matches!(range.direction.as_str(), "forward" | "backward" | "none") {
         return Err("range.direction 无效".into());
     }
-    if input.selected_text.is_empty() {
+    if text.is_empty() {
         return Err("selectedText 不能为空".into());
     }
     {
-        let spans = &input.marked_spans;
         let mut previous_end = 0;
         let mut boundaries = HashSet::from([0]);
         let mut offset = 0;
-        for character in input.selected_text.chars() {
+        for character in text.chars() {
             offset += character.len_utf16();
             boundaries.insert(offset);
         }
@@ -238,14 +328,6 @@ fn validate_input(input: &NewCorrection) -> Result<(), String> {
             }
             previous_end = *end;
         }
-    }
-    let mut marked = HashSet::new();
-    if input
-        .marked_cell_ids
-        .iter()
-        .any(|id| id.trim().is_empty() || !marked.insert(id))
-    {
-        return Err("markedCellIds 不能包含空 ID 或重复 ID".into());
     }
     Ok(())
 }
@@ -270,6 +352,7 @@ mod tests {
             selected_text: "一".into(),
             marked_cell_ids: Vec::new(),
             marked_spans: Vec::new(),
+            segments: None,
             location: CorrectionLocation {
                 volume: "子集上".into(),
                 radical: "一部".into(),

@@ -535,6 +535,10 @@ textarea.ocr-text { max-width: var(--ocr-text-max, none); }
   border-top: 1px solid var(--dataset-glass-border);
   margin-top: 8px; padding-top: 10px; user-select: none; -webkit-user-select: none;
 }
+.proof-panel .proof-whole { margin: 0; font-size: 17px; color: var(--dataset-ink); overflow-wrap: anywhere; }
+.proof-segment { --crop-max-height: max(100px, (100dvh - 330px) / 2); }
+.proof-segment > p { margin-bottom: 6px; }
+.proof-segment + .proof-segment { border-top: 1px solid var(--dataset-glass-border); margin-top: 14px; }
 .proof-controls { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .proof-actions { display: flex; gap: 8px; }
 .proof-actions button {

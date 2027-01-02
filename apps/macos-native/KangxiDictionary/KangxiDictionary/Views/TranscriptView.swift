@@ -102,8 +102,12 @@ struct TranscriptView: NSViewRepresentable {
             if let pendingMark, self.session === session, selectedRange().length == 0 {
                 setSelectedRange(pendingMark)
             }
+            let showMenu = pendingMark != nil && session.crossPage != nil && pendingMark == selectedRange()
             pendingMark = nil
-            if self.session === session { publish(dragging: false) }
+            if self.session === session {
+                publish(dragging: false)
+                if showMenu { session.popUpMenu(in: self, at: event) }
+            }
             tracking = nil
         }
 

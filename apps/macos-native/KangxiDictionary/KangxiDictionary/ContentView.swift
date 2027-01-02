@@ -94,6 +94,8 @@ struct ContentView: View {
             .onChange(of: downloads.change?.id) { reloadInstalled() }
             .onChange(of: corrections.selected?.id) { showDetail() }
             .onChange(of: reading?.page) {
+                if let page = reading?.page, case let .search(destination) = returnLink?.target,
+                   destination.onPage(page) != nil { return }
                 if returnLink?.page != reading?.page { returnLink = nil }
             }
             .sheet(item: $proof, onDismiss: {
@@ -365,7 +367,7 @@ struct ContentView: View {
             }
             .overlay(alignment: .bottom) {
                 if !isLoading, let position = Binding($reading) {
-                    PageControls(position: position, fullScreen: windowFullScreen, requestingPage: $requestingPage) { readerFocused = true }
+                    PageControls(position: position, fullScreen: windowFullScreen, requestingPage: $requestingPage, selection: selection) { readerFocused = true }
                         .id(dataset?.id)
                 }
             }
@@ -404,7 +406,12 @@ struct ContentView: View {
                 guard !Task.isCancelled, active, id == displayedPageID, !search.presented, proof == nil else { return }
                 AccessibilityNotification.Announcement(subtitle + "，" + preferences.mode.title).post()
             }
-            .onChange(of: search.term) { reading?.cancelSearchRequest() }
+            .onChange(of: search.term) {
+                reading?.cancelSearchRequest()
+                if let text = selection.crossPage?.wholeText, SearchText.compact(text) != search.term {
+                    selection.clear()
+                }
+            }
     }
 
     private func chooseHit(_ hit: SearchHit) {
@@ -448,7 +455,7 @@ struct ContentView: View {
                 page: position.page, location: subtitle, scan: position.scan, settings: $scanSettings, outlines: $outlines,
                 preferences: $preferences, selection: selection,
                 searchNavigation: !search.results.hits.isEmpty || returnLink != nil,
-                turn: { reading?.turn($0) }, fullScreen: fullScreen == true,
+                turn: { reading?.turn($0, continuing: selection.crossPage) }, fullScreen: fullScreen == true,
                 bookmarkRoot: OfflineReadingProgress.bookmarkRoot(for: position, local: offline),
                 focusReader: { readerFocused = true },
                 retry: { reading?.retry() }
@@ -471,7 +478,7 @@ struct ContentView: View {
                 guard let direction = PageTurn(key: event.key, modifiers: event.modifiers) else {
                     return .ignored
                 }
-                reading?.turn(direction)
+                reading?.turn(direction, continuing: selection.crossPage)
                 return .handled
             }
         }
@@ -511,13 +518,13 @@ struct ContentView: View {
             session.onSearch = { [weak search] text in search?.open(text: text) }
             session.pageNumber = request.page
             if !ReaderSample.active, loaded.image != nil, let doc = loaded.document, doc.layout != nil {
-                session.onProofread = { range in
+                session.onProofread = { [weak session] range in
                     let path = ContentsNode.path(for: request.page, in: roots)
                     let place = CorrectionLocation(volume: path.first { $0.level == .volume }?.title ?? doc.layout?.register.volume ?? "",
                                                    radical: path.first { $0.level == .radical }?.title ?? doc.layout?.register.radical ?? "")
                     if let input = CorrectionRecord(page: request.page, selection: range, document: doc,
                                                     marked: [], location: place) {
-                        proof = CorrectionRequest(book: book, record: input, loaded: loaded)
+                        proof = CorrectionRequest(book: book, record: input, loaded: loaded, crossPage: session?.crossPage)
                     }
                 }
             }
@@ -620,7 +627,7 @@ struct ContentView: View {
             guard reading.neighbor(direction) != nil else { return nil }
             return {
                 search.presented = false
-                self.reading?.turn(direction)
+                self.reading?.turn(direction, continuing: selection.crossPage)
                 readerFocused = true
             }
         }

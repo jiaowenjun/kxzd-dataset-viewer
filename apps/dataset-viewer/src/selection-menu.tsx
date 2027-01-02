@@ -33,6 +33,7 @@ async function copyText(text: string) {
 }
 
 type SelectionOverlayProps = {
+  whole?: string
   menuOpen: boolean
   touch: boolean
   pane: RefObject<HTMLElement | null>
@@ -44,7 +45,7 @@ type SelectionOverlayProps = {
   onProofread?: () => void
 }
 
-export function SelectionOverlay({ menuOpen, touch, pane, ocr, range, caret, onClose, onSearch, onProofread }: SelectionOverlayProps) {
+export function SelectionOverlay({ menuOpen, touch, pane, ocr, range, whole, caret, onClose, onSearch, onProofread }: SelectionOverlayProps) {
   const menu = useRef<HTMLDivElement>(null)
   const handles = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState<ReturnType<typeof visibleMenuPosition>>(null)
@@ -54,9 +55,10 @@ export function SelectionOverlay({ menuOpen, touch, pane, ocr, range, caret, onC
     const toolbar = menu.current
     const viewport = window.visualViewport
     const host = pane.current
-    const area = host?.querySelector<HTMLElement>(caret ? 'textarea' : '.ocr-render')
+    const scan = host?.classList.contains('scan-pane')
+    const area = scan ? host : host?.querySelector<HTMLElement>(caret ? 'textarea' : '.ocr-render')
     if (!host || !area) return
-    const cells = caret ? [] : [...area.querySelectorAll<HTMLElement>('[data-cell-id][data-selected]')]
+    const cells = caret ? [] : [...area.querySelectorAll<HTMLElement>(scan ? '.ocr-highlight polygon' : '[data-cell-id][data-selected]')]
     if (touch) {
       const order = (cell: HTMLElement) => ocr.cells.get(cell.dataset.cellId!)!.start
       cells.sort((a, b) => order(a) - order(b))
@@ -110,12 +112,12 @@ export function SelectionOverlay({ menuOpen, touch, pane, ocr, range, caret, onC
       <span data-handle="start" />
       <span data-handle="end" />
     </div>}
-    {menuOpen && <SelectionMenu {...{ menu, position, orientation, ocr, range, onClose, onSearch, onProofread }} />}
+    {menuOpen && <SelectionMenu {...{ menu, position, orientation, ocr, range, whole, onClose, onSearch, onProofread }} />}
   </>
 }
 
-function SelectionMenu({ menu, position, orientation, ocr, range, onClose, onSearch, onProofread }:
-  Pick<SelectionOverlayProps, 'ocr' | 'range' | 'onClose' | 'onSearch' | 'onProofread'> & {
+function SelectionMenu({ menu, position, orientation, ocr, range, whole, onClose, onSearch, onProofread }:
+  Pick<SelectionOverlayProps, 'whole' | 'ocr' | 'range' | 'onClose' | 'onSearch' | 'onProofread'> & {
     menu: RefObject<HTMLDivElement | null>
     position: ReturnType<typeof visibleMenuPosition>
     orientation: 'horizontal' | 'vertical'
@@ -125,7 +127,7 @@ function SelectionMenu({ menu, position, orientation, ocr, range, onClose, onSea
 
   useLayoutEffect(() => attachSelectionMenuTouch(menu.current!), [menu])
 
-  const text = selectionText(ocr, range)
+  const text = whole ? { copy: whole, search: whole } : selectionText(ocr, range)
   const copy = async () => {
     if (await copyText(text.copy)) onClose()
     else setCopyFailed(true)

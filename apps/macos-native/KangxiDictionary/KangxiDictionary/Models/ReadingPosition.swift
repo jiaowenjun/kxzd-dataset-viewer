@@ -54,8 +54,14 @@ nonisolated struct ReadingPosition {
         dataset.neighbor(of: target, toward: direction)
     }
 
-    mutating func turn(_ direction: PageTurn) {
-        if let number = neighbor(direction) { navigate(to: number) }
+    mutating func turn(_ direction: PageTurn, continuing visible: SearchDestination? = nil) {
+        guard let number = neighbor(direction) else { return }
+        // 连点时跟随尚未交付的目标，离开命中范围后不再沿用旧页的选区。
+        let active: SearchDestination?
+        if case .search(let pending) = request?.selectionTarget { active = pending }
+        else { active = request == nil ? visible : nil }
+        navigate(to: number)
+        if let next = active?.onPage(number) { request?.selectionTarget = .search(next) }
     }
 
     mutating func jump(_ input: String) throws(PageInputError) {

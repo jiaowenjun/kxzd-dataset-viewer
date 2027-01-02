@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent,
 import { Button } from '@/components/ui/button'
 import { ButtonGroup, ButtonGroupSeparator } from '@/components/ui/button-group'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import type { CorrectionSegment } from './correction-selection'
 import { pageId } from './catalog'
 import { useHomeTheme } from './home-page'
 import { CORRECTION_ID_PARAM, correctionsHref, defaultCorrectionOrder, readerSelectionHref, readCorrectionFilters, type CorrectionFilters, type CorrectionSort } from './reader-selection'
@@ -31,6 +32,7 @@ export type CorrectionRecord = {
   page: number
   range: CorrectionRange
   selectedText: string
+  segments?: CorrectionSegment[]
   markedCellIds: string[]
   markedSpans: Array<[number, number]>
   location: CorrectionLocation
@@ -38,6 +40,10 @@ export type CorrectionRecord = {
   status: CorrectionStatus
   submittedAt: string
   resolvedAt?: string
+}
+
+function correctionPages(record: CorrectionRecord) {
+  return record.segments ? record.page + '–' + record.segments.at(-1)!.page : String(record.page)
 }
 
 type CorrectionCollectionResponse = {
@@ -192,7 +198,7 @@ export function visibleCorrections(records: readonly CorrectionRecord[], { statu
   return records.filter(record => {
     if (status !== 'all' && record.status !== status) return false
     if (!needle) return true
-    const haystack = [record.original, record.selectedText, String(record.page), record.pageId,
+    const haystack = [record.original, record.selectedText, String(record.page), record.pageId, ...(record.segments?.map(s => s.pageId) ?? []),
       record.location.volume, record.location.radical, record.location.headword]
       .join('').replace(/\s+/g, '').toLowerCase()
     return haystack.includes(needle)
@@ -225,7 +231,7 @@ function CorrectionRow({ record, onOpen }: {
           <StatusBadge status={record.status} iconOnly />
         </span>
         <span className="correction-row__meta">
-          <span>{t(`${record.page} 頁`)}</span>
+          <span>{t(`${correctionPages(record)} 頁`)}</span>
           <span className="correction-row__date">
             {formatCorrectionDate(correctionLastModifiedAt(record))}
           </span>
@@ -255,14 +261,22 @@ function CorrectionDialog({ record, onClose }: {
         <header>
           <PencilLine aria-hidden="true" size={17} />
           <h2>{t('勘誤詳情')}</h2>
-          <span>{t(`第 ${record.page} 頁`)}</span>
+          <span>{t(`第 ${correctionPages(record)} 頁`)}</span>
           <StatusBadge status={record.status} />
           <button type="button" aria-label={t('關閉勘誤詳情')} onClick={() => dialog.current?.close()}><X size={18} /></button>
         </header>
         <div className="proof-body">
           {pageId(record.page) !== record.pageId
             ? <p role="alert">{t('無法還原選區：勘誤紀錄的頁面 ID 與頁碼不一致')}</p>
-            : <SelectionCrops detailId={record.id} pageId={record.pageId} range={record.range} expectedText={record.selectedText}
+            : record.segments ? <>
+              <p className="proof-whole">{record.selectedText}</p>
+              {record.segments.map(part => <div key={part.page} className="proof-segment">
+                <p>{t(`第 ${part.page} 頁`)}</p>
+                <SelectionCrops pageId={part.pageId} range={part.range} expectedText={part.selectedText}
+                  markedCellIds={part.markedCellIds} showCaptions
+                  originalText={record.status === 'resolved' ? part.original ?? part.selectedText : undefined} />
+              </div>)}
+            </> : <SelectionCrops detailId={record.id} pageId={record.pageId} range={record.range} expectedText={record.selectedText}
                 markedCellIds={record.markedCellIds} showCaptions
                 originalText={record.status === 'resolved' ? record.original : undefined} />}
           <div className="proof-controls">

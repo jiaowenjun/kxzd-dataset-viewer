@@ -10,7 +10,7 @@ nonisolated struct CorrectionLocation: Codable, Sendable, Equatable {
     var verticalLabel: String { parts.joined(separator: "·") }
 }
 
-nonisolated struct CorrectionRange: Codable, Sendable {
+nonisolated struct CorrectionRange: Codable, Sendable, Equatable {
     let start: Int
     let end: Int
     let direction: String
@@ -22,15 +22,26 @@ nonisolated struct CorrectionRange: Codable, Sendable {
     }
 }
 
-/// POST 和公开列表使用同样的扁平字段。可选的服务端字段在新建提交中省略。
-nonisolated struct CorrectionRecord: Codable, Sendable {
-    var id: String?
+nonisolated struct CorrectionSegment: Codable, Sendable {
     let pageId: String
     let page: Int
     let range: CorrectionRange
     let selectedText: String
     let markedCellIds: [String]
     let markedSpans: [[Int]]
+    var original: String?
+}
+
+/// 单页记录保持原格式。跨页记录的顶层位置指向首页，选文和标记覆盖整条命中。
+nonisolated struct CorrectionRecord: Codable, Sendable {
+    var id: String?
+    let pageId: String
+    let page: Int
+    let range: CorrectionRange
+    var selectedText: String
+    var markedCellIds: [String]
+    var markedSpans: [[Int]]
+    var segments: [CorrectionSegment]?
     var location: CorrectionLocation
     var original: String?
     var status: String?
@@ -39,7 +50,36 @@ nonisolated struct CorrectionRecord: Codable, Sendable {
 
     static func identifier(_ page: Int) -> String { String(format: "kwyd-%05lld", Int64(page)) }
 
+    var pageLabel: String { segments?.last.map { "\(page)–\($0.page)" } ?? String(page) }
+
+    var segment: CorrectionSegment {
+        CorrectionSegment(pageId: pageId, page: page, range: range, selectedText: selectedText,
+                          markedCellIds: markedCellIds, markedSpans: markedSpans, original: original)
+    }
+
+    static func joining(_ pages: [Self]) -> Self? {
+        guard var result = pages.first else { return nil }
+        if pages.count == 1 { return result }
+        result.segments = pages.map(\.segment)
+        result.selectedText = pages.map(\.selectedText).joined()
+        result.markedCellIds = pages.flatMap(\.markedCellIds)
+        var offset = 0
+        result.markedSpans = pages.flatMap { page in
+            defer { offset += page.selectedText.utf16.count }
+            return page.markedSpans.map { $0.map { $0 + offset } }
+        }
+        return result.link == nil ? nil : result
+    }
+
     var link: ReaderLink? {
+        if let segments {
+            guard segments.count > 1, let first = segments.first, first.page == page,
+                  first.pageId == pageId, first.range == range,
+                  segments.map(\.selectedText).joined().utf16.elementsEqual(selectedText.utf16),
+                  segments.allSatisfy({ $0.pageId == Self.identifier($0.page) }) else { return nil }
+            let parts = segments.map { SearchPart(page: $0.page, match: $0.selectedText, range: $0.range) }
+            return ReaderLink(page: page, parts: parts, correction: id)
+        }
         guard page > 0, page <= 99999, pageId == Self.identifier(page), let selection = range.selection,
               selection.range.length == selectedText.utf16.count else { return nil }
         return ReaderLink(page: page, selection: selection, text: selectedText, correction: id)
@@ -77,7 +117,7 @@ nonisolated struct CorrectionRecord: Codable, Sendable {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         return records.filter { record in
             guard status.isEmpty || status == record.status else { return false }
-            return needle.isEmpty || [record.selectedText, record.original ?? "", record.pageId, String(record.page),
+            return needle.isEmpty || [record.selectedText, record.original ?? "", record.pageId, record.pageLabel,
                                       record.location.label].joined(separator: " ").localizedCaseInsensitiveContains(needle)
         }.sorted {
             let a = $0.resolvedAt ?? $0.submittedAt ?? ""

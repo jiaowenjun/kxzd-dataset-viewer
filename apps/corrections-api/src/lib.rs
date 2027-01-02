@@ -138,6 +138,64 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn cross_page_submission_round_trips_beside_legacy_records() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("records.json");
+        let store = CorrectionStore::load(path.clone()).unwrap();
+        store
+            .create(serde_json::from_value(input()).unwrap())
+            .unwrap();
+        let app = router(Arc::new(CorrectionStore::load(path.clone()).unwrap()), None);
+        let uri = "/__app/corrections";
+        let record = json!({
+            "page":1180, "pageId":"kwyd-01180",
+            "range":{"start":401,"end":404,"direction":"forward"},
+            "selectedText":"吳越春秋", "markedCellIds":["cell-p1180-b7-l1-run-0-g23","cell-p1181-b0-l0-run-0-g0"], "markedSpans":[[2,3],[3,4]],
+            "location":{"volume":"丑集下","radical":"大部","headword":"夷"},
+            "segments":[
+                {"page":1180,"pageId":"kwyd-01180","range":{"start":401,"end":404,"direction":"forward"},
+                 "selectedText":"吳越春","markedCellIds":["cell-p1180-b7-l1-run-0-g23"],"markedSpans":[[2,3]]},
+                {"page":1181,"pageId":"kwyd-01181","range":{"start":0,"end":1,"direction":"forward"},
+                 "selectedText":"秋","markedCellIds":["cell-p1181-b0-l0-run-0-g0"],"markedSpans":[[0,1]]}
+            ]
+        });
+        for (key, value) in [
+            ("/segments/1/page", json!(1182)),
+            ("/segments/1/pageId", json!("kwyd-01180")),
+            ("/segments/1/range/end", json!(2)),
+            ("/segments/1/selectedText", json!("冬")),
+            ("/segments/1/markedSpans", json!([[1, 2]])),
+            ("/markedSpans", json!([[2, 3], [2, 3]])),
+            ("/range/start", json!(400)),
+            ("/segments", json!([])),
+            ("/segments/0/markedCellIds", json!([])),
+        ] {
+            let mut bad = record.clone();
+            *bad.pointer_mut(key).unwrap() = value;
+            assert_eq!(
+                send(app.clone(), "POST", uri, None, Some(bad)).await.0,
+                StatusCode::BAD_REQUEST,
+                "{key}"
+            );
+        }
+        let mut swapped = record.clone();
+        swapped["segments"][1]["markedCellIds"][0] = json!("cell-p1180-b0-l0-run-0-g0");
+        swapped["markedCellIds"][1] = swapped["segments"][1]["markedCellIds"][0].clone();
+        assert_eq!(
+            send(app.clone(), "POST", uri, None, Some(swapped)).await.0,
+            StatusCode::BAD_REQUEST,
+        );
+        let (status, created) = send(app, "POST", uri, None, Some(record.clone())).await;
+        assert_eq!(status, StatusCode::CREATED);
+        assert_eq!(created["original"], "吳越春秋");
+        assert_eq!(created["segments"], record["segments"]);
+        let data = serde_json::to_value(CorrectionStore::load(path).unwrap().collection()).unwrap();
+        assert_eq!(data["records"].as_array().unwrap().len(), 2);
+        assert!(data["records"][0].get("segments").is_none());
+        assert_eq!(data["records"][1], created);
+    }
+
+    #[tokio::test]
     async fn public_list_and_submission_use_versioned_records() {
         let app = router(Arc::new(CorrectionStore::memory()), None);
         let (status, payload) = send(app.clone(), "GET", "/__app/corrections", None, None).await;

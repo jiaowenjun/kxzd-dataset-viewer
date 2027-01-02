@@ -13,7 +13,8 @@ import { LayoutSelection, PlainText } from './ocr-selection-views'
 import { ProofreadDialog } from './proofread-dialog'
 import { matchingReaderRange, type ReaderSelection } from './reader-selection'
 import { bookTitlePath, type Polygon, type ScanAnnotations } from './scan-annotations'
-import { findText, findTextAll } from './search'
+import { SelectionOverlay } from './selection-menu'
+import { findText, findTextAll, partRange, wholeMatch, type CrossPageSelection } from './search'
 import { useScanView, type useScanZoom } from './use-scan-view'
 import { type OutlineLayer, type OutlineVisibility } from './use-outline-layers'
 import { useToolbarMenu } from './use-toolbar-menu'
@@ -182,8 +183,7 @@ export function OutlineControls({ annotations, enabled, onChange, shown, onToggl
   )
 }
 
-// atEnd 用于跨页搜索时选择页尾的命中。
-export type ScanLocation = ReaderSelection | { page: number; needle: string; atEnd?: boolean } | { page: number; glyphId: string }
+export type ScanLocation = ReaderSelection | CrossPageSelection | { page: number; needle: string } | { page: number; glyphId: string }
 
 type ScanProps = LayerProps & {
   entry: PageEntry
@@ -230,13 +230,28 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, ...props }: S
   const ocr = props.annotations.data?.ocr
   const { mounted, paneProps } = useOcrPane(showOcr)
   const panel = mounted ? ocr : null
-  const [range, setRange] = useState<OcrRange | null>(null)
+  const [pageRange, setPageRange] = useState<OcrRange | null>(null)
   // 搜索定位时字词在这一页的各处命中：其中一处是选区（点哪一处就换成哪一处），其余几处衬一层较浅的高亮（marks）。
   const [matches, setMatches] = useState<OcrRange[] | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   // 对话框归还焦点时，浏览器可能先折叠纯文本选区。保留打开时的范围和方向，关闭后重新同步。
   const [proof, setProof] = useState<OcrRange | null>(null)
+  const parts = props.locate && 'parts' in props.locate && props.locate.page === props.entry.page
+    ? props.locate.parts : undefined
+  const local = useMemo(() => parts && ocr ? partRange(ocr.text, parts, props.entry.page) : null,
+    [parts, ocr, props.entry.page])
+  // 跨页选区由命中派生，改搜时随命中一起消失，不能在本页留下可操作的残片。
+  const range = local ?? pageRange
   const active = proof ?? range
+  const whole = local && parts ? wholeMatch(parts) : undefined
+  const changeRange = (next: OcrRange | null) => {
+    if (proof) return
+    if (local) {
+      if (next?.start === local.start && next.end === local.end) return
+      props.onLocated?.()
+    }
+    setPageRange(next)
+  }
   const selection = useMemo(() => ocr && projectSelection(ocr, active), [ocr, active])
   // 选区是这几处里的哪一处；其余几处原图取多边形、排版取字格、纯文本在测量层里衬底，都比选区浅一层，不进选区。
   const chosen = matches?.find(match => match.start === range?.start && match.end === range?.end) ?? null
@@ -248,23 +263,25 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, ...props }: S
   const { viewport, zoom, fit } = props.sizing
   const view = useScanView(props.sizing, props.entry.page, !!panel && ocrMode === 'layout' && !!layout)
 
-  useEffect(() => { setRange(null); setProof(null); setMatches(null) }, [ocr])
+  useEffect(() => { setPageRange(null); setProof(null); setMatches(null) }, [ocr])
   useLayoutEffect(() => { setMenuOpen(false) }, [showOcr, ocrMode, ocr])
 
   // 正文就绪后恢复选区。原图、排版和纯文本共用选区，缩放时同步滚到可见处。
   useEffect(() => {
     const here = props.locate?.page === props.entry.page ? props.locate : undefined
     if (!here || !ocr) return
-    const found = 'range' in here
+    const found = 'parts' in here ? local : 'range' in here
       ? matchingReaderRange(ocr.text, here)
       : 'glyphId' in here
         ? rangeFromGlyph(ocr, here.glyphId)
-        : findText(ocr.text, here.needle, here.atEnd)
+        : findText(ocr.text, here.needle)
+    setMenuOpen(false)
+    if (parts) setPageRange(null)
     if (found) {
       const located = 'needle' in here ? { ...found, direction: 'forward' as const } : found
-      setRange(located)
-      // 字词在这一页有几处就都记下来，点其中哪一处就换成选区、其余衬高亮；跨叶的命中只有页尾词头那一处。
-      const everywhere = 'needle' in here && !here.atEnd ? findTextAll(ocr.text, here.needle) : undefined
+      if (!parts) setPageRange(located)
+      // 字词在这一页有几处就都记下来，点其中哪一处就换成选区、其余衬高亮；跨页只选中页界对应的片段。
+      const everywhere = 'needle' in here ? findTextAll(ocr.text, here.needle) : undefined
       setMatches(everywhere && everywhere.length > 1 ? everywhere : null)
       const first = projectSelection(ocr, located).polygons[0]
       if (first) {
@@ -274,8 +291,21 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, ...props }: S
         view.reveal({ left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) })
       }
     }
-    props.onLocated?.()
-  }, [ocr, props.locate, props.entry.page])
+    if (!found || !parts) props.onLocated?.()
+  }, [ocr, props.locate, props.entry.page, local, parts])
+
+  // 翻页按钮取得焦点或仅显示原图时，也能用快捷键复制整条命中。
+  useEffect(() => {
+    if (!whole || proof) return
+    const copy = (event: ClipboardEvent) => {
+      if (event.defaultPrevented || !event.clipboardData || (event.target instanceof Element &&
+        event.target.closest('input, textarea, [contenteditable], [role="dialog"]'))) return
+      event.preventDefault()
+      event.clipboardData.setData('text/plain', whole)
+    }
+    document.addEventListener('copy', copy)
+    return () => document.removeEventListener('copy', copy)
+  }, [whole, proof])
 
   // 这几处只跟着其中的那一处选区：选区被另选或清空就都收起；只是失焦、换了方向（偏移不变）不算。
   useEffect(() => {
@@ -302,7 +332,7 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, ...props }: S
         // 点在同页另一处命中上：整处切换成选区，衬底不动。
         const hit = others && spanAtPoint(data.ocr, others, x, y)
         setMenuOpen(false)
-        setRange(hit ? { ...hit, direction: 'forward' } : null)
+        changeRange(hit ? { ...hit, direction: 'forward' } : null)
       }
       return
     }
@@ -310,16 +340,19 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, ...props }: S
     setMenuOpen(false)
     // 纯文本正显示时选区是光标，双击空白无从清除，保持不动；其余情况双击空白清除选区，与点击排版纸面留白一致。
     const caret = showOcr && ocrMode === 'text'
-    if (hit || !caret) setRange(cellRange(data.ocr, hit, caret))
+    if (hit || !caret) changeRange(cellRange(data.ocr, hit, caret))
   }
 
-  const selectionProps = { paneProps, range, marks: others, onChange: setRange, menuOpen, setMenuOpen, onSearch, onProofread }
+  const selectionProps = { paneProps, range, whole, marks: others, onChange: changeRange, menuOpen, setMenuOpen, onSearch, onProofread }
   return (
     <>
       <section className="scan-pane" aria-label="原始掃描圖" {...view.scan} onClick={pick} onDoubleClick={pick}
         onMouseDown={event => { if (event.button === 0 && range && range.start !== range.end) event.preventDefault() }}>
         <ScanPage {...props} proofreading={!!proof} highlight={selection?.polygons} marks={marks?.polygons} />
       </section>
+      {!showOcr && menuOpen && ocr && range && range.start !== range.end &&
+        <SelectionOverlay menuOpen touch={false} pane={view.scan.ref} ocr={ocr} range={range} whole={whole}
+          onClose={() => setMenuOpen(false)} onSearch={onSearch} onProofread={onProofread} />}
       {panel && selection && (ocrMode === 'text'
         ? <PlainText ocr={panel} {...selectionProps} />
         : <LayoutSelection ocr={panel} {...selectionProps}>
@@ -338,8 +371,8 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, ...props }: S
       {proof && selection && layout && props.annotations.data &&
         <ProofreadDialog scan={view.scan.ref} data={props.annotations.data}
           missingCoordinates={selection.cellIds.size > selection.polygons.length}
-          range={proof} directory={props.directory} place={props.place}
-          onClose={() => { setRange({ ...proof }); setProof(null) }} />}
+          range={proof} parts={whole ? parts : undefined} directory={props.directory} place={props.place}
+          onClose={() => { if (!local) setPageRange({ ...proof }); setProof(null) }} />}
     </>
   )
 }

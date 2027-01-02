@@ -99,7 +99,7 @@ struct CorrectionSidebar: View {
                 Button { list.selected = record } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
-                            Text("第 \(String(record.page)) 页")
+                            Text("第 \(record.pageLabel) 页")
                             Spacer()
                             Text(record.statusName)
                         }.font(.caption).foregroundStyle(.secondary)
@@ -119,7 +119,80 @@ struct CorrectionRequest: Identifiable {
     let book: LocalDataset
     let record: CorrectionRecord
     let loaded: LoadedPage?
+    var crossPage: SearchDestination?
     var draft: Bool { record.id == nil }
+
+    var pageLabel: String {
+        guard let first = crossPage?.parts.first, let last = crossPage?.parts.last else { return record.pageLabel }
+        return "\(first.page)–\(last.page)"
+    }
+
+    // 全部页段核验通过后再一起交付，避免中途失败只提交部分选文。
+    func previews() async throws -> [CorrectionPreview] {
+        let saved = record.segments ?? [record.segment]
+        let numbers = crossPage?.parts.map(\.page) ?? saved.map(\.page)
+        var result: [CorrectionPreview] = []
+        for (index, page) in numbers.enumerated() {
+            try Task.checkCancellation()
+            var current = page == record.page ? loaded : nil
+            if current == nil {
+                current = try await DatasetService.loadPage(page: page, in: book, prepareText: true)
+            }
+            guard let current, let scan = current.image, let doc = current.document, let layout = doc.layout,
+                  let text = doc.transcript?.text else { throw LibraryError("第 \(page) 页资源缺失。") }
+            let selection: ReaderSelection
+            if let crossPage {
+                guard let found = crossPage.onPage(page)?.selections(in: text).first else {
+                    throw LibraryError("第 \(page) 页与检索结果不一致。")
+                }
+                selection = found
+            } else {
+                let part = saved[index]
+                guard let found = part.range.selection, found.valid(in: text),
+                      (text as NSString).substring(with: found.range).utf16.elementsEqual(part.selectedText.utf16)
+                else { throw LibraryError("第 \(page) 页原文与记录不一致，未套用标记。") }
+                selection = found
+            }
+            let prepared: PreparedPage
+            if let ready = current.prepared { prepared = ready }
+            else { prepared = try await PreparedPage.prepare(doc, root: book.fontRoot) }
+            guard let replica = prepared.replica else { throw LibraryError("无法加载复刻排版。") }
+            let cells = Array(doc.selectionIndex.selected(selection, in: text))
+            let crop = CorrectionCrop(cells: cells, layout: layout, scanSize: CGSize(width: scan.width, height: scan.height))
+            guard !crop.scanBounds.isEmpty, !crop.replicaBounds.isEmpty,
+                  let image = scan.cropping(to: crop.scanBounds) else { throw LibraryError("此选区没有对应坐标。") }
+            var before: ReplicaPage?
+            if !draft, record.status == "resolved", let original = saved[index].original,
+               original != saved[index].selectedText,
+               let local = CorrectionRecord(page: page, selection: selection, document: doc, marked: [], location: record.location) {
+                let values = local.restoredText(in: text, cells: cells, original: original)
+                before = ReplicaPage(layout: layout, fonts: prepared.fonts, replacements: values)
+            }
+            result.append(CorrectionPreview(page: page, document: doc, selection: selection, image: image,
+                                            fonts: prepared.fonts, replica: replica, before: before, crop: crop))
+        }
+        return result
+    }
+}
+
+struct CorrectionPreview {
+    let page: Int
+    let document: PageDocument
+    let selection: ReaderSelection
+    let image: CGImage
+    let fonts: BookFonts
+    let replica: ReplicaPage
+    let before: ReplicaPage?
+    let crop: CorrectionCrop
+
+    static func submission(_ pages: [Self], marked: Set<String>, location: CorrectionLocation) -> CorrectionRecord? {
+        let records = pages.compactMap {
+            CorrectionRecord(page: $0.page, selection: $0.selection, document: $0.document,
+                             marked: marked, location: location)
+        }
+        guard records.count == pages.count else { return nil }
+        return CorrectionRecord.joining(records)
+    }
 }
 
 /// 字形保持直立，按完整字符排版，避免拆开扩展区汉字或异体字序列。
@@ -292,11 +365,7 @@ struct CorrectionDialog: View {
     @Environment(\.dismiss) private var dismiss
     @State private var marked: Set<String> = []
     @State private var location = CorrectionLocation()
-    @State private var image: CGImage?
-    @State private var prepared: PreparedPage?
-    @State private var before: ReplicaPage?
-    @State private var crop: CorrectionCrop?
-    @State private var document: PageDocument?
+    @State private var pages: [CorrectionPreview] = []
     @State private var submitting = false
     @State private var busy = true
     @State private var sent = false
@@ -308,17 +377,20 @@ struct CorrectionDialog: View {
             HStack {
                 Text(request.draft ? "提交勘误" : "勘误详情 · \(record.statusName)").font(.title2.bold())
                 Spacer()
-                Text("第 \(String(record.page)) 页").monospacedDigit()
+                Text("第 \(request.pageLabel) 页").monospacedDigit()
             }
-            if let image, let prepared, let replica = prepared.replica, let crop {
-                ProofComparison(location: location, fonts: prepared.fonts, image: image, replica: replica,
-                                before: before, crop: crop, transcript: (document?.transcript?.text ?? "") as NSString, marked: marked, toggle: handler)
-                    .frame(minHeight: 220)
-                if crop.cells.contains(where: { $0.scanBox.isNull }) {
-                    Label("部分字格缺少原图坐标", systemImage: "exclamationmark.triangle")
+            if pages.count > 1 {
+                Text(request.crossPage?.wholeText ?? record.selectedText).textSelection(.enabled).lineLimit(3)
+                ScrollView {
+                    ForEach(pages, id: \.page) { page in
+                        Text("第 \(String(page.page)) 页").foregroundStyle(.secondary)
+                        comparison(page).frame(height: 180)
+                    }
                 }
+            } else if let page = pages.first {
+                comparison(page).frame(minHeight: 220)
             } else if busy { ProgressView("正在准备对比图…").frame(maxWidth: .infinity, minHeight: 140) }
-            if !request.draft {
+            if !request.draft && pages.count <= 1 {
                 if let original = record.original, original != record.selectedText {
                     Text("原文　" + original).lineLimit(3).textSelection(.enabled)
                 }
@@ -340,7 +412,7 @@ struct CorrectionDialog: View {
                     .keyboardShortcut(.cancelAction).disabled(submitting)
                 if request.draft {
                     Button(sent ? "已提交" : "公开提交") { submit() }
-                        .buttonStyle(.glassProminent).disabled(busy || sent || document == nil)
+                        .buttonStyle(.glassProminent).disabled(busy || sent || pages.isEmpty)
                         .accessibilityHint("选文、位置和标记将公开显示在 weimo.ink。")
                 } else if let link = record.link {
                     Button("查看原文") { dismiss(); locate(link) }.buttonStyle(.glassProminent)
@@ -348,7 +420,7 @@ struct CorrectionDialog: View {
             }
         }
         .padding(22)
-        .frame(minWidth: 580, idealWidth: before == nil ? 710 : 850, minHeight: 510, idealHeight: 550)
+        .frame(minWidth: 580, idealWidth: pages.contains { $0.before != nil } ? 850 : 710, minHeight: 510, idealHeight: 550)
         .interactiveDismissDisabled(submitting)
         .task(id: request.id) { await load() }
     }
@@ -358,49 +430,32 @@ struct CorrectionDialog: View {
         return { id in if !marked.insert(id).inserted { marked.remove(id) } }
     }
 
+    @ViewBuilder private func comparison(_ page: CorrectionPreview) -> some View {
+        ProofComparison(location: location, fonts: page.fonts, image: page.image, replica: page.replica,
+                        before: page.before, crop: page.crop, transcript: (page.document.transcript?.text ?? "") as NSString,
+                        marked: marked, toggle: handler)
+        if page.crop.cells.contains(where: { $0.scanBox.isNull }) {
+            Label("部分字格缺少原图坐标", systemImage: "exclamationmark.triangle")
+        }
+    }
+
     private func load() async {
-        let record = request.record
-        marked = Set(record.markedCellIds)
-        location = record.location
+        marked = Set(request.record.markedCellIds)
+        location = request.record.location
         defer { busy = false }
         do {
-            var current = request.loaded
-            if current == nil {
-                current = try await DatasetService.loadPage(page: record.page, in: request.book, prepareText: true)
+            let previews = try await request.previews()
+            if request.draft, let first = previews.first {
+                location.headword = await CorrectionHeadword.find(first.document, selection: first.selection,
+                                                                  book: request.book, page: first.page)
             }
-            guard let current, let scan = current.image, let doc = current.document, let layout = doc.layout,
-                  let text = doc.transcript?.text, let selection = record.range.selection,
-                  selection.valid(in: text),
-                  (text as NSString).substring(with: selection.range).utf16.elementsEqual(record.selectedText.utf16) else {
-                throw LibraryError("本页资源缺失或原文与记录不一致，未套用标记。")
-            }
-            let prepared: PreparedPage
-            if let ready = current.prepared { prepared = ready }
-            else { prepared = try await PreparedPage.prepare(doc, root: request.book.fontRoot) }
-            guard prepared.replica != nil else { throw LibraryError("无法加载复刻排版。") }
-            let cells = Array(doc.selectionIndex.selected(selection, in: text))
-            let bounds = CorrectionCrop(cells: cells, layout: layout, scanSize: CGSize(width: scan.width, height: scan.height))
-            guard !bounds.scanBounds.isEmpty, !bounds.replicaBounds.isEmpty,
-                  let scanCrop = scan.cropping(to: bounds.scanBounds) else {
-                throw LibraryError("此选区没有对应坐标。")
-            }
-            crop = bounds
-            image = scanCrop
-            self.prepared = prepared
-            document = doc
-            if request.draft {
-                location.headword = await CorrectionHeadword.find(doc, selection: selection, book: request.book, page: record.page)
-            } else if record.status == "resolved", let original = record.original, original != record.selectedText {
-                let values = record.restoredText(in: text, cells: cells, original: original)
-                before = ReplicaPage(layout: layout, fonts: prepared.fonts, replacements: values)
-            }
+            try Task.checkCancellation()
+            pages = previews
         } catch { self.error = error.localizedDescription }
     }
 
     private func submit() {
-        guard !sent, !busy, let document, let range = request.record.range.selection,
-              let input = CorrectionRecord(page: request.record.page, selection: range, document: document,
-                                           marked: marked, location: location) else { return }
+        guard !sent, !busy, let input = CorrectionPreview.submission(pages, marked: marked, location: location) else { return }
         busy = true
         submitting = true
         error = nil

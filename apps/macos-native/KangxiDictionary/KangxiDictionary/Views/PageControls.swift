@@ -95,6 +95,7 @@ struct PageControls: View {
     @Binding var position: ReadingPosition
     @Binding var fullScreen: Bool
     @Binding var requestingPage: Bool
+    let selection: SelectionController
     let focusReader: () -> Void
 
     private nonisolated enum Control: Hashable, Sendable { case page, turn(PageTurn) }
@@ -214,7 +215,7 @@ struct PageControls: View {
 
     private func turnButton(_ direction: PageTurn, label: String, symbol: String) -> some View {
         Button {
-            position.turn(direction)
+            position.turn(direction, continuing: selection.crossPage)
             endEditing()
         } label: {
             Image(systemName: symbol)

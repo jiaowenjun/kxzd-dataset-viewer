@@ -120,12 +120,12 @@ test('the highlighted result is the hit on the page, or else the one picked last
   equal(currentHit(ones, 25, 99), -1)
 })
 
-test('choosing a hit hands the page its own part of the match, taken at the end when it runs on', () => {
+test('choosing a hit retains all its parts and anchors the first one to the index', () => {
   const book = searchIndex(run, new Set([312]))
   // 叶内的命中：起始页和完整的字词。
   deepEqual(hitLocation(book, inRun([312], '所以行之者').hits[0], 5), { page: 313, needle: '所以行之者' })
   // 跨叶的命中：起始页上只有词头，落在页尾。
-  deepEqual(hitLocation(book, inRun([312], '中庸所以行之者').hits[0], 7), { page: 312, needle: '中庸', atEnd: true })
+  deepEqual(hitLocation(book, inRun([312], '中庸所以行之者').hits[0], 7), { page: 312, parts: [{ page: 312, match: '中庸', offset: 12 }, { page: 313, match: '所以行之者' }] })
 })
 
 test('snippets keep whole characters at surrogate pairs and never leave the leaf', () => {

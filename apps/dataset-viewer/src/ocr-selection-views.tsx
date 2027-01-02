@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type Dispatch, type PointerEvent, type ReactNode, type RefObject, type SetStateAction } from 'react'
+import { useEffectEvent, useLayoutEffect, useRef, type Dispatch, type PointerEvent, type ReactNode, type RefObject, type SetStateAction } from 'react'
 import { SelectionOverlay } from './selection-menu'
 import { beginLayoutSelection, cellRange, rangeFromCells, spanAtCell, type OcrRange, type OcrText } from './ocr-selection'
 import { attachReadonlyCaret } from './readonly-caret'
@@ -11,6 +11,7 @@ type SelectionProps = {
   range: OcrRange | null
   // 搜索在同一页的其余几处命中：纯文本面板把它们衬在测量层里，比选区浅一层。
   marks?: readonly OcrRange[] | null
+  whole?: string
   menuOpen: boolean
   setMenuOpen: Dispatch<SetStateAction<boolean>>
   onChange: (range: OcrRange | null) => void
@@ -18,7 +19,7 @@ type SelectionProps = {
   onProofread?: () => void
 }
 
-export function PlainText({ paneProps, ocr, range, marks, menuOpen, setMenuOpen, onChange, onSearch, onProofread }: SelectionProps) {
+export function PlainText({ paneProps, ocr, range, whole, marks, menuOpen, setMenuOpen, onChange, onSearch, onProofread }: SelectionProps) {
   const t = useUiText()
   const field = useRef<HTMLTextAreaElement>(null)
   const caret = useRef<ReturnType<typeof attachReadonlyCaret> | null>(null)
@@ -37,6 +38,7 @@ export function PlainText({ paneProps, ocr, range, marks, menuOpen, setMenuOpen,
       onChange(next)
     },
   })
+  const publish = useEffectEvent(onChange)
   useLayoutEffect(() => {
     const input = field.current!
     caret.current = attachReadonlyCaret(input)
@@ -72,11 +74,11 @@ export function PlainText({ paneProps, ocr, range, marks, menuOpen, setMenuOpen,
       if (pressing) {
         const hit = pressing
         pressing = null
-        if (input.selectionStart === input.selectionEnd) { onChange({ ...hit, direction: 'forward' }); return }
+        if (input.selectionStart === input.selectionEnd) { publish({ ...hit, direction: 'forward' }); return }
       }
       const selected = input.selectionStart !== input.selectionEnd
       setMenuOpen(selected)
-      if (!selected && clearOnClick) onChange(null)
+      if (!selected && clearOnClick) publish(null)
     }
     const sync = (event: Event) => {
       if (restoring.current || (event.type !== 'blur' && document.activeElement !== input)) return
@@ -96,7 +98,7 @@ export function PlainText({ paneProps, ocr, range, marks, menuOpen, setMenuOpen,
         setMenuOpen(start !== end)
       }
       lastSynced.current = { start, end, direction }
-      onChange(lastSynced.current)
+      publish(lastSynced.current)
     }
     input.addEventListener('mousedown', begin)
     // 终点可能在文本框外。从已有选区拖出文本时，浏览器以 dragend 结束手势。
@@ -115,7 +117,7 @@ export function PlainText({ paneProps, ocr, range, marks, menuOpen, setMenuOpen,
       input.removeEventListener('focus', sync)
       input.removeEventListener('blur', sync)
     }
-  }, [ocr, onChange, setMenuOpen])
+  }, [ocr, setMenuOpen])
 
   // 原生事件发出的对象不回写。重新挂载时即使偏移恰好为 0 也要恢复焦点。
   useLayoutEffect(() => {
@@ -145,10 +147,12 @@ export function PlainText({ paneProps, ocr, range, marks, menuOpen, setMenuOpen,
 
   return <section className="ocr-pane" aria-label={t('OCR 純文字')} data-touch-selection={touch || undefined} {...paneProps}
     onClick={event => { if (event.target === event.currentTarget) onChange(null) }}>
-    <textarea ref={field} className="ocr-text" aria-label={t('OCR 文本')} readOnly spellCheck={false} value={ocr.text}
+    <textarea ref={field} onCopy={event => {
+      if (whole) { event.preventDefault(); event.clipboardData.setData('text/plain', whole) }
+    }} className="ocr-text" aria-label={t('OCR 文本')} readOnly spellCheck={false} value={ocr.text}
       onKeyDown={event => { if (event.key === 'Escape') setMenuOpen(false) }} />
     {(menuOpen || touch) && !paneProps.inert && range && range.start !== range.end &&
-      <SelectionOverlay menuOpen={menuOpen} touch={touch} pane={paneProps.ref} ocr={ocr} range={range} caret={caret}
+      <SelectionOverlay whole={whole} menuOpen={menuOpen} touch={touch} pane={paneProps.ref} ocr={ocr} range={range} caret={caret}
         onClose={() => setMenuOpen(false)} onSearch={onSearch} onProofread={onProofread} />}
   </section>
 }
@@ -163,7 +167,7 @@ function textCell(target: EventTarget | null) {
   return cell?.hasAttribute('data-empty') ? null : cell
 }
 
-export function LayoutSelection({ paneProps, ocr, range, marks, menuOpen, setMenuOpen, onChange, onSearch, onProofread, children }: SelectionProps & { children: ReactNode }) {
+export function LayoutSelection({ paneProps, ocr, range, whole, marks, menuOpen, setMenuOpen, onChange, onSearch, onProofread, children }: SelectionProps & { children: ReactNode }) {
   const t = useUiText()
   const drag = useRef<{ pointer: number; anchor: string; head: string; openOnRelease: boolean } | null>(null)
   const touch = useTouchSelection({
@@ -244,11 +248,11 @@ export function LayoutSelection({ paneProps, ocr, range, marks, menuOpen, setMen
       onCopy={event => {
         if (!range || range.start === range.end) return
         event.preventDefault()
-        event.clipboardData.setData('text/plain', ocr.text.slice(range.start, range.end))
+        event.clipboardData.setData('text/plain', whole ?? ocr.text.slice(range.start, range.end))
       }}>
       {children}
       {(menuOpen || touch) && !paneProps.inert && range && range.start !== range.end &&
-        <SelectionOverlay menuOpen={menuOpen} touch={touch} pane={paneProps.ref} ocr={ocr} range={range}
+        <SelectionOverlay whole={whole} menuOpen={menuOpen} touch={touch} pane={paneProps.ref} ocr={ocr} range={range}
           onClose={() => setMenuOpen(false)} onSearch={onSearch} onProofread={onProofread} />}
     </section>
   )

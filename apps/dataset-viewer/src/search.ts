@@ -2,6 +2,7 @@
 // 查找是线性的子串扫描，二百多万字不必建倒排索引。
 // 数据由 scripts/import-data.ts 生成到外置目录，再由 Vite 虚拟模块提供；打开搜索菜单时才载入正文。
 import type { PageDirectory } from './catalog.ts'
+import type { OcrRange } from './ocr-selection.ts'
 import { tocStarts, type TocNode } from './toc.ts'
 
 // 一叶的页码与去掉空白的正文。
@@ -151,11 +152,40 @@ export function searchSnippet(index: SearchIndex, hit: SearchHit, length: number
   }
 }
 
-// 选中一条命中时交给目标页的定位（scan-layers.tsx 的 ScanLocation）：落在起始叶上的那一截，不要前后的正文。
-// 跨叶的命中在起始叶上只是词头、落在页尾（atEnd），目标页取最后一处。
-export function hitLocation(index: SearchIndex, hit: SearchHit, length: number): { page: number; needle: string; atEnd?: boolean } {
-  const [part, ...rest] = searchSnippet(index, hit, length, 0, 0)
-  return rest.length ? { page: hit.page, needle: part.match, atEnd: true } : { page: hit.page, needle: part.match }
+// 只保存命中的分段，页内范围等该页 OCR 就绪后再解析。勘误链接还需逐页核对原文及范围。
+export type SearchPart = { page: number; match: string; offset?: number; range?: Required<OcrRange> }
+export type CrossPageSelection = { page: number; parts: SearchPart[] }
+
+export function hitLocation(index: SearchIndex, hit: SearchHit, length: number): CrossPageSelection | { page: number; needle: string } {
+  const parts = searchSnippet(index, hit, length, 0, 0).map(({ page, match }) => ({ page, match }))
+  if (parts.length === 1) return { page: hit.page, needle: parts[0].match }
+  const offset = hit.start - index.starts[leafAt(index, hit.start)]
+  return { page: hit.page, parts: [{ ...parts[0], offset }, ...parts.slice(1)] }
+}
+
+export function onSelectionPage(selection: CrossPageSelection, page: number) {
+  return selection.parts.some(part => part.page === page) ? { ...selection, page } : null
+}
+
+export function partRange(text: string, parts: SearchPart[], page: number) {
+  const i = parts.findIndex(part => part.page === page)
+  if (i < 0) return null
+  const { match, range } = parts[i]
+  const term = compactText(match)
+  const { compact: body, offsets } = compactWithOffsets(text)
+  if (!term || (i > 0 && !body.startsWith(term)) || (i < parts.length - 1 && !body.endsWith(term))
+    || (i > 0 && i < parts.length - 1 && body !== term)) return null
+  // 按页界定位，避免“甲甲甲”末尾的“甲甲”被不重叠匹配漏掉。
+  const offset = i === 0 ? body.length - term.length : 0
+  if (parts[i].offset !== undefined && offset !== parts[i].offset) return null
+  const start = offsets[offset]
+  const end = offsets[offset + term.length - 1] + 1
+  if (range && (start !== range.start || end !== range.end || text.slice(start, end) !== match)) return null
+  return { start, end, direction: 'forward' as const }
+}
+
+export function wholeMatch(parts: SearchPart[]) {
+  return parts.map(part => compactText(part.match)).join('')
 }
 
 // 把一段正文按命中的字词切开，供逐段高亮；首尾相接的重合只算一处。
@@ -173,11 +203,8 @@ export function highlight(text: string, query: string): { text: string; hit: boo
 
 const BLANK = /\s/
 
-// 页面正文里命中的位置，给成正文里的选区（UTF-16 半开区间），与搜索结果列出的那一处一致。
-// 页面正文带着列间换行和字格空位，定位同样忽略空白：命中可以跨列，起止都落在有字的位置上。
-// 同一页有多处时按读序全部给出，首尾相接的重合只算一处。
-export function findTextAll(text: string, query: string): { start: number; end: number }[] {
-  const want = compactText(query)
+// 列间换行和字格空位不影响检索，但计入原文的 UTF-16 偏移。
+function compactWithOffsets(text: string) {
   let compact = ''
   // 去掉空白后的第 k 个字符在正文里的下标
   const offsets: number[] = []
@@ -186,6 +213,13 @@ export function findTextAll(text: string, query: string): { start: number; end: 
     compact += text[at]
     offsets.push(at)
   }
+  return { compact, offsets }
+}
+
+// 同一页有多处时按读序全部给出，首尾相接的重合只算一处。
+export function findTextAll(text: string, query: string): { start: number; end: number }[] {
+  const want = compactText(query)
+  const { compact, offsets } = compactWithOffsets(text)
   const found: { start: number; end: number }[] = []
   for (let at = want ? compact.indexOf(want) : -1; at !== -1; at = compact.indexOf(want, at + want.length)) {
     found.push({ start: offsets[at], end: offsets[at + want.length - 1] + 1 })
@@ -193,7 +227,7 @@ export function findTextAll(text: string, query: string): { start: number; end: 
   return found
 }
 
-// 默认取第一处；跨叶的命中在起始叶上只是词头、落在页尾，取最后一处（last）。
+// 页内默认取第一处。跨页时由 partRange 单独核对页界。
 export function findText(text: string, query: string, last = false) {
   const found = findTextAll(text, query)
   return last ? found.at(-1) ?? null : found[0] ?? null

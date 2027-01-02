@@ -44,13 +44,32 @@ cargo run --manifest-path apps/corrections-api/Cargo.toml
 
 `markedSpans` 是必填数组，每项为相对于 `original` 的 UTF-16 半开区间 `[start, end]`。提交端根据当前页 OCR 和已标记字格计算，勘误列表据此直接标出原文字形。无标记或没有对应原文字符的标记格传 `[]`。
 
+#### 跨页选区
+
+单页提交和已有 v7 记录继续使用原格式，无需迁移。跨页提交额外带有按读序排列的 `segments` 数组。每段都含 `pageId`、`page`、`range`、`selectedText`、`markedCellIds` 和 `markedSpans`。每段的 `range` 相对于该页 OCR，保留段内空格和换行，`markedSpans` 相对于该段原文。
+
+- 至少两段，页码连续递增。顶层 `pageId`、`page` 和 `range` 与第一段一致，作为阅读器定位起点。
+- 顶层 `selectedText` 和 `markedCellIds` 按读序拼接。顶层 `markedSpans` 将各段标记加上此前各段的 UTF-16 长度。服务端检查分段与汇总是否一致。客户端根据逐页 OCR 核验页界和选文。
+- 整条记录共用 ID、位置、状态和提交时间。服务端保留整条 `original`，提交端不得传入分段 `original`。换版迁移脚本会在各段首次迁移时保存对应的原文。
+
+例如，标记“吳越春秋”中的“春”和“秋”时，顶层范围为 `[401, 404)`，整条标记为 `[[2,3],[3,4]]`。
+
+| 页码 | 选文 | 页内范围 | 段内标记 |
+| --- | --- | --- | --- |
+| 1180 | 吳越春 | `[401, 404)` | `[[2,3]]` |
+| 1181 | 秋 | `[0, 1)` | `[[0,1]]` |
+
+先更新 API，再发布支持跨页的客户端。旧版 API 会拒绝新字段。旧版原生客户端按单页规则校验整份列表，遇到跨页记录可能无法打开列表，需同步升级。
+
+#### 旧版文件
+
 现有 v6 JSON 需先用页面标注迁移，再启动 v7 API。迁移脚本会原地更新文件，运行前先停止 API 服务。
 
 ```sh
 node apps/dataset-viewer/scripts/migrate-corrections.ts /path/to/corrections.json
 ```
 
-完整记录使用 `kxzd-correction-record/v7`，包含 `id`、`pageId`、`page`、`range`、`selectedText`、`markedCellIds`、`markedSpans`、`location`、`original`、`status`、`submittedAt` 和可选的 `resolvedAt`。状态值是 `unresolved`、`resolved`、`rejected`。旧文件里的 `corrected` 字段读取时被忽略，记录下次写入时自动丢弃，无需迁移。
+完整记录使用 `kxzd-correction-record/v7`，包含 `id`、`pageId`、`page`、`range`、`selectedText`、`markedCellIds`、`markedSpans`、`location`、`original`、`status`、`submittedAt` 和可选的 `resolvedAt`、`segments`。状态值是 `unresolved`、`resolved`、`rejected`。旧文件里的 `corrected` 字段读取时被忽略，记录下次写入时自动丢弃，无需迁移。
 
 ### 标注换版后的选区迁移
 

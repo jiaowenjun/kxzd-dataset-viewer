@@ -82,6 +82,24 @@ struct ReaderSelectionTests {
         #expect(record.markedSpans == [[0, 2], [4, 6]])
     }
 
+    @Test func crossPageCorrectionKeepsLocalAndCombinedUTF16Marks() throws {
+        let first = try correction()
+        let doc = try document()
+        let second = try #require(CorrectionRecord(page: 313, selection: ReaderSelection(range: NSRange(location: 0, length: 1)),
+                                                   document: doc, marked: ["a"], location: first.location))
+        let record = try #require(CorrectionRecord.joining([first, second]))
+        #expect(record.range == first.range)
+        #expect(record.selectedText == "𠀤\n\n十五甲")
+        #expect(record.markedSpans == [[0, 2], [4, 6], [6, 7]])
+        #expect(record.segments?.last?.markedSpans == [[0, 1]])
+        #expect(CorrectionRecord.joining([first])?.segments == nil)
+        #expect(CorrectionRecord.joining([second, first]) == nil)
+        let data = try #require(CorrectionService.request(record).httpBody)
+        let decoded = try JSONDecoder().decode(CorrectionRecord.self, from: data)
+        #expect(decoded.link == record.link)
+        #expect(decoded.markedCellIds == ["c", "d", "a"])
+    }
+
     @Test func correctionClipsLigatureMarkAtSelection() throws {
         let doc = try document()
         let selected = ReaderSelection(range: NSRange(location: 8, length: 1))
@@ -734,7 +752,7 @@ struct ReaderSelectionTests {
         let body = try #require(doc.transcript?.text)
         let a = try #require(session.index["a"])
         let d = try #require(session.index["d"])
-        let target = SearchDestination(term: SearchText.compact("甲"), offset: 0, continues: false)
+        let target = SearchDestination.single(term: SearchText.compact("甲"), offset: 0)
         #expect(session.locate(.search(target)))
         #expect(session.value?.range == a.range)
         #expect(session.projection.scanMarks.contains(CGPoint(x: d.scanBox.midX, y: d.scanBox.midY)))
@@ -800,12 +818,12 @@ struct ReaderSelectionTests {
         let doc = try document()
         let session = SelectionController(document: doc)
         let term = SearchText.compact("甲𠀤")
-        #expect(session.locate(.search(SearchDestination(term: term, offset: 0, continues: false))))
+        #expect(session.locate(.search(SearchDestination.single(term: term, offset: 0))))
         #expect(session.projection.scan.head == session.index["a"]?.scanBox)
         #expect(session.projection.replica.head == session.index["a"]?.replicaBox)
         #expect(session.searchQuery == "甲 𠀤")
         let before = session.value
-        let bad = SearchDestination(term: term, offset: 1, continues: false)
+        let bad = SearchDestination.single(term: term, offset: 1)
         #expect(!session.locate(.search(bad)) && session.value == before)
     }
 

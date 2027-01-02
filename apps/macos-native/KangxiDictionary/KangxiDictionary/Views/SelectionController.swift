@@ -17,6 +17,7 @@ final class SelectionController {
     private(set) var value: ReaderSelection?
     private(set) var projection = SelectionProjection()
     private(set) var reveal: Reveal?
+    private(set) var crossPage: SearchDestination?
     private var matches: [ReaderSelection] = []
     @ObservationIgnored var onSearch: ((String) -> Void)?
     @ObservationIgnored var onProofread: ((ReaderSelection) -> Void)?
@@ -31,6 +32,11 @@ final class SelectionController {
     }
 
     func link(page: Int) -> ReaderLink {
+        if let crossPage {
+            var link = ReaderLink(page: page)
+            link.target = .search(crossPage)
+            return link
+        }
         let text = value.flatMap { transcript?.selectedText($0) }
         return ReaderLink(page: page, selection: value, text: text)
     }
@@ -52,13 +58,14 @@ final class SelectionController {
 
     var canCopy: Bool { value?.caret == false }
     var canJoin: Bool {
-        guard let value, let transcript, !index.cells.isEmpty,
+        guard crossPage == nil, let value, let transcript, !index.cells.isEmpty,
               let raw = transcript.selectedText(value), raw.contains("\n"),
               let joined = transcript.selectedText(value, continuous: true) else { return false }
         return !joined.isEmpty && joined != raw
     }
 
     var searchQuery: String? {
+        if let whole = crossPage?.wholeText { return whole }
         guard let value, let text = transcript?.selectedText(value),
               !SearchText.compact(text).isEmpty else { return nil }
         return text.replacingOccurrences(of: "\n", with: "")
@@ -83,6 +90,7 @@ final class SelectionController {
              searchMatches: [ReaderSelection]? = nil) {
         guard let selection else { clear(); return }
         guard let transcript, selection.valid(in: transcript.text) else { return }
+        if value?.range != selection.range || searchMatches != nil { crossPage = nil }
         if value != selection || searchMatches != nil {
             if let searchMatches {
                 matches = searchMatches
@@ -104,6 +112,7 @@ final class SelectionController {
     func clear() {
         guard value != nil else { return }
         value = nil
+        crossPage = nil
         matches = []
         projection = SelectionProjection()
         reveal = nil
@@ -121,6 +130,7 @@ final class SelectionController {
             let ranges = destination.selections(in: transcript.text)
             guard let first = ranges.first else { return false }
             set(first, searchMatches: ranges)
+            if !destination.parts.isEmpty { crossPage = destination }
             return true
         }
         guard let resolved = index.resolve(target, transcript: transcript) else { return false }
@@ -128,8 +138,19 @@ final class SelectionController {
         return true
     }
 
+    func copyText(continuous: Bool = false) -> String? {
+        if let whole = crossPage?.wholeText { return whole }
+        guard let value else { return nil }
+        return transcript?.selectedText(value, continuous: continuous)
+    }
+
+    func popUpMenu(in view: NSView, at event: NSEvent) {
+        let menu = NSHostingMenu(rootView: SelectionMenu(selection: self, contextual: true))
+        menu.popUp(positioning: nil, at: view.convert(event.locationInWindow, from: nil), in: view)
+    }
+
     func copy(continuous: Bool = false) {
-        guard let value, let output = transcript?.selectedText(value, continuous: continuous) else { return }
+        guard let output = copyText(continuous: continuous) else { return }
         let board = NSPasteboard.general
         board.clearContents()
         board.setString(output, forType: .string)

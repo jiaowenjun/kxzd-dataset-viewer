@@ -36,34 +36,71 @@ nonisolated enum SearchText {
     }
 }
 
-/// 跨页时只携带起始页的词头。offset 用于复核索引是否仍与当前正文一致。
-nonisolated struct SearchDestination: Equatable, Sendable {
-    let term: [UInt16]
-    let offset: Int
-    let continues: Bool
+/// 搜索结果按页界定位。勘误链接还保存原始 UTF-16 范围，逐页核对。
+nonisolated struct SearchPart: Codable, Equatable, Sendable {
+    let page: Int
+    let match: String
+    var offset: Int? // 检索索引中去掉空白后的页内位置
+    var range: CorrectionRange? // 勘误记录中保留空白的页内区间
+}
+
+nonisolated enum SearchDestination: Equatable, Sendable {
+    case single(term: [UInt16], offset: Int)
+    case crossPage(parts: [SearchPart], index: Int)
+
+    var parts: [SearchPart] {
+        if case let .crossPage(parts, _) = self { return parts }
+        return []
+    }
+
+    var wholeText: String? {
+        guard !parts.isEmpty else { return nil }
+        return String(decoding: parts.flatMap { SearchText.compact($0.match) }, as: UTF16.self)
+    }
+
+    func onPage(_ page: Int) -> Self? {
+        guard let index = parts.firstIndex(where: { $0.page == page }) else { return nil }
+        return .crossPage(parts: parts, index: index)
+    }
 
     func selections(in text: String) -> [ReaderSelection] {
         let units = Array(text.utf16)
         let positions = units.indices.filter { !SearchText.isSpace(units[$0]) }
         let body = positions.map { units[$0] }
-        guard !term.isEmpty, offset >= 0, offset <= body.count - term.count,
-              body[offset...].starts(with: term) else { return [] }
-        var ranges: [ReaderSelection] = []
-        func append(_ start: Int) {
-            let lower = positions[start]
-            let upper = positions[start + term.count - 1] + 1
-            let selection = ReaderSelection(range: NSRange(location: lower, length: upper - lower))
-            if selection.valid(in: text) { ranges.append(selection) }
+        switch self {
+        case let .crossPage(parts, partIndex):
+            guard parts.indices.contains(partIndex) else { return [] }
+            let part = parts[partIndex]
+            let needle = SearchText.compact(part.match)
+            let start = partIndex == 0 ? body.count - needle.count : 0
+            guard !needle.isEmpty, start >= 0, needle.count <= body.count,
+                  part.offset == nil || part.offset == start,
+                  partIndex == parts.count - 1 || start + needle.count == body.count,
+                  body[start...].starts(with: needle) else { return [] }
+            let a = positions[start], b = positions[start + needle.count - 1] + 1
+            let selected = ReaderSelection(range: NSRange(location: a, length: b - a))
+            guard selected.valid(in: text) else { return [] }
+            if let expected = part.range {
+                guard expected.selection?.range == selected.range,
+                      (text as NSString).substring(with: selected.range).utf16.elementsEqual(part.match.utf16)
+                else { return [] }
+            }
+            return [selected]
+        case let .single(term, offset):
+            guard !term.isEmpty, offset >= 0, offset <= body.count - term.count,
+                  body[offset...].starts(with: term) else { return [] }
+            var ranges: [ReaderSelection] = []
+            do {
+                try SearchText.scan(body, for: term, overlapping: false) { start in
+                    let lower = positions[start]
+                    let upper = positions[start + term.count - 1] + 1
+                    let selection = ReaderSelection(range: NSRange(location: lower, length: upper - lower))
+                    if selection.valid(in: text) { ranges.append(selection) }
+                }
+            } catch { return [] }
+            guard ranges.first?.range.location == positions[offset] else { return [] }
+            return ranges
         }
-        if continues {
-            guard offset + term.count == body.count else { return [] }
-            append(offset)
-        } else {
-            do { try SearchText.scan(body, for: term, overlapping: false, found: append) }
-            catch { return [] }
-        }
-        guard ranges.first?.range.location == positions[offset] else { return [] }
-        return ranges
     }
 }
 
@@ -196,8 +233,15 @@ nonisolated struct BookSearchIndex: Sendable {
         }
         let path = ContentsNode.path(for: initial.page, in: roots)
         let heading = path.count > 2 ? path.suffix(2).map(\.title).joined(separator: " · ") : path.last?.title ?? "卷首"
-        let destination = SearchDestination(term: Array(body[start..<min(end, initial.range.upperBound)]),
-                                            offset: start - initial.range.lowerBound, continues: parts.count > 1)
+        let offset = start - initial.range.lowerBound
+        let destination: SearchDestination
+        if parts.count > 1 {
+            var segments = parts.map { SearchPart(page: $0.page, match: $0.match) }
+            segments[0].offset = offset
+            destination = .crossPage(parts: segments, index: 0)
+        } else {
+            destination = .single(term: Array(body[start..<end]), offset: offset)
+        }
         return SearchHit(page: initial.page, heading: heading, parts: parts, destination: destination)
     }
 }
