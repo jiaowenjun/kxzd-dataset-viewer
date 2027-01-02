@@ -3,6 +3,15 @@
     <channel>
         <title>KangxiDictionary</title>
         <item>
+            <title>康熙字典 1.1.0</title>
+            <pubDate>Sat, 02 Jan 2027 16:05:00 +0800</pubDate>
+            <sparkle:version>2</sparkle:version>
+            <sparkle:shortVersionString>1.1.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>27.2</sparkle:minimumSystemVersion>
+            <link>https://github.com/jiaowenjun/kxzd-dataset-viewer/releases/tag/macos-v1.1.0</link>
+            <description><![CDATA[<p>新增卷首目录，支持《等韻》列缝字、对角字和掌图。</p><p>请前往发布页下载 DMG，退出旧版后手动安装。请保留数据集目录，再到「数据集管理」更新「子集」和配套字体至 v0.1.0。</p><p>适用于 Apple Silicon 和 macOS 27.2 及以上。应用采用 ad-hoc 签名，未经 Apple 公证。</p>]]></description>
+        </item>
+        <item>
             <title>1.0.0</title>
             <pubDate>Sat, 02 Jan 2027 12:07:33 +0800</pubDate>
             <sparkle:version>1</sparkle:version>
