@@ -4,6 +4,7 @@ import json
 import plistlib
 import struct
 import unittest
+import xml.etree.ElementTree as XML
 from pathlib import Path
 from unittest.mock import patch
 
@@ -41,6 +42,25 @@ class NativeReleaseTests(unittest.TestCase):
                            ("LSMinimumSystemVersion", "27.3")]:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 release.check_info(dict(self.info, **{key: value}), self.entitlements, True)
+
+    def test_icon_composer_layers(self):
+        folder = release.PROJECT.parent / "KangxiDictionary/AppIcon.icon"
+        project = (release.PROJECT / "project.xcproj").read_text(encoding="utf-8")
+        self.assertRegex(project, r'"ASSETCATALOG_COMPILER_APPICON_NAME"\s*:\s*"AppIcon"')
+        icon = json.loads((folder / "icon.json").read_bytes())
+        self.assertIn("macOS", icon["supported-platforms"]["squares"])
+        # Icon Composer 从前到后排列图层。纸页在字形前方会遮住笔画。
+        layers = [layer for group in icon["groups"] for layer in group["layers"]]
+        self.assertEqual([layer["image-name"] for layer in layers], ["Kang.svg", "Leaf.svg"])
+        for layer in layers:
+            with self.subTest(layer=layer["image-name"]):
+                self.assertTrue(layer["glass"])
+                fills = {item.get("appearance"): item["value"] for item in layer["fill-specializations"]}
+                self.assertNotEqual(fills[None], fills["dark"])
+                self.assertIn("tinted", fills)
+                svg = XML.parse(folder / "Assets" / layer["image-name"]).getroot()
+                self.assertEqual(svg.get("viewBox"), "0 0 1024 1024")
+                self.assertTrue(svg.find("{http://www.w3.org/2000/svg}path").get("d"))
 
     def test_existing_icon_slots(self):
         folder = release.PROJECT.parent / "KangxiDictionary/Assets.xcassets/AppIcon.appiconset"

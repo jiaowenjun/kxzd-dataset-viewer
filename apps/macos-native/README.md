@@ -630,7 +630,23 @@ AppKit 只读 `NSTextView` 支持原生拖选、⇧ 加方向键扩选、⌘A �
 
 ### 16.6 签名、打包及分发
 
-原生版使用 `com.jwj.KangxiDictionary`，显示名称「康熙字典」，AppIcon 的 10 个规格沿用桌面端现有图标。保留现有版本号和签名团队。本地工具 [release.py](scripts/release.py) 使用 Python 3.9 及以上版本和完整 Xcode，独立于 Tauri 发布流程。它不上传公证或发布文件。
+原生版使用 `com.jwj.KangxiDictionary`，显示名称「康熙字典」。保留现有版本号和签名团队。
+
+**应用图标**
+
+| 浅色 | 深色 | 透明浅色 | 透明深色 | 着色浅色 | 着色深色 |
+| --- | --- | --- | --- | --- | --- |
+| <img src="docs/Kangxi-Default.png" alt="暖纸墨字" width="88"> | <img src="docs/Kangxi-Dark.png" alt="深底金字" width="88"> | <img src="docs/Kangxi-ClearLight.png" alt="透明浅色" width="88"> | <img src="docs/Kangxi-ClearDark.png" alt="透明深色" width="88"> | <img src="docs/Kangxi-TintedLight.png" alt="着色浅色" width="88"> | <img src="docs/Kangxi-TintedDark.png" alt="着色深色" width="88"> |
+
+用 Icon Composer 打开 [AppIcon.icon](KangxiDictionary/KangxiDictionary/AppIcon.icon)。保留[桌面端原稿](../dataset-desktop/app-icon.svg)的「康」字轮廓。前层是墨字，中层是下缘微曲的半透明书页，底层是暖色渐变。圆角、玻璃高光和投影由系统渲染。透明和着色外观使用独立的灰阶配色，实际颜色随系统设置变化。
+
+工程的 App Icon 名称仍为 `AppIcon`。Xcode 优先使用同名的 Icon Composer 文件，资源目录里保留原来的 10 个静态规格。详见 [Apple 的 Icon Composer 接入说明](https://developer.apple.com/documentation/xcode/creating-your-app-icon-using-icon-composer)。
+
+上表由 Xcode 27.3 自带的 Icon Composer 导出。已检查六种外观，以及 16 和 32 像素的浅色、深色字形。[本地发布脚本测试](scripts/test_release.py)共 7 项通过，包含新增的图层顺序、配色和 SVG 资源检查。外置工作盘未挂载，待用 ⌘R 核对 Dock、Finder 和 ⌘Tab 中的图标，切换系统图标外观，确认字形清晰、书页在字形下方且边缘没有重复圆角。
+
+**验包与分发**
+
+本地工具 [release.py](scripts/release.py) 使用 Python 3.9 及以上版本和完整 Xcode，独立于 Tauri 发布流程。它不上传公证或发布文件。
 
 在 `apps/macos-native` 下只读检查，`APP` 指向已构建的应用。现有旧 Debug 应用通过了本地签名、权限、Sparkle 2.11.2、XPC 和内嵌清单检查，`--release` 如期拒绝含调试权限的包。新版本仍需重新构建并复验。
 
