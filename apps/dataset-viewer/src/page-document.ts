@@ -12,14 +12,33 @@ type Region = {
 }
 
 export type Cell = Region & { id: string; column_id: string; glyph_id: string | null; empty: boolean }
+export type Composition = 'diagonal-rl' | 'horizontal-rl' | 'two-columns'
+export type Rhyme = {
+  chart: 'text' | 'sounds' | 'mixed' | 'palm' | 'chapter' | 'guide' | 'table' | 'end'
+  body_font: 'small' | 'large'
+}
 type Glyph = {
+  composition?: Composition
   id: string; cell_id: string; column_id: string; text: string; size_class: string
   ligature?: boolean; circled?: boolean; geometry_status?: { cell?: string }
 }
 
 export interface PageDocument {
   schema_version: string
-  page_layout?: { grid_profile?: string }
+  page_layout?: {
+    grid_profile?: string
+    schema_version?: string
+    grid?: { width: number; height: number; large_cell_width: number; large_cell_height: number }
+    rhyme?: Rhyme
+  }
+  seams?: {
+    id: string; text: string; right_column_id: string; left_column_id: string
+    items: (Region & { index_cp: number; grid_anchor: [number, number] })[]
+  }[]
+  page_content?: {
+    schema_version: string; kind: string; note: string
+    elements: (Region & { role: string; text: string | null })[]
+  }
   layout_detection?: { fish_tail_column?: { source_register?: string | null } | null }
   page_id: string
   view_id: string
@@ -128,7 +147,7 @@ export function parseAnnotations(doc: PageDocument, page: number): ScanAnnotatio
   const frame = doc.frame_annotation && polygon(doc.frame_annotation)
   const shapes: ScanAnnotations['shapes'] = {
     frame: frame ? [frame] : [], body: [], small: [], tail: [],
-    largeGlyph: [], circledGlyph: [], smallGlyph: [], bookTitle: [],
+    largeGlyph: [], circledGlyph: [], smallGlyph: [], bookTitle: [], seam: [], accessory: [],
   }
   for (const column of doc.columns ?? []) {
     const points = polygon(column)
@@ -142,6 +161,14 @@ export function parseAnnotations(doc: PageDocument, page: number): ScanAnnotatio
     if (points) shapes.small.push(points)
   }
 
+  for (const seam of doc.seams ?? []) for (const item of seam.items) {
+    const points = polygon(item)
+    if (points) shapes.seam.push(points)
+  }
+  for (const element of doc.page_content?.elements ?? []) {
+    const points = polygon(element)
+    if (points) shapes.accessory.push(points)
+  }
   const circled = new Set<string>()
   for (const mark of doc.marks ?? []) {
     if (mark.class === 'circle') {
@@ -175,5 +202,6 @@ export function parseAnnotations(doc: PageDocument, page: number): ScanAnnotatio
   return {
     page, width, height, sha256, frameSource: frame ? doc.frame_annotation?.annotation_source ?? null : null,
     shapes, ocr: ocrText(doc, glyphCells, layout), layout,
+    ...(doc.page_content ? { content: doc.page_content } : {}),
   }
 }

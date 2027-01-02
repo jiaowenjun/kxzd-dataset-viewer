@@ -30,7 +30,7 @@ export function ocrPaper(
   const height = thin.height * scale
   // 矩阵四边各有 1px 细线，字格只分配框内的空间。
   const unit = (width - 2) / cols
-  const frame = thickFrame(page, sheetScan.width * fitScale, (thin.width * fitScale - 2) / cols)
+  const frame = thickFrame(page, sheetScan.width * fitScale, (thin.width * fitScale - 2) / 16)
   if (!frame) return null
   // 线宽、间隙和鱼尾几何来自适配尺寸，整体乘缩放比例以保持与扫描图一致。
   frame.thickness *= zoom
@@ -53,6 +53,7 @@ export function ocrPaper(
       : { top: edge, left: edge, right: tail },
     unit,
     unitV: (height - 2) / rows,
+    registerUnit: (height - 2) / 24,
     frame,
   }
   // 纸面留白独立于版框，保持第 312 页的上沿位置，鱼尾贴装订侧。

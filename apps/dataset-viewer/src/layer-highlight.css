@@ -7,6 +7,8 @@
   --hl-color-largeGlyph: #7940c7;
   --hl-color-circledGlyph: #bd428e;
   --hl-color-smallGlyph: #087d9e;
+  --hl-color-seam: #b25e00;
+  --hl-color-accessory: #a32750;
   --hl-color-bookTitle: #ce2354;
   --hl-line: 1px;      /* 通用线宽 */
   --hl-line-strong: 2px; /* 大列加粗一档 */
@@ -21,6 +23,12 @@
 [data-layer="largeGlyph"] { --layer-color: var(--hl-color-largeGlyph); --hl-stroke: var(--hl-line); --hl-fill: var(--hl-tint); }
 [data-layer="circledGlyph"] { --layer-color: var(--hl-color-circledGlyph); --hl-stroke: var(--hl-line); --hl-fill: var(--hl-tint); }
 [data-layer="smallGlyph"] { --layer-color: var(--hl-color-smallGlyph); --hl-stroke: var(--hl-line); --hl-fill: var(--hl-tint); }
+[data-layer="seam"] { --layer-color: var(--hl-color-seam); --hl-stroke: var(--hl-line); --hl-fill: var(--hl-tint); }
+[data-layer="accessory"] { --layer-color: var(--hl-color-accessory); --hl-stroke: var(--hl-line); --hl-fill: var(--hl-tint); }
+.ocr-sheet[data-layers~="seam"] .m-seam {
+  outline: var(--hl-line) solid var(--hl-color-seam);
+  background: color-mix(in srgb, var(--hl-color-seam) var(--hl-tint), var(--paper-color));
+}
 [data-layer="bookTitle"] { --layer-color: var(--hl-color-bookTitle); --hl-stroke: var(--hl-line); --hl-fill: var(--hl-tint); }
 [data-layer="ocr"] { --layer-color: #aa6807; }
 

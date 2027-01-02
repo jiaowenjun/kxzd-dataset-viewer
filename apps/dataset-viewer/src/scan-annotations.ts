@@ -2,7 +2,7 @@ import type { OcrText } from './ocr-selection.ts'
 import type { PageLayout } from './renderer/page-layout.ts'
 
 export type Polygon = [number, number][]
-type PolygonLayer = 'frame' | 'body' | 'small' | 'tail' | 'largeGlyph' | 'circledGlyph' | 'smallGlyph'
+type PolygonLayer = 'seam' | 'accessory' | 'frame' | 'body' | 'small' | 'tail' | 'largeGlyph' | 'circledGlyph' | 'smallGlyph'
 export type Layer = PolygonLayer | 'bookTitle'
 type BookTitle = { points: Polygon; openEdges: ('top' | 'bottom')[] }
 
@@ -11,6 +11,7 @@ export interface ScanAnnotations {
   width: number
   height: number
   sha256: string
+  content?: import('./page-document.ts').PageDocument['page_content']
   frameSource: 'human' | 'algorithm' | null
   shapes: Record<PolygonLayer, Polygon[]> & { bookTitle: BookTitle[] }
   ocr: OcrText | null

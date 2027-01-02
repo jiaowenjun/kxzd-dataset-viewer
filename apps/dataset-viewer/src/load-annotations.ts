@@ -19,7 +19,7 @@ export async function loadAnnotations(entry: PageEntry, resource: (path: string)
     if (!response.ok) return empty('標註讀取失敗')
     const data = parseAnnotations(await readAnnotation(response, annotation), page)
     if (!matchesScan(data, entry)) return empty('標註與原圖不符')
-    if (!data.ocr && !Object.entries(data.shapes).some(([key, items]) => key !== 'tail' && items.length))
+    if (!data.ocr && !data.content && !Object.entries(data.shapes).some(([key, items]) => key !== 'tail' && items.length))
       return empty('此頁暫無標註')
     const etag = /\bno-store\b/i.test(response.headers.get('cache-control') ?? '')
       ? undefined : response.headers.get('etag') ?? undefined

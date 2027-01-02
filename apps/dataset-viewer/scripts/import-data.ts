@@ -85,25 +85,28 @@ const documents = dataset.pages.filter(page => !page.coverageStatus).map(page =>
   const doc = JSON.parse(readFileSync(page.annotationFile, 'utf8')) as {
     source: { source_page: number }
     transcription?: unknown
+    page_content?: { kind: string }
     layout_detection?: { fish_tail_column?: { source_register?: string | null } }
   }
   return {
     page: doc.source.source_page,
     transcription: doc.transcription,
+    kind: doc.page_content?.kind,
     sourceRegister: doc.layout_detection?.fish_tail_column?.source_register,
   }
 })
 
-const leaves = searchLeaves(documents)
+const blank = documents.filter(doc => doc.kind === 'blank_leaf').map(doc => doc.page)
+const leaves = searchLeaves(documents.filter(doc => !doc.kind))
 const registers = documents.flatMap(({ page, sourceRegister }) =>
   sourceRegister ? [{ page, text: sourceRegister }] : [])
-const toc = tocFromRegisters(registers)
+const toc = tocFromRegisters(registers, leaves.map(([page]) => page))
 const count = (nodes: TocNode[]): number => nodes.reduce(
   (sum, node) => sum + 1 + count(node.children ?? []), 0,
 )
 
 const searchStamp = writeAtomic(searchPath, JSON.stringify({ leaves }) + '\n')
-const tocStamp = writeAtomic(tocPath, JSON.stringify({ toc }) + '\n')
+const tocStamp = writeAtomic(tocPath, JSON.stringify({ toc, blank }) + '\n')
 writeAtomic(cachePath, JSON.stringify({
   generatorHash,
   datasetRoot: root,

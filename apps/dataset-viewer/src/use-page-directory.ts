@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { blank as blankLeaves } from 'virtual:kxzd/toc-data'
 import { desktopPages, type DesktopPage } from './desktop-pages'
 import { nextFontGroup, savingData, scheduleBackground, warmFonts } from './page-fonts'
 import {
@@ -18,7 +19,8 @@ export async function loadDirectory(signal: AbortSignal,
     initialBucket?: { bucket: number; entries: Promise<PageEntry[] | undefined> }
   }) | null
   if (embedded?.textContent) {
-    const info = visiblePageDirectory(JSON.parse(embedded.textContent) as Omit<DatasetIndex, 'pages'> & { pages: number[] }, options)
+    const index = JSON.parse(embedded.textContent) as Omit<DatasetIndex, 'pages'> & { pages: number[] }
+    const info = visiblePageDirectory({ ...index, blank: [...new Set([...(index.blank ?? []), ...blankLeaves])] }, options)
     return pageDirectory(info, async bucket => {
       const initial = embedded.initialBucket
       if (initial?.bucket === bucket) {
@@ -50,7 +52,7 @@ export async function loadDirectory(signal: AbortSignal,
       registers: collection.registers,
       blank: coverage.pages.filter(item => coverageByPage.get(item.page) === 'blank').map(item => item.page),
       unannotated: coverage.pages.filter(item => coverageByPage.get(item.page) === 'unannotated').map(item => item.page),
-      pages: manifest.pages.map(item => {
+      pages: manifest.pages.filter(item => item.image).map(item => {
         const image = item.image_status === 'available' && item.image
           ? `data/${collection.name}/${item.image.path}` : null
         return {
@@ -69,7 +71,7 @@ export async function loadDirectory(signal: AbortSignal,
   const pages = collections.flatMap(collection => collection.pages).sort((a, b) => a.page - b.page)
   const directoryInfo: Omit<PageDirectory, 'lookup'> = {
     pages: pages.map(item => item.page),
-    blank: collections.flatMap(collection => collection.blank),
+    blank: [...new Set([...collections.flatMap(collection => collection.blank), ...blankLeaves])],
     unannotated: collections.flatMap(collection => collection.unannotated),
   }
   if (catalog.installedVersion) directoryInfo.version = catalog.installedVersion.replace(/^v/, '')
@@ -80,7 +82,7 @@ export async function loadDirectory(signal: AbortSignal,
     directoryInfo.readLeaves = async () => {
       const rows = await Promise.all(installed.map(async c => {
         const records: [number, string, string | null][] = await readJson(`__app/reader/${encodeURIComponent(c.name)}`)
-        return records.map(([page, text]) => [page, text] as const)
+        return records.filter(([, text]) => text.trim()).map(([page, text]) => [page, text] as const)
       }))
       const legacy = new Set(collections.filter(c => !c.registers).flatMap(c => c.pages.map(p => p.page)))
       if (legacy.size) {

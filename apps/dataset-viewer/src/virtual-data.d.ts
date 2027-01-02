@@ -9,4 +9,5 @@ declare module 'virtual:kxzd/toc-data' {
     children?: TocNode[]
   }
   export const toc: TocNode[]
+  export const blank: number[]
 }

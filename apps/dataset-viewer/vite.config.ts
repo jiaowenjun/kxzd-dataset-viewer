@@ -82,7 +82,7 @@ export default defineConfig(({ mode }) => {
         return `export const { leaves } = ${readFileSync(path.join(generated, 'search-data.json'), 'utf8')}`
       }
       if (id === '\0kxzd/toc-data') {
-        return `export const { toc } = ${readFileSync(path.join(generated, 'toc-data.json'), 'utf8')}`
+        return `export const { toc, blank } = ${readFileSync(path.join(generated, 'toc-data.json'), 'utf8')}`
       }
     },
   }

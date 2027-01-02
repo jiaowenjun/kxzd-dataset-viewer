@@ -45,7 +45,7 @@ export function readDetailSlice(slice: DetailSlice, id: string, dataset: string,
     || range.start < 0 || range.end <= range.start || range.end > text.length) throw new Error('详情版本或选区不符')
   const data: ScanAnnotations = {
     page, width, height, sha256, layout, frameSource: null,
-    shapes: { frame: [], body: [], small: [], tail: [], largeGlyph: [], circledGlyph: [], smallGlyph: [], bookTitle: [] },
+    shapes: { frame: [], body: [], small: [], tail: [], largeGlyph: [], circledGlyph: [], smallGlyph: [], bookTitle: [], seam: [], accessory: [] },
     ocr: { text, cells: new Map(cells), count: cells.length, entryStarts: new Set() },
   }
   const geometry = selectionGeometry(data, range)

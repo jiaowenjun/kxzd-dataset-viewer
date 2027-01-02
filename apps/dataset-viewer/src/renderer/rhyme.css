@@ -1,0 +1,186 @@
+/* 卷首版式。鱼尾栏仍用武英殿本的常规宽度。 */
+.ocr-sheet {
+  --extended-small: "GujiDetailSmall", var(--kxzd-wyd-small), "GujiListSmall", "HanaMinA", serif;
+  --extended-large: "GujiDetailLarge", var(--kxzd-wyd-large), "GujiListLarge", var(--extended-small);
+}
+.m-printed {
+  display: block;
+  position: relative;
+  height: 100%;
+  -webkit-text-fill-color: transparent;
+}
+.m-printed > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.m-lines[data-extended] .m-large {
+  line-height: calc(var(--guji-unit-v) * var(--large-rows));
+  font-size: min(calc(var(--guji-unit) * 1.88), calc(var(--guji-unit-v) * var(--large-rows) * .92));
+  white-space: nowrap;
+}
+.m-lines[data-extended] .m-circle { height: auto; }
+.m-lines[data-extended] .m-ring {
+  width: min(calc(var(--guji-unit) * 1.7), calc(var(--guji-unit-v) * var(--large-rows) * .85));
+  height: auto;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  font-size: min(calc(var(--guji-unit) * 1.36), calc(var(--guji-unit-v) * var(--large-rows) * .68));
+  line-height: 1;
+}
+.m-lines[data-extended] .m-run {
+  font-size: min(calc(var(--guji-unit) * .92), calc(var(--guji-unit-v) * .92));
+}
+.m-lines[data-extended] .m-run[data-half] .m-cell {
+  height: calc(var(--guji-unit-v) / 2);
+  line-height: calc(var(--guji-unit-v) / 2);
+  font-size: min(calc(var(--guji-unit-v) * .48), calc(var(--guji-unit) * .9));
+}
+.m-lines[data-rhyme="text"] .m-band + .m-band,
+.m-lines[data-extended]:not([data-rhyme]) .m-band + .m-band {
+  box-shadow: 1px 0 0 color-mix(in srgb, currentColor 55%, transparent);
+}
+.m-seam {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, -50%);
+  font-family: var(--extended-small);
+  font-size: calc(var(--guji-unit-v) * .62);
+  line-height: 1.04;
+  background: var(--paper-color);
+  pointer-events: none;
+}
+
+.m-lines[data-rhyme] {
+  --dy-w: calc(var(--guji-unit) * 2);
+  --dy-h: var(--guji-unit-v);
+}
+/* ss01 選用《等韻》原刻的㕯、餩和𢾐，其他頁維持標準字形。 */
+.m-lines[data-rhyme] .m-large {
+  font-feature-settings: "ss01";
+  font-family: var(--extended-large);
+}
+/* 小字頁保留整格字寬、格高及行縫定位。其餘頁的圈注和夾注也用小字。 */
+.m-lines[data-rhyme-small] .m-large,
+.m-lines[data-rhyme] :is(.m-large.dy-pair, .m-large.dy-note, .m-ring) {
+  font-family: var(--extended-small);
+  font-feature-settings: "ss01";
+}
+.m-lines[data-rhyme="sounds"] .m-large {
+  font-size: min(calc(var(--dy-w) * .92), calc(var(--dy-h) * .82));
+}
+.m-lines[data-rhyme] .m-large.dy-pair {
+  display: flex;
+  flex-direction: row-reverse;
+  border: 1px solid currentColor;
+  line-height: calc(var(--dy-h) * .48);
+  font-size: min(calc(var(--dy-w) * .45), calc(var(--dy-h) * .43));
+  margin: -.5px;
+}
+.dy-pair span { width: 50%; }
+.dy-pair span + span { align-self: end; }
+
+/* 清浊符号以印刷圆径为准，不依赖系统字体有无半黑圆。 */
+.m-lines[data-rhyme] .m-large.dy-mark {
+  position: relative;
+  font-size: 0;
+  --dy-d: min(calc(var(--dy-w) * .72), calc(var(--dy-h) * .62));
+}
+.dy-mark::before {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  content: "";
+  width: var(--dy-d);
+  height: var(--dy-d);
+  border: 1px solid;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.dy-dot::before { background: radial-gradient(circle closest-side, currentColor 30%, transparent 34%); }
+.dy-solid::before { background: currentColor; }
+.dy-left::before { background: linear-gradient(to right, currentColor 50%, transparent 50%); }
+.dy-right::before { background: linear-gradient(to left, currentColor 50%, transparent 50%); }
+.dy-top::before { background: linear-gradient(to bottom, currentColor 50%, transparent 50%); }
+.dy-bottom::before { background: linear-gradient(to top, currentColor 50%, transparent 50%); }
+.m-lines[data-rhyme] .m-ring {
+  width: min(calc(var(--dy-w) * .7), calc(var(--dy-h) * .59));
+  height: auto;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  font-size: min(calc(var(--dy-w) * .49), calc(var(--dy-h) * .41));
+  line-height: 1;
+}
+.dy-lines {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-opacity: .75;
+  pointer-events: none;
+}
+.dy-lines path { vector-effect: non-scaling-stroke; }
+/* 十九列的字面在横向压缩前比格宽，先居中以免挤向右侧邻格。 */
+.m-lines[data-rhyme="chapter"] .m-large:not(.dy-mark, .dy-pair, .dy-note) {
+  display: flex;
+  justify-content: center;
+  font-size: calc(var(--dy-h) * .77);
+  transform: scaleX(.76);
+}
+.m-lines[data-rhyme="mixed"] .m-band:not(.dy-verse) { --dy-w: calc(var(--guji-unit) * 11 / 7); }
+.m-lines[data-rhyme="mixed"] .m-large { font-size: calc(var(--dy-h) * .82); }
+.m-lines[data-rhyme="mixed"] .m-band.dy-verse {
+  transform: scaleY(1.125);
+  transform-origin: top;
+}
+.m-lines[data-rhyme="mixed"] .dy-verse .m-large { font-size: calc(var(--dy-h) * .92); }
+.m-lines[data-rhyme="palm"] .dy-finger { font-size: calc(var(--dy-h) * .55); }
+/* 同格两读分列右上、左下，章图内不另加小框。 */
+.m-lines[data-rhyme="chapter"] .m-large.dy-pair {
+  border: 0;
+  margin: 0;
+  font-size: calc(var(--dy-w) * .55);
+  transform: none;
+}
+
+.m-lines[data-rhyme] .m-large.dy-note {
+  display: grid;
+  direction: rtl;
+  grid-auto-flow: column;
+  grid-template: repeat(2, 50%) / repeat(2, 50%);
+  font-size: min(calc(var(--dy-h) * .48), calc(var(--dy-w) * .47));
+  line-height: 1;
+}
+.dy-note span { place-self: center; }
+
+.m-lines[data-rhyme="table"] .m-large:not(.dy-mark, .dy-note) {
+  font-size: calc(var(--dy-h) * .82);
+  transform: scaleX(.88);
+}
+.m-frame-extension.dy-head {
+  --dy-d: min(calc(var(--guji-unit) * 1.3), calc(var(--guji-unit-v) * .6));
+  position: absolute;
+  height: var(--guji-unit-v);
+  transform: translateY(calc(-1 * (var(--guji-frame-line) + var(--guji-frame-gap))));
+  font-size: 0;
+}
+.m-lines[data-rhyme] .m-large[data-composition="horizontal-rl"] {
+  margin: 0;
+  border: 0;
+  align-items: center;
+  font-size: calc(var(--dy-w) * .64);
+}
+.m-lines[data-rhyme] [data-composition="horizontal-rl"] span { align-self: center; }
+.m-lines[data-rhyme] [data-composition="horizontal-rl"] span:first-child { font-size: .58em; }
+
+.m-lines[data-rhyme="table"] .m-band .m-large.dy-cloud-label {
+  font-size: calc(var(--dy-h) * .65);
+  transform: none;
+}

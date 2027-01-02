@@ -46,13 +46,14 @@ export interface PagePaperLayout {
   padding: { top: number; left: number; right: number };
   unit: number;
   unitV: number;
+  registerUnit: number;
   frame: PagePaperFrame;
 }
 
 export function PagePaper({ layout, children }: { layout: PagePaperLayout; children: ReactNode }) {
   const { frame } = layout;
   const { register } = frame;
-  const lower = registerLayout(register, layout.unitV);
+  const lower = registerLayout(register, layout.registerUnit);
   return (
     <div
       data-paper

@@ -28,6 +28,11 @@ import { uiText, useUiLocale, useUiText } from './ui-locale'
 import { ReaderNavigation } from './reader-navigation'
 import { PUA_ID_PARAM, puaHref, readPuaReaderLink } from './pua-query'
 
+const contentLabels: Record<string, string> = {
+  blank_leaf: '空白頁', ruled_blank: '空欄頁', front_cover: '前書衣', back_cover: '後書衣',
+  title_page: '扉頁', seal_leaf: '藏印頁', marked_leaf: '印跡頁',
+}
+
 const PAGE_KEY = 'kangxi-dataset-page'
 // 与 dataset.css 里窄屏切换单面板的断点保持一致。
 const NARROW_QUERY = '(max-width: 720px)'
@@ -186,7 +191,9 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
   const annotations = useScanAnnotations(entry, prepared)
   useWarmFonts(index, fontEntry, !!entry && !!annotations.image, showOcr && !preview)
   const ocr = annotations.data?.ocr
-  const hasOcr = !!ocr
+  const content = annotations.data?.content
+  const caption = content?.elements.flatMap(item => item.text ? [item.text] : []).join(' ')
+  const hasOcr = !!ocr || !!annotations.data?.layout
   const availableOutlineModes = useMemo(() => {
     const shapes = annotations.data?.shapes
     return shapes ? PREVIEW_OUTLINE_MODES.filter(mode => shapes[mode].length > 0) : []
@@ -219,7 +226,7 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
 
   const narrow = useMediaQuery(NARROW_QUERY)
   // OCR 开启时预留面板。宽屏占好第二栏，窄屏用单面板占位覆盖扫描图，等正文就绪后替换。
-  const reserveOcr = showOcr && (!!ocr || (!!index && !entry && !pageError) || annotations.loading)
+  const reserveOcr = showOcr && (hasOcr || (!!index && !entry && !pageError) || annotations.loading)
   const size = entry?.preview ? null : annotations.image
   const pageSize = size ?? { width: entry?.width ?? 1, height: entry?.height ?? 1 }
   // “按纸张缩放”始终把整张纸放进视口。窄屏打开 OCR 时原图面板虽隐藏，
@@ -304,8 +311,11 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
   }, [index, jumpOpen, menuOpen])
 
   const pageLabel = String(pageNo).padStart(4, '0')
+  // 页码沿用原书编号，跳过空白叶和缺图页后，可读页数会小于末页页码。
+  const lastPage = index?.pages.at(-1) ?? 0
+  const lastPageLabel = String(lastPage).padStart(4, '0')
   const range = index && index.pages[0] > 1
-    ? `${index.pages[0]}–${index.pages.at(-1)}` : ''
+    ? `${index.pages[0]}–${lastPage}` : ''
   // 页码移到底部坞后，数据集版本与总页数挂到坞的提示上。
   const summary = index && t(`數據集 ${index.version ? `v${index.version} · ` : ''}${range ? `${range} 頁 · ` : ''}共 ${index.pages.length} 頁`)
   useEffect(() => { if (jumpOpen) jumpInput.current?.select() }, [jumpOpen])
@@ -358,8 +368,11 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
     } else if (range) {
       const input = event.currentTarget.querySelector('input')!
       input.setCustomValidity(Number.isInteger(value) && value > 0 && value < FIRST_READING_PAGE
-        ? t(`第 ${value} 頁尚未完成系統校對，目前從第 ${FIRST_READING_PAGE} 頁開始閱讀`)
-        : index?.blank?.includes(value) ? t(`第 ${value} 頁是空白頁，已跳過`) : t(`請輸入 ${range} 之間的原書頁碼`))
+        ? t(`第 ${value} 頁無獨立原圖，從第 ${FIRST_READING_PAGE} 頁開始閱讀`)
+        : index?.blank?.includes(value) ? t(`第 ${value} 頁是空白頁，已跳過`)
+        : index && Number.isInteger(value) && value >= index.pages[0] && value <= lastPage
+          ? t(`第 ${value} 頁沒有可用的獨立掃描圖`)
+          : t(`請輸入 ${range} 之間的原書頁碼`))
       input.reportValidity()
       input.setCustomValidity('')
     }
@@ -415,13 +428,13 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
           )}
           {/* 标注栏：「线框」「文本」两个分裂按钮；标注状态（载入中、此页暂无标注等）是下面的一行小字。 */}
           <TopBar side="end" label="文本與線框標註" status={pageNo !== targetPage && slowTarget === targetPage
-            ? `正在打開第 ${targetPage} 頁…` : pageError ?? annotations.status}>
+            ? `正在打開第 ${targetPage} 頁…` : pageError ?? (annotations.status || (content && contentLabels[content.kind]))}>
             <OutlineControls annotations={annotations} enabled={outline.enabled} onChange={outline.setEnabled} shown={outline.shown}
               open={openMenu === 'outline'}
               onToggle={outline.toggle} onPreview={setPreviewLayers} onMenuOpenChange={menuChanged('outline')} />
             {/* 「文本」（OCR 文本）：左段开关控制面板显隐，右段箭头的单选项切换面板显示纯文本还是排版渲染图。 */}
             <SplitButton label="文本" icon={<Type />} pressed={showOcr} disabled={!hasOcr} open={openMenu === 'ocr'} onOpenChange={menuChanged('ocr')}
-              title={t(ocr ? (showOcr ? '隱藏 OCR 文本' : '顯示 OCR 文本') : annotations.status || '暫無 OCR 文本')}
+              title={caption || t(hasOcr ? (showOcr ? '隱藏 OCR 文本' : '顯示 OCR 文本') : annotations.status || '暫無 OCR 文本')}
               onToggle={() => setOcrPanel(current => ({ ...current, visible: !current.visible }))}>
               <DropdownMenuRadioGroup value={ocrMode}
                 onValueChange={value => {
@@ -454,12 +467,12 @@ export function DatasetApp({ mode, skipBlankPages = true }: DatasetAppOptions) {
                 onKeyDown={event => { if (event.key === 'Escape') { setPageInput(''); setJumpOpen(false) } }} />
               {pageInput
                 ? <button type="submit" aria-label={t('跳至')}>{t('前往')}</button>
-                : <span>/ {String(index?.pages.length ?? 0).padStart(4, '0')}</span>}
+                : <span>/ {lastPageLabel}</span>}
             </form>
           ) : (
             <button type="button" className="page-dock-label" aria-label={t(`當前第 ${pageNo} 頁，點選輸入頁碼跳頁`)}
               onClick={() => setJumpOpen(true)}>
-              {pageLabel}<span className="page-dock-total"><span>/ {String(index?.pages.length ?? 0).padStart(4, '0')}</span></span>
+              {pageLabel}<span className="page-dock-total"><span>/ {lastPageLabel}</span></span>
             </button>
           )}
         </div>

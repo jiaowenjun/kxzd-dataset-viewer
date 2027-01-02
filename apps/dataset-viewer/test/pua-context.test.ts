@@ -81,7 +81,7 @@ test('reject an obsolete occurrence', () => {
 })
 
 test('every readable occurrence produces a single verified context on its own page', () => {
-  equal(puaIndex.records.length, 237)
+  equal(puaIndex.records.length, 238)
   for (const item of puaIndex.records) {
     const result = resolvePuaContext(item, annotation(item.page))
     equal(result.markedCellIds.length, 1)
@@ -92,8 +92,8 @@ test('every readable occurrence produces a single verified context on its own pa
 test('reject missing or mismatched OCR, unreadable pages and ambiguous glyph cells', () => {
   throws(() => resolvePuaContext(second, { ...repeatedPage, ocr: null }))
   throws(() => resolvePuaContext(second, { ...repeatedPage, page: 349 }))
-  throws(() => resolvePuaContext({ ...second, page: 309, page_id: 'kwyd-00309' },
-    { ...repeatedPage, page: 309 }))
+  throws(() => resolvePuaContext({ ...second, page: 1, page_id: 'kwyd-00001' },
+    { ...repeatedPage, page: 1 }))
   const cells = new Map(repeatedPage.ocr!.cells)
   const cellId = 'cell-p0348-b5-l1-run-0-g15'
   cells.set('duplicate-cell', cells.get(cellId)!)

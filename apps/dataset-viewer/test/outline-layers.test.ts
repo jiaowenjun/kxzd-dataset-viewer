@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { DEFAULT_OUTLINE, drawnLayers, readOutline } from '../src/use-outline-layers.ts'
 
 // 默认只勾「大字」和「行内格式」一组；版框组（内框线、大小字行）与「小字」默认不勾。
-const defaults = { largeGlyph: true, bookTitle: true, circledGlyph: true }
+const defaults = { largeGlyph: true, bookTitle: true, circledGlyph: true, seam: true, accessory: true }
 
 test('outline checks start with the large glyph and the title boxes and leave the frame group and small glyphs unchecked', () => {
   deepEqual(DEFAULT_OUTLINE, defaults)

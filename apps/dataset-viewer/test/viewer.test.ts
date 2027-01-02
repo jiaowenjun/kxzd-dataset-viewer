@@ -97,17 +97,15 @@ test('only the reviewed legacy coverage entries after page 312 are treated as bl
   equal(viewerCoverageStatus({ page: 329, status: 'blank' }), 'blank')
 })
 
-test('reading starts at 310 even with blank skipping off or a legacy directory', async () => {
-  const info = { pages: [8, 54, 309, 310, 311, 312, 329, 330], blank: [329] }
+test('the front matter is readable, preserving numbers across missing scans and hidden blanks', async () => {
+  const info = { pages: [1, 2, 8, 54, 195, 202, 309, 310, 312], blank: [309] }
   const visible = visiblePageDirectory(info)
-  deepEqual(visible.pages, [310, 311, 312, 330])
-  deepEqual(visiblePageDirectory(info, { skipBlankPages: false }).pages, [310, 311, 312, 329, 330])
-  deepEqual(visiblePageDirectory({ pages: [309, 310] }).pages, [310])
-  deepEqual(visiblePageDirectory({ pages: [8, 309] }).pages, [])
-  deepEqual(visiblePageDirectory({ pages: [312] }).pages, [312])
+  deepEqual(visible.pages, [2, 8, 54, 195, 202, 310, 312])
+  deepEqual(visiblePageDirectory(info, { skipBlankPages: false }).pages, info.pages.slice(1))
   const directory = pageDirectory(visible, async () => info.pages.map(page => ({ ...scan, page })))
   await rejects(directory.lookup(309), /不在當前頁目/)
-  equal((await directory.lookup(310)).page, 310)
+  equal((await directory.lookup(195)).page, 195)
+  equal(openingPage(visible.pages, 202, 310), 202)
 })
 
 test('old links open the start of the book and only available reading positions are restored', () => {
@@ -116,8 +114,8 @@ test('old links open the start of the book and only available reading positions 
   equal(openingPage(pages, 0, 309), 310)
   equal(openingPage(pages, 0, 329), 310)
   equal(openingPage(pages, 0, 330), 330)
-  equal(openingPage(pages, 54, 330), 310)
-  equal(openingPage(pages, 309, 330), 310)
+  equal(openingPage(pages, 54, 330), 330)
+  equal(openingPage(pages, 309, 330), 330)
   equal(openingPage(pages, 311, 330), 311)
   equal(openingPage([792, 793], 310, 0), 792)
   equal(openingPage([312], 0, 310), 312)

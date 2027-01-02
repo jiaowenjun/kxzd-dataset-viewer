@@ -52,8 +52,9 @@ const record = (id: string, patch: Partial<PuaOccurrence> = {}): PuaOccurrence =
 test('one section per codepoint and one button per occurrence', () => {
   const html = renderPage({ ...DEFAULT_PUA_FILTERS })
   equal(html.match(/class="pua-group"/g)?.length, 191)
-  equal(html.match(/class="pua-row"/g)?.length, 237)
-  doesNotMatch(html, /p0062-|U\+E815|U\+20086|<dialog\b|<canvas\b/)
+  equal(html.match(/class="pua-row"/g)?.length, 238)
+  match(html, /p0062-/)
+  doesNotMatch(html, /U\+E815|U\+20086|<dialog\b|<canvas\b/)
   equal(html.match(/class="pua-row__glyph"/g)?.length, 192)
   const shared = html.split('data-codepoint="U+E816"')[1].split('</section>')[0]
   equal(shared.match(/class="pua-row"/g)?.length, 2)

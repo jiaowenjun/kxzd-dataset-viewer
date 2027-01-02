@@ -8,7 +8,7 @@ export type OutlineVisibility = Partial<Record<OutlineLayer, boolean>>
 
 const OUTLINE_KEY = 'kangxi-dataset-outline-layers'
 // 默认勾选「大字」与行内格式（书名、带圈大字）；版框组的内框线和大小字行太密，默认不勾，「小字」也不勾。
-export const DEFAULT_OUTLINE: OutlineVisibility = { largeGlyph: true, bookTitle: true, circledGlyph: true }
+export const DEFAULT_OUTLINE: OutlineVisibility = { largeGlyph: true, bookTitle: true, circledGlyph: true, seam: true, accessory: true }
 // 首页 iframe 只突出一类框线，默认选择「小字」。
 export const PREVIEW_OUTLINE: OutlineVisibility = { smallGlyph: true }
 

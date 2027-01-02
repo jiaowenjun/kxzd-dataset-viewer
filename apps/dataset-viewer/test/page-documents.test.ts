@@ -2,6 +2,7 @@ import { deepEqual, equal, ok } from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { readDataset, readViewerDataset } from '../scripts/dataset.ts'
 import { datasetRoot } from '../scripts/paths.ts'
+import { parseAnnotations } from '../src/page-document.ts'
 import { pageId } from '../src/catalog.ts'
 import { test } from 'node:test'
 
@@ -32,15 +33,13 @@ test('every page has a label or an explicit coverage status, even without a scan
   for (const page of annotated) ok(page.image && pages.has(page.page))
 })
 
-test('pages after 312 without labels are confirmed blank in both current and legacy viewer data', () => {
-  const reviewed = dataset.pages.filter(page => page.page > 312 && page.coverageStatus)
-  equal(reviewed.length, 655)
+test('only scanned pages enter the reader and all 80 missing originals keep their page numbers', () => {
   const viewer = readViewerDataset(datasetRoot)
-  equal(viewer.pages[0].page, 310)
-  deepEqual(viewer.pages.filter(page => page.coverageStatus === 'blank').map(page => page.page),
-    reviewed.map(page => page.page))
-  deepEqual(viewer.pages.filter(page => !page.coverageStatus).map(page => page.page),
-    annotated.filter(page => page.page >= 310).map(page => page.page))
+  equal(viewer.pages[0].page, 2)
+  equal(viewer.pages.length, 7658)
+  equal(dataset.pages.filter(p => !p.image).length, 80)
+  deepEqual(viewer.pages.map(p => p.page), dataset.pages.filter(p => p.image).map(p => p.page))
+  for (const p of viewer.pages) ok(p.image && !p.coverageStatus, p.page_id)
 })
 
 function index(items) {
@@ -77,6 +76,16 @@ for (const sourcePage of annotated) {
     for (const key of ['proofread_status', 'geometry_status', 'source_split_group', 'source_image_sha256',
       'source_annotation_path']) ok(!(key in d.provenance))
     const frame = d.frame_annotation
+    const parsed = parseAnnotations(d, sourcePage.page)
+    if (d.page_content) {
+      equal(parsed.ocr, null)
+      equal(parsed.content?.kind, d.page_content.kind)
+      equal(parsed.shapes.accessory.length, d.page_content.elements.filter(e => e.bbox_xyxy).length)
+    } else {
+      ok(parsed.layout, '完整标注须可排版')
+      ok(parsed.ocr, '正文和选区须匹配')
+      equal(parsed.ocr.count, d.glyphs.length)
+    }
     if (frame?.annotation_source === 'human') {
       equal(frame.geometry.type, 'polygon')
       equal(frame.geometry.points.length, 8)

@@ -53,8 +53,8 @@ export type PageDirectory = Omit<DatasetIndex, 'pages'> & {
   lookup: (page: number) => Promise<PageEntry>
 }
 
-// 前面的卷首材料尚未经过系统人工校对。完成校对后在此放宽阅读范围并重建索引。
-export const FIRST_READING_PAGE = 310
+// 原书第 1 页没有独立扫描图，从第一张书衣开始。
+export const FIRST_READING_PAGE = 2
 
 export type CoveragePage = { page: number; status: 'pending' | 'unannotated' | 'blank'; reason?: string }
 
@@ -62,7 +62,7 @@ export function viewerCoverageStatus({ page, status, reason }: CoveragePage) {
   return status === 'unannotated' && isLegacyBlank(page, reason) ? 'blank' : status
 }
 
-// 卷首的旧链接回到当前可读的第一页。其余链接优先使用有效页码，再尝试已保存的进度。
+// 有效的直达页码优先，其次是已保存的进度。
 export function openingPage(pages: readonly number[], requested: number, saved: number) {
   if (requested > 0 && requested < FIRST_READING_PAGE) return pages[0]
   if (pages.includes(requested)) return requested

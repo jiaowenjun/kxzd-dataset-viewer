@@ -24,8 +24,15 @@ const RADICAL_LABELS: Record<string, string> = { 𡯁部: '尢部' }
 // 鱼尾栏转写形如「{子集上 一部 一畫 二畫 三}」：卷名、部名、畫數、叶码依次以空格分隔，叶码不进目录。
 // 同一卷的叶按页码连续排列：正集各卷以卷首页（只写卷名）起头，其后每叶带部名，部名变化处是一部之首；
 // 總目、補遺、備考的鱼尾栏不带部名，只到卷一级。
-export function tocFromRegisters(leaves: Register[]): TocNode[] {
+export function tocFromRegisters(leaves: Register[], pages: readonly number[] = []): TocNode[] {
   const top = new Map<string, TocNode>()
+  // 卷首有些篇目只在末页印版心，有些仅印叶码。起始页以本版实有的篇首为准。
+  const front: [number, string][] = [
+    [8, '御製序'], [28, '上諭'], [32, '職名'], [38, '凡例'], [54, '總目'],
+    [86, '檢字'], [152, '辨似'], [190, '等韻'],
+  ]
+  const available = new Set(pages)
+  for (const [page, title] of front) if (available.has(page)) top.set(title, { title, page })
   const bucket = (title: string) => {
     let node = top.get(title)
     if (!node) top.set(title, node = { title, page: 0, children: [] })
@@ -37,6 +44,10 @@ export function tocFromRegisters(leaves: Register[]): TocNode[] {
     if (page <= previous) throw new Error(`鱼尾栏页码没有递增：第 ${page} 页`)
     previous = page
     const [name = '', ...parts] = text.replaceAll(/[{}]/g, '').split(' ')
+    if (page < 310 && (front.some(([, title]) => title === name) || /^[一二三]$/.test(name))) {
+      if (name === '總目' && !top.has(name)) top.set(name, { title: name, page })
+      continue
+    }
     if (name !== volume?.title) {
       volume = { title: name, page }
       const supplement = SUPPLEMENT.exec(name)?.[1]
@@ -56,7 +67,7 @@ export function tocFromRegisters(leaves: Register[]): TocNode[] {
   return [...top.values()]
 }
 
-// 兼容旧目录，移除尚未开放的卷首和跳过的空白页。未下载分集的条目仍置灰。
+// 保留卷首，剔除跳过的空白页。未下载分集的条目仍置灰。
 export function tocForDirectory(nodes: TocNode[], directory: Pick<PageDirectory, 'pages' | 'blank' | 'registers'>) {
   const available = new Set(directory.pages)
   const skipped = new Set(directory.blank?.filter(page => !available.has(page)))
@@ -71,7 +82,7 @@ export function tocForDirectory(nodes: TocNode[], directory: Pick<PageDirectory,
   let toc = prune(nodes)
   if (directory.registers?.length) {
     const registers = directory.registers.filter(r => available.has(r.page) && r.page >= FIRST_READING_PAGE)
-    const local = tocFromRegisters(registers.sort((a, b) => a.page - b.page))
+    const local = tocFromRegisters(registers.sort((a, b) => a.page - b.page), directory.pages)
     const installed = new Set(local.map(node => node.title))
     toc = [...toc.filter(node => !installed.has(node.title)), ...local].sort((a, b) => a.page - b.page)
   }

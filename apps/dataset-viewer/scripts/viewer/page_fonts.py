@@ -13,6 +13,10 @@ from fontTools.ttLib import TTFont
 import uharfbuzz as hb
 
 
+# These printed forms and the voicing circles are drawn by the renderer.
+PRINTED_FORMS = json.loads((Path(__file__).resolve().parents[2] / 'src/renderer/biansi-outlines.json').read_text(encoding='utf8'))
+
+
 def page_input(entry, raw):
     doc = json.loads(gzip.decompress(raw) if entry['annotation'].endswith('.gz') else raw)
     if doc['page_id'] != f"kwyd-{entry['page']:05d}":
@@ -24,8 +28,13 @@ def page_input(entry, raw):
     upper = bool(register) or tail.get('side') == 'left'
     lower = not register and tail.get('side') == 'right'
     chars = ''.join(doc['transcription'].split())
-    if not chars:
+    if not chars and not doc.get("page_content"):
         raise ValueError(f"Empty transcription: {entry['annotation']}")
+    drawn = set(PRINTED_FORMS.get(str(entry['page']), {}))
+    if doc.get('page_layout', {}).get('rhyme'):
+        drawn.update('○⊙●◐◑◒◓')
+    chars = ''.join(ch for ch in chars if ch not in drawn)
+    chars += ''.join(s['text'].replace('*', '') for s in doc.get('seams', []))
     return {
         'page': entry['page'], 'annotation': entry['annotation'],
         'upper': upper, 'lower': lower,

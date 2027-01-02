@@ -22,7 +22,7 @@ import { useUiText } from './ui-locale'
 import type { TocPlace } from './toc'
 
 const labels: Record<OutlineLayer, string> = {
-  frame: '內框線', body: '大字行', small: '小字行',
+  seam: '列縫字', accessory: '題簽與印記', frame: '內框線', body: '大字行', small: '小字行',
   largeGlyph: '大字', circledGlyph: '帶圈大字', smallGlyph: '小字', bookTitle: '書名',
 }
 // 工具栏用一个「线框」分裂按钮收拢「版框 / 字格 / 行内格式」三组：左段只管线框的显隐，箭头展开的菜单按组陈列勾选
@@ -30,10 +30,10 @@ const labels: Record<OutlineLayer, string> = {
 const groups: { key: string; name: string; layers: OutlineLayer[] }[] = [
   { key: 'frame', name: '版框', layers: ['frame', 'body', 'small'] },
   { key: 'glyph', name: '字格', layers: ['largeGlyph', 'smallGlyph'] },
-  { key: 'inline', name: '行內格式', layers: ['bookTitle', 'circledGlyph'] },
+  { key: 'inline', name: '行內格式', layers: ['bookTitle', 'circledGlyph', 'seam', 'accessory'] },
 ]
 const layers = groups.flatMap(group => group.layers)
-const drawOrder: OutlineLayer[] = ['smallGlyph', 'body', 'small', 'largeGlyph', 'circledGlyph', 'bookTitle', 'frame']
+const drawOrder: OutlineLayer[] = ['smallGlyph', 'body', 'small', 'largeGlyph', 'circledGlyph', 'bookTitle', 'seam', 'accessory', 'frame']
 
 type ImageSize = { width: number; height: number; original?: boolean }
 
@@ -261,7 +261,7 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, ...props }: S
   const onProofread = layout && props.annotations.image && selection?.polygons.length
     ? () => setProof(range) : undefined
   const { viewport, zoom, fit } = props.sizing
-  const view = useScanView(props.sizing, props.entry.page, !!panel && ocrMode === 'layout' && !!layout)
+  const view = useScanView(props.sizing, props.entry.page, mounted && ocrMode === 'layout' && !!layout)
 
   useEffect(() => { setPageRange(null); setProof(null); setMatches(null) }, [ocr])
   useLayoutEffect(() => { setMenuOpen(false) }, [showOcr, ocrMode, ocr])
@@ -367,7 +367,16 @@ export function ScanView({ showOcr, ocrMode, reserveOcr, onSearch, ...props }: S
           </div>
         </LayoutSelection>
       )}
-      {!panel && reserveOcr && <div className="ocr-pane ocr-pending" aria-hidden="true" />}
+      {!panel && reserveOcr && (layout && props.annotations.data?.content
+        ? <section className="ocr-pane" {...paneProps}>
+          {ocrMode === 'layout'
+            ? <div className="ocr-render" {...view.render}>
+              <MatrixPage page={props.entry.page} layout={layout} selected={new Set()} layers={layers.filter(key => props.visible[key])}
+                viewport={viewport} zoom={zoom} fit={fit} />
+            </div>
+            : <div className="empty-page">{props.annotations.data.content.note}</div>}
+        </section>
+        : <div className="ocr-pane ocr-pending" aria-hidden="true" />)}
       {proof && selection && layout && props.annotations.data &&
         <ProofreadDialog scan={view.scan.ref} data={props.annotations.data}
           missingCoordinates={selection.cellIds.size > selection.polygons.length}
@@ -416,7 +425,8 @@ function ScanPage({ entry, directory, preview, next, annotations, visible, highl
 }) {
   const { data, image, onImage, scan } = annotations
   const [previewFailed, setPreviewFailed] = useState(scan === null)
-  const alt = `康熙字典第 ${entry.page} 頁${entry.preview ? '掃描預覽圖' : '原始掃描圖'}`
+  const caption = data?.content?.elements.flatMap(item => item.text ? [item.text] : []).join(' ')
+  const alt = [`康熙字典第 ${entry.page} 頁${entry.preview ? '掃描預覽圖' : '原始掃描圖'}`, caption, data?.content?.note].filter(Boolean).join(' ')
   const progressive = scan === undefined || !!entry.preview || previewFailed
   if (!entry.image || (image === null && !entry.original)) {
     return <div className="scan-missing">{entry.image ? '原始掃描圖暫時無法載入' : '這一頁沒有原始掃描圖'}</div>

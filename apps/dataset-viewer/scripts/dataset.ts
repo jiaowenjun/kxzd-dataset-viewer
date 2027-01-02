@@ -116,7 +116,7 @@ export function readDataset(datasetRoot: string, statusFor = (item: CoveragePage
 // 标注校验仍使用完整的 readDataset。查看器的派生数据只包含已开放的页码。
 export function readViewerDataset(datasetRoot: string): DatasetSource {
   const dataset = readDataset(datasetRoot, viewerCoverageStatus)
-  return { ...dataset, pages: dataset.pages.filter(page => page.page >= FIRST_READING_PAGE) }
+  return { ...dataset, pages: dataset.pages.filter(page => page.image && page.page >= FIRST_READING_PAGE) }
 }
 
 export function datasetIndex(dataset: DatasetSource): DatasetIndex {

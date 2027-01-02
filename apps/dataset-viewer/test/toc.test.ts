@@ -43,22 +43,22 @@ test('fish tail registers become a three-level tree that opens each volume at it
 test('skipped pages disappear from the menu and its active trail, while undownloaded volumes stay disabled', () => {
   const info = { pages: [310, 312, 313, 330, 331], blank: [312] }
   const { toc, available } = tocForDirectory(tree, visiblePageDirectory(info))
-  const rows = tocRows(toc, new Set(['0', '0.0']))
-  deepEqual(rows.map(row => row.node.page), [310, 310, 330, 398, 7390, 7536])
+  const rows = tocRows(toc, new Set(['1', '1.0']))
+  deepEqual(rows.map(row => row.node.page), [54, 310, 310, 330, 398, 7390, 7536])
   equal(available.has(398), false)
-  deepEqual(tocTrail(toc, 331).map(item => item.id), ['0', '0.0', '0.0.0'])
+  deepEqual(tocTrail(toc, 331).map(item => item.id), ['1', '1.0', '1.0.0'])
   deepEqual(tocPath(toc, 313).map(node => node.title), ['子集', '子集上'])
   const restored = tocForDirectory(tree, visiblePageDirectory(info, { skipBlankPages: false }))
   deepEqual(tocPath(restored.toc, 313).map(node => node.title), ['子集', '子集上', '一部'])
   ok(restored.available.has(312))
 })
 
-test('the first menu entry is 子集 even with an old table of contents or a partial download', () => {
+test('front matter stays listed and only installed pages are enabled', () => {
   for (const pages of [[54, 309, 310, 311], [792]]) {
     const { toc, available } = tocForDirectory(tree, visiblePageDirectory({ pages }, { skipBlankPages: false }))
-    deepEqual(toc.map(node => [node.title, node.page]), [['子集', 310], ['補遺', 7390], ['備考', 7536]])
-    equal(available.has(54), false)
-    deepEqual(tocPath(toc, 309), [])
+    deepEqual(toc.map(node => [node.title, node.page]), [['總目', 54], ['子集', 310], ['補遺', 7390], ['備考', 7536]])
+    equal(available.has(54), pages.includes(54))
+    deepEqual(tocPath(toc, 309), [{ title: '總目', page: 54 }])
     deepEqual(tocPath(toc, 310).map(node => node.title), ['子集', '子集上'])
   }
 })
@@ -153,9 +153,9 @@ test('left and right arrows expand, collapse and climb to the parent row', () =>
 
 test('the generated contents are three levels of pages from the manifest, in book order', () => {
   const listed = new Set(readDataset(datasetRoot).pages
-    .filter(entry => entry.page >= 310 && entry.coverageStatus !== 'blank').map(entry => entry.page))
+    .filter(entry => entry.image && entry.coverageStatus !== 'blank').map(entry => entry.page))
   const stems = ['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥']
-  deepEqual(toc.map(node => node.title), [...stems.map(stem => stem + '集'), '補遺', '備考'])
+  deepEqual(toc.map(node => node.title), ['御製序', '上諭', '職名', '凡例', '總目', '檢字', '辨似', '等韻', ...stems.map(stem => stem + '集'), '補遺', '備考'])
   for (const stem of stems) {
     const volumes = toc.find(node => node.title === stem + '集')!.children!
     deepEqual(volumes.map(node => node.title), ['上', '中', '下'].map(part => stem + '集' + part))
@@ -176,7 +176,7 @@ test('the generated contents are three levels of pages from the manifest, in boo
   }
   walk(toc, 0)
   equal(radicals, 214)
-  const volume = toc[0].children![0]
+  const volume = toc.find(n => n.title === '子集')!.children![0]
   equal(volume.title, '子集上')
   equal(volume.page, 310)
   deepEqual(volume.children!.slice(0, 2).map(node => [node.title, node.page]), [['一部', 312], ['丨部', 330]])
@@ -186,9 +186,9 @@ test('the generated contents are three levels of pages from the manifest, in boo
 test('every entry opens a new stretch of text, counted once where a collection shares its volume\'s first page', () => {
   const starts = tocStarts(toc)
   // 卷首页、部首页各是一段正文的起头。
-  for (const page of [310, 312, 330, 400, 7390, 7414, 7424, 7536, 7714]) ok(starts.has(page), `第 ${page} 页`)
+  for (const page of [8, 28, 32, 38, 54, 86, 152, 190, 310, 312, 330, 400, 7390, 7414, 7424, 7536, 7714]) ok(starts.has(page), `第 ${page} 页`)
   // 部当中的叶、卷首页后面的部目叶不是。
-  for (const page of [54, 55, 311, 313, 329, 331, 7415, 7731]) ok(!starts.has(page), `第 ${page} 页`)
+  for (const page of [55, 311, 313, 329, 331, 7415, 7731]) ok(!starts.has(page), `第 ${page} 页`)
 })
 
 test('updated registers replace the installed collection while keeping other collections disabled', () => {

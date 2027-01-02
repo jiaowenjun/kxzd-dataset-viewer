@@ -39,10 +39,12 @@ for (const sourcePage of pages) {
   if (!matchesScan(data, entry) || doc.image.path !== sourcePage.image.path
     || !/^[0-9a-f]{64}$/.test(doc.provenance.source_text_sha256))
     throw new Error('标注与原图或转写不一致 ' + page)
-  if (!data.layout) stats.missingLayout.push(page)
-  if (!data.ocr) stats.missingOCR.push(page)
-  if (!data.shapes.frame.length) stats.missingFrame.push(page)
-  if (!data.shapes.smallGlyph.length && !data.shapes.largeGlyph.length) stats.missingGeometry.push(page)
+  if (doc.page_content?.kind === 'blank_leaf') blank.push(page)
+  if (doc.page_content?.kind?.endsWith('_cover')) covers.push(page)
+  if (!doc.page_content && !data.layout) stats.missingLayout.push(page)
+  if (!doc.page_content && !data.ocr) stats.missingOCR.push(page)
+  if (!doc.page_content && !data.shapes.frame.length) stats.missingFrame.push(page)
+  if (!doc.page_content && !data.shapes.smallGlyph.length && !data.shapes.largeGlyph.length) stats.missingGeometry.push(page)
   stats.pages.push(page)
   stats.sourceImages[page] = {
     path: sourcePage.imageUrl,
@@ -53,6 +55,7 @@ for (const sourcePage of pages) {
   stats.glyphs += doc.glyphs.length
   stats.cells += doc.cells.length
   for (const ch of doc.transcription.replace(/\s/gu, '') + Object.values(data.layout?.register ?? {}).join('')) small.add(ch)
+  for (const seam of doc.seams ?? []) for (const ch of seam.text) small.add(ch)
   for (const g of doc.glyphs) if (g.size_class === 'large') for (const ch of g.text) large.add(ch)
   writeFileSync(join(dest, name + '.gz'), gzipSync(bytes, { level: 7 }))
 }

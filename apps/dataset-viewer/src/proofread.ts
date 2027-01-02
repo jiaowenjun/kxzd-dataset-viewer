@@ -1,6 +1,6 @@
 import { ocrPaper, sheetScan } from './ocr-paper.ts'
 import { graphemes, projectSelection, type OcrRange, type OcrText } from './ocr-selection.ts'
-import { grid, type Item, type LayoutCell, type PageLayout } from './renderer/page-layout.ts'
+import { captionOffset, grid, mixedColumn, type Item, type LayoutCell, type PageLayout } from './renderer/page-layout.ts'
 import type { Polygon, ScanAnnotations } from './scan-annotations.ts'
 import type { Size } from './scan-zoom.ts'
 
@@ -44,11 +44,12 @@ function filterLayout(layout: PageLayout, keepCell: CellPredicate, dimOutside?: 
       }
       const [x, y, right] = item.box
       const cells = item.cells
+      const pitch = (item.box[3] - y) / cells.length
       for (let i = 0; i < cells.length;) {
-        if (!keepCell(cells[i].cellId, [x, y + i, right, y + i + 1])) { i++; continue }
+        if (!keepCell(cells[i].cellId, [x, y + i * pitch, right, y + (i + 1) * pitch])) { i++; continue }
         const start = i
-        while (i < cells.length && keepCell(cells[i].cellId, [x, y + i, right, y + i + 1])) i++
-        kept.push({ kind: 'small', box: [x, y + start, right, y + i], cells: cells.slice(start, i) })
+        while (i < cells.length && keepCell(cells[i].cellId, [x, y + i * pitch, right, y + (i + 1) * pitch])) i++
+        kept.push({ kind: 'small', box: [x, y + start * pitch, right, y + i * pitch], cells: cells.slice(start, i) })
       }
     }
     return { left, items: kept }
@@ -59,7 +60,8 @@ function filterLayout(layout: PageLayout, keepCell: CellPredicate, dimOutside?: 
   for (const item of bands.flatMap(band => band.items)) {
     if (item.kind !== 'small') continue
     const [x, y, right, bottom] = item.box
-    const isDimmed = (row: number) => dimOutside && !dimOutside.has(item.cells[row - y].cellId)
+    const pitch = (bottom - y) / item.cells.length
+    const isDimmed = (row: number) => dimOutside && !dimOutside.has(item.cells[(row - y) / pitch].cellId)
     for (const mark of layout.titles) {
       const [l, t, r, b] = mark.box
       if (l !== x || r !== right || y >= b || bottom <= t) continue
@@ -68,7 +70,7 @@ function filterLayout(layout: PageLayout, keepCell: CellPredicate, dimOutside?: 
       for (let row = Math.max(t, y); row < end;) {
         const start = row
         const dimmed = isDimmed(row)
-        do { row++ } while (row < end && isDimmed(row) === dimmed)
+        do { row += pitch } while (row < end && isDimmed(row) === dimmed)
         const openEdges = new Set(mark.openEdges)
         if (start > t) openEdges.add('top')
         if (row < b) openEdges.add('bottom')
@@ -95,17 +97,27 @@ export function singleColumn(selected: PageLayout): boolean {
 }
 
 function renderGrid(page: number, layout: PageLayout) {
-  const { sheet, paper } = ocrPaper(sheetScan, page, grid, layout.register)!
+  const { sheet, paper } = ocrPaper(sheetScan, page, layout.grid ?? grid, layout.register)!
   const left = sheet.paddingLeft + paper.padding.left + 1
   const top = sheet.paddingTop + paper.padding.top + 1
-  return { x: (col: number) => left + col * paper.unit, y: (row: number) => top + row * paper.unitV }
+  const chart = layout.rhyme?.chart
+  const x = (col: number) => left + (chart === 'mixed' ? mixedColumn(col) : col) * paper.unit
+  const box = ([l, t, r, b]: GridBox): GridBox => {
+    const row = paper.unitV * (chart === 'mixed' && l < 8 ? 18 / 16 : 1)
+    const shift = captionOffset(page, chart, l, t)
+    const dx = (x(r) - x(l)) * (shift?.dx ?? 0)
+    const dy = (b - t) * row * (shift?.dy ?? 0)
+    return [x(l) + dx, top + t * row + dy, x(r) + dx, top + b * row + dy]
+  }
+  return { box, unit: paper.unit }
 }
 
 export function cropContext(page: number, layout: PageLayout, bounds: CropBounds, dimOutside?: ReadonlySet<string>): PageLayout {
-  const { x, y } = renderGrid(page, layout)
-  const intersects = ([left, top, right, bottom]: [number, number, number, number]) =>
-    x(right) > bounds.x && x(left) < bounds.x + bounds.width &&
-    y(bottom) > bounds.y && y(top) < bounds.y + bounds.height
+  const grid = renderGrid(page, layout)
+  const intersects = (box: GridBox) => {
+    const [left, top, right, bottom] = grid.box(box)
+    return right > bounds.x && left < bounds.x + bounds.width && bottom > bounds.y && top < bounds.y + bounds.height
+  }
   return filterLayout(layout, (_cellId, box) => intersects(box), dimOutside)
 }
 
@@ -114,10 +126,11 @@ function positionedCells(layout: PageLayout): PositionedCell[] {
   for (const [band, column] of layout.bands.entries()) {
     for (const item of column.items) {
       if (item.kind === 'small') {
-        const [left, top, right] = item.box
+        const [left, top, right, bottom] = item.box
+        const pitch = (bottom - top) / item.cells.length
         item.cells.forEach((cell, index) => result.push({
           cell,
-          box: [left, top + index, right, top + index + 1],
+          box: [left, top + index * pitch, right, top + (index + 1) * pitch],
           band,
         }))
       } else result.push({ cell: item, box: item.box, band })
@@ -250,24 +263,23 @@ export function selectionRendering(page: number, geometry: NonNullable<ReturnTyp
 
 // 以 MatrixPage 同一张原尺寸纸面为基准。细框占 1px，抬头从正文上沿往上数两格。padding 以字格计。
 export function renderBounds(page: number, layout: PageLayout, padding = 0.1) {
-  const { sheet, paper } = ocrPaper(sheetScan, page, grid, layout.register)!
-  const left = sheet.paddingLeft + paper.padding.left + 1
-  const top = sheet.paddingTop + paper.padding.top + 1
+  const grid = renderGrid(page, layout)
   const items = [...layout.raised, ...layout.bands.flatMap(band => band.items)]
-  const corners = items.map<Polygon>(({ box: [x, y, right, bottom] }) => [
-    [left + x * paper.unit, top + y * paper.unitV],
-    [left + right * paper.unit, top + bottom * paper.unitV],
-  ])
-  return cropBounds(corners, sheetScan, paper.unit * padding)
+  const corners = items.map<Polygon>(item => {
+    const [l, t, r, b] = grid.box(item.box)
+    return [[l, t], [r, b]]
+  })
+  return cropBounds(corners, sheetScan, grid.unit * padding)
 }
 
 export function renderCellPolygons(page: number, layout: PageLayout, selected: ReadonlySet<string>) {
-  const { x, y } = renderGrid(page, layout)
+  const grid = renderGrid(page, layout)
   const polygons = new Map<string, Polygon>()
   const cells = [...layout.raised.map(cell => ({ cell, box: cell.box })), ...positionedCells(layout)]
-  for (const { cell: { cellId }, box: [left, top, right, bottom] } of cells) {
+  for (const { cell: { cellId }, box } of cells) {
     if (!selected.has(cellId)) continue
-    polygons.set(cellId, [[x(left), y(top)], [x(right), y(top)], [x(right), y(bottom)], [x(left), y(bottom)]])
+    const [l, t, r, b] = grid.box(box)
+    polygons.set(cellId, [[l, t], [r, t], [r, b], [l, b]])
   }
   return polygons
 }

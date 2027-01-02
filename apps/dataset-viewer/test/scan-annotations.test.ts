@@ -43,7 +43,7 @@ test('missing layers stay empty and the source is taken from the page document',
   equal(data.frameSource, 'algorithm')
   deepEqual(data.shapes, {
     frame: [[[1, 2], [3, 2], [3, 4], [1, 4]]], body: [], small: [], tail: [],
-    largeGlyph: [], circledGlyph: [], smallGlyph: [], bookTitle: [],
+    largeGlyph: [], circledGlyph: [], smallGlyph: [], bookTitle: [], seam: [], accessory: [],
   })
   const bodyOnly = parseAnnotations({ ...doc, frame_annotation: null, columns: [doc.columns[0]], regions: [] }, 314)
   deepEqual(bodyOnly.shapes.frame, [])
