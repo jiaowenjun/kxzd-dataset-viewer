@@ -189,12 +189,12 @@ fn release_index_matches_modelscope() {
     assert_eq!(m.groups[0].name, FONT);
     let fonts = m.plan(&[]).unwrap();
     assert_eq!(fonts.len(), 5);
-    assert_eq!(m.groups[0].bytes, 138_513_814);
+    assert_eq!(m.groups[0].bytes, 138_562_241);
     let all = m.plan(&NAMES.map(String::from)).unwrap();
-    assert_eq!(all.len(), 14_539);
+    assert_eq!(all.len(), 15_374);
     assert_eq!(
         all.iter().map(|&i| m.files[i].size).sum::<u64>(),
-        16_290_812_038
+        16_374_675_480
     );
     for name in NAMES {
         let batch = m.plan(&[name.into(), name.into()]).unwrap();

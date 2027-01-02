@@ -4,6 +4,16 @@ kxzd-dataset-viewer 的版本历史。应用版本与数据版本相互独立：
 
 macOS 安装包面向 Apple Silicon（Tauri 最低 macOS 13.3，原生版最低 macOS 27.2），ad-hoc 签名、未经 Apple 公证；Windows x64 NSIS 安装包未签名，首次运行可能出现 SmartScreen 提示。下载后请用随包 `SHA256SUMS` 核对摘要。安装包与各版本发布说明见 [GitHub Releases](https://github.com/jiaowenjun/kxzd-dataset-viewer/releases)（[Gitee 镜像](https://gitee.com/jiaowenjun/kxzd-dataset-viewer/releases)）。
 
+## v0.3.0（2027-01-02）
+
+Web 与 Tauri 桌面端支持[数据集 v0.1.0](https://github.com/jiaowenjun/kxzd-ocr-dataset/tree/v0.1.0)。已安装客户端的读者请同时更新数据集，卷首页在「子集」中。
+
+- 从第 2 页书衣开始阅读。新增卷首目录，全文检索覆盖 7,040 页正文。翻页沿用原书编号，默认跳过空白叶。
+- 支持《等韻》列缝字、对角字、混合行款和掌图。第 195 页「開」「口」及第 200 页「韻」按原图落在列缝中。
+- 选区、标注线框和字形跟随新版面。书衣、扉页、钤印及无正文的空栏也可查看。
+
+Windows x64 可在应用内更新。安装包未签署 Authenticode，系统可能提示 SmartScreen。Tauri Mac 版请手动安装本页的 Apple Silicon DMG，最低 macOS 13.3，采用 ad-hoc 签名，未经 Apple 公证。更新前请记下阅读页码和数据集目录，保留原数据文件。独立的 Swift 原生版使用单独的发布通道。
+
 ## v0.2.4（2027-01-02）
 
 Tauri 客户端沿用数据快照 `v0.0.8`。

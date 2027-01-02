@@ -2,8 +2,8 @@
   "schemaVersion": 2,
   "dataset": {
     "repository": "https://github.com/jiaowenjun/kxzd-ocr-dataset",
-    "sourceCommit": "0b1d7c7e8b32df57dd44a9d1abe23ffee2ae7933",
-    "releaseVersion": "v0.0.8",
+    "sourceCommit": "2a45d1bd2743881e24d6b5afb519222341363760",
+    "releaseVersion": "v0.1.0",
     "annotationFormat": "kangxi-page-annotation/2.0",
     "catalogSha256": "7ad49f34870b13c0a059643a13bf549c521d7c0516252cb2b47e30aa642af4c5",
     "collections": [
@@ -11,85 +11,85 @@
         "id": "zi",
         "name": "子集",
         "manifest": "子集/manifest.json",
-        "manifestSha256": "2dbccb3c89954cbe9bfbe0b291f83c3f8573488836eb0bbce1a96482d8f56ca7"
+        "manifestSha256": "29bc3a6494a5c9671ade87dcbfd5acda2f824d5f5d01be378ae1a185dad6d5ab"
       },
       {
         "id": "chou",
         "name": "丑集",
         "manifest": "丑集/manifest.json",
-        "manifestSha256": "9e5ca944310a49689517a448c07294f684e9455c12f398ca1e046f4bd6ee6bca"
+        "manifestSha256": "a93911a0e850bfc669ef08cb2efc3ba06755625ef014ec96e6c42dd4e2229cb7"
       },
       {
         "id": "yin",
         "name": "寅集",
         "manifest": "寅集/manifest.json",
-        "manifestSha256": "1f7879a789cfdc6f47c7c5820b3b32ab8960771acc4a0827a2742c8655e90756"
+        "manifestSha256": "140ea5c7f614325160b6693efce214ba3f4740ff420b50b4c16fbb398d51ba4a"
       },
       {
         "id": "mao",
         "name": "卯集",
         "manifest": "卯集/manifest.json",
-        "manifestSha256": "f13a2faa33918a91b674563940d2b49ab8818ddbcc41b93404d43b0cebaa5ff0"
+        "manifestSha256": "fa6705bbea20921fe80977056c8f8f1a8aa1bbf250a4c3aafbc29c2616dfe29c"
       },
       {
         "id": "chen",
         "name": "辰集",
         "manifest": "辰集/manifest.json",
-        "manifestSha256": "7693ed84359c2d9947078d75c3fcfd6111fdfa1efde8b2080b78fa8b12358dc6"
+        "manifestSha256": "9ba4301054c190ac2fca34b4e2fd5b72a91ca82e358986580cfe68eb10dd4c47"
       },
       {
         "id": "si",
         "name": "巳集",
         "manifest": "巳集/manifest.json",
-        "manifestSha256": "029f1c6d35a4e5549c6f3090bd481b72a2e7ef4d6af0c3b532fc2886e9f5a755"
+        "manifestSha256": "1a8b6c6fe2767fbc57484f3bfb906d2acb3cabd7ca1e87da834da5dbe7ae6638"
       },
       {
         "id": "wu",
         "name": "午集",
         "manifest": "午集/manifest.json",
-        "manifestSha256": "fd578f3b0488645be38b31650149ed18c19291a16138b6adcbbadedd0943d47a"
+        "manifestSha256": "95d8a459d4ece696df6b262898e989f08557c1ca52ef7663b98f5896f226fe8b"
       },
       {
         "id": "wei",
         "name": "未集",
         "manifest": "未集/manifest.json",
-        "manifestSha256": "137b09d627df053c78fef6e35e9bf59c555390e6cd98646fcfa9064e923c28f0"
+        "manifestSha256": "5164b45f9d34c6db8dc3e0d02f0dabc1f1b6f2ec4011e96d49f65069fc08390b"
       },
       {
         "id": "shen",
         "name": "申集",
         "manifest": "申集/manifest.json",
-        "manifestSha256": "84386b0eded04d79ae9b7a28f890ffe50a2f1540e47893c9f3b2431f5911837f"
+        "manifestSha256": "706f5dfdb67b6b79cbe72a84c4e02a12b8be3f3d166841f5fd0687ebb922e58e"
       },
       {
         "id": "you",
         "name": "酉集",
         "manifest": "酉集/manifest.json",
-        "manifestSha256": "839d1a41375ff226281dad62484784b98ec884df3ccaccde5955571d7c4ae43d"
+        "manifestSha256": "0910432f8c7f40795e721af3f20162d5a6368f4d40407254e114118500a3bba1"
       },
       {
         "id": "xu",
         "name": "戌集",
         "manifest": "戌集/manifest.json",
-        "manifestSha256": "13621685a20c25b9ad5f634b81fe2773c04c490dd1f75255f1124fccc4bba8ec"
+        "manifestSha256": "58642b06cb08c72d01a22f86b190887146a61ed64658db183fc168b0d11ed669"
       },
       {
         "id": "hai",
         "name": "亥集",
         "manifest": "亥集/manifest.json",
-        "manifestSha256": "babb14fa969670d86db5c9bbcd7b77d1d2f6b1422ca8a6e86d47694eeff8c7c5"
+        "manifestSha256": "58073c7be95ab4ebf3574f20abdf97c378df9cdda42833c399773744047b30fd"
       },
       {
         "id": "buyi",
         "name": "補遺",
         "manifest": "補遺/manifest.json",
-        "manifestSha256": "bf33ba1cf6319ed9b72a580aad81a7649185b96d15a75ed3ded1efd8ae08d66e"
+        "manifestSha256": "f6c95d5d1b8a393740b20961fa4573288a8cc3379e2b48559c68e7e265a0fb4e"
       }
     ],
     "published": {
       "legacyRelease": "https://github.com/jiaowenjun/kxzd-dataset/releases/tag/v0.0.1",
       "huggingFaceRepository": "https://huggingface.co/datasets/jiaowenjun/kxzd-ocr",
-      "huggingFaceRevision": "1c0b73e49c2bcdd1a7b3e01824b1736c648dbe52"
+      "huggingFaceRevision": "2dafaf11e14b9f8379c2bfe14064d7369d4d492e"
     }
   }
 }

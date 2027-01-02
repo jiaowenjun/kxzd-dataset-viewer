@@ -1,6 +1,15 @@
 # 数据集更新日志
 
-康熙字典 OCR 数据集（kxzd-ocr-dataset）的版本历史。数据版本与查看器应用版本相互独立：数据集按 `v0.0.x` 打 Git 标签发布，查看器通过 `dataset.lock.json` 锁定所用快照。版本标签见 [GitHub · kxzd-ocr-dataset](https://github.com/jiaowenjun/kxzd-ocr-dataset)，数据托管在 [Hugging Face](https://huggingface.co/datasets/jiaowenjun/kxzd-ocr)（国外访问）与 [ModelScope](https://www.modelscope.cn/datasets/jiaowenjun/kxzd-ocr)（国内访问）。
+康熙字典 OCR 数据集（kxzd-ocr-dataset）的版本历史。数据版本与查看器应用版本相互独立：数据集按版本号打 Git 标签发布，查看器通过 `dataset.lock.json` 锁定所用快照。版本标签见 [GitHub · kxzd-ocr-dataset](https://github.com/jiaowenjun/kxzd-ocr-dataset)，数据托管在 [Hugging Face](https://huggingface.co/datasets/jiaowenjun/kxzd-ocr)（国外访问）与 [ModelScope](https://www.modelscope.cn/datasets/jiaowenjun/kxzd-ocr)（国内访问）。
+
+## v0.1.0（2027-01-02）
+
+源仓库提交 `2a45d1bd2743881e24d6b5afb519222341363760`，Hugging Face revision `2dafaf11e14b9f8379c2bfe14064d7369d4d492e`，ModelScope revision `89a3e847891b4c30d8aff3b2d19523bcd9b74250`。
+
+- 全书新增 834 份单页标注，修订 18 份。7,658 张原扫描图均有标注，另 80 个无独立原图的页码保留在清单中。
+- 卷首新增 216 页正文，单页 JSON 增加版面与页面内容扩展，保留列缝字、对角字和掌图等信息。
+- 618 页无正文，细分空白叶、空栏、书衣、扉页和印记。更新武英殿大字与小字字形。
+- ModelScope 已恢复酉集第 5781 页原图。两平台现均提供 7,658 张扫描图。
 
 ## v0.0.8（2026-12-31）
 
