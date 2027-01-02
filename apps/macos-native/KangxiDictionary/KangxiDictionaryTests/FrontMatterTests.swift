@@ -79,7 +79,7 @@ struct FrontMatterTests {
             layout.page = n
             let paper = ReplicaPaper(layout: layout)
             var points: [CGPoint] = []
-            RhymeRules.path(for: paper, layout: layout).forEach { element in
+            RhymeRules.path(for: paper).forEach { element in
                 switch element {
                 case .move(let point), .line(let point): points.append(point)
                 default: break
@@ -189,5 +189,58 @@ struct FrontMatterTests {
         #expect(ContentsNode.path(for: 195, in: collection.contentsRoots).last?.title == "等韻")
         #expect(TauriMigration.decode(Data(#"{"schema":1,"page":195}"#.utf8))?.page == 195)
         #expect(PageRegister("{一}").leaf == "一")
+    }
+}
+
+struct FrontRuleTests {
+    // 以大字格坐标核对实际绘制的直线，避免依赖窗口大小和纸面留白。
+    private func lines(_ page: Int, width: Int, chart: PageLayout.Chart? = nil) -> [[Int]] {
+        let height = chart == .chapter || chart == .table ? 18 : 16
+        let grid = PageLayout.Grid(width: CGFloat(2 * width), height: CGFloat(height),
+                                   largeHeight: 1, extended: true, chart: chart)
+        let column = PageLayout.Column(id: "r", box: CGRect(x: grid.width - 2, y: 0, width: 2, height: grid.height),
+                                       cells: [], runs: [])
+        let layout = PageLayout(columns: [column], titles: [], register: PageRegister(nil), spineLeft: false,
+                                page: page, grid: grid)
+        let paper = ReplicaPaper(layout: layout)
+        func point(_ p: CGPoint) -> [Int] {
+            [Int(((p.x - paper.inner.minX) * CGFloat(width) / paper.inner.width).rounded()),
+             Int(((p.y - paper.inner.minY) * grid.height / paper.inner.height).rounded())]
+        }
+        var start: [Int] = [], result: [[Int]] = []
+        RhymeRules.path(for: paper).forEach { element in
+            switch element {
+            case .move(let p): start = point(p)
+            case .line(let p): result.append(start + point(p))
+            default: break
+            }
+        }
+        return result
+    }
+
+    @Test func unoccupiedColumnsKeepTheirRules() {
+        let eightColumns = (1...7).map { [$0, 0, $0, 16] }
+        for page in [30, 36, 52, 86, 152, 174] {
+            #expect(lines(page, width: 8) == eightColumns)
+        }
+        #expect(lines(190, width: 7, chart: .text).count == 6)
+        #expect(lines(243, width: 10, chart: .text).count == 9)
+        #expect(lines(26, width: 4).isEmpty)
+        #expect(lines(195, width: 14, chart: .sounds).isEmpty)
+    }
+
+    @Test func horizontalRulesFollowPrintedMarginsAndGaps() {
+        func rows(_ page: Int) -> [[Int]] {
+            let chapter = page == 226
+            return lines(page, width: chapter ? 19 : 13, chart: chapter ? .chapter : .table)
+                .filter { $0[1] == $0[3] }
+        }
+        #expect(rows(226).map { $0[2] } == [19, 17, 19, 19])
+        #expect(rows(254).suffix(2) == [[0, 14, 1, 14], [2, 14, 13, 14]])
+        #expect(rows(258).map { $0[0] } == [0, 0, 0, 1])
+        #expect(rows(268).map { $0[0] } == [1, 0, 0, 0])
+        #expect(rows(269).map { $0[2] } == [12, 13, 13, 13])
+        #expect(rows(284).map { $0[0] } == [0, 0, 0, 0])
+        #expect(rows(288).map { $0[0] } == [1, 1, 1, 1])
     }
 }

@@ -1,5 +1,6 @@
 // 沿用 guji-ocr 校对页的等韻图形，字形及排法由单页 JSON 决定。
 import type { Rhyme } from '../page-document'
+import columnRules from './column-rules.json'
 
 export const marks: Record<string, string> = {
   "○": "open", "⊙": "dot", "●": "solid", "◐": "left", "◑": "right", "◒": "bottom", "◓": "top",
@@ -17,6 +18,15 @@ const palm = `M1.5 6.6 Q.6 5.6 .62 2.45 L.68 2 Q.9 2.15 1.05 3.48
  M1.36 6.95 L2.98 6.9 M.98 7.28 L1.26 7.24 L1.46 6.98 L1.57 7.26 L1.78 7 L1.89 7.31 L2.08 7
  L2.23 7.3 L2.39 7 L2.55 7.31 L2.7 7 L2.86 7.28 L2.95 7 L3.15 7.28`;
 
+// 章图、韵表通常留出一栏给题字。原刻有些横线通至版框，也有中途断开一格的。
+function rows(page: number, left: number, right: number) {
+  const overrides = columnRules.rhymeRowOverrides.filter(rule => rule.pages.includes(page))
+  return [2, 6, 10, 14].flatMap(y => {
+    const spans = overrides.find(rule => rule.rows.includes(y))?.spans ?? [[left, right]]
+    return spans.map(([start, end]) => `M${start} ${y}H${end}`)
+  }).join(' ')
+}
+
 export function RhymeRules({ page, chart }: { page: number; chart: Rhyme['chart'] }) {
   if (chart === "end") return (
     <svg className="dy-lines" viewBox="0 0 13 18" preserveAspectRatio="none" aria-hidden="true">
@@ -26,8 +36,8 @@ export function RhymeRules({ page, chart }: { page: number; chart: Rhyme['chart'
   if (chart === "table") return (
     <svg className="dy-lines" viewBox="0 0 13 18" preserveAspectRatio="none" aria-hidden="true">
       <path d={page % 2
-        ? "M12 0V18 M4 0V18 M8 0V18 M0 2H12 M0 6H12 M0 10H12 M0 14H12"
-        : "M1 0V18 M2 0V18 M4 0V18 M8 0V18 M1 2H13 M1 6H13 M1 10H13 M1 14H13"} />
+        ? "M12 0V18 M4 0V18 M8 0V18 " + rows(page, 0, 12)
+        : "M1 0V18 M2 0V18 M4 0V18 M8 0V18 " + rows(page, 1, 13)} />
       {(page === 283 || page === 284) && (page === 283 ? [[0, 4], [4, 4], [8, 4]] : [[2, 2], [4, 4], [8, 5]])
         .map(([left, width]) => (
           <path key={left} transform={'translate(' + left + ' 11) scale(' + width / 4 + ' 1)'}
@@ -60,8 +70,9 @@ export function RhymeRules({ page, chart }: { page: number; chart: Rhyme['chart'
   );
   if (chart === "chapter") return (
     <svg className="dy-lines" viewBox="0 0 19 18" preserveAspectRatio="none" aria-hidden="true">
-      <path d={page % 2 ? "M18 0V18 M0 2H18 M0 6H18 M0 10H18 M0 14H18 M2 2V18 M6 2V18 M10 2V18 M14 2V18"
-        : "M1 0V18 M1 2H19 M1 6H19 M1 10H19 M1 14H19 M3 2V18 M7 2V18 M12 2V18 M17 2V18"} />
+      <path d={page % 2
+        ? "M18 0V18 M2 2V18 M6 2V18 M10 2V18 M14 2V18 " + rows(page, 0, 18)
+        : "M1 0V18 M3 2V18 M7 2V18 M12 2V18 M17 2V18 " + rows(page, 1, 19)} />
     </svg>
   );
   return null;

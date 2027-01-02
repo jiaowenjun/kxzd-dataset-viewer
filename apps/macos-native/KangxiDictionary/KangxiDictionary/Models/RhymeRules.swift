@@ -4,15 +4,21 @@ import SwiftUI
 
 /// 与 Web 共用原图核对过的页码区间，包含首尾两页。空栏没有字格，不能靠文字列数推断栏数。
 private nonisolated struct ColumnRules: Decodable {
+    struct RowOverride: Decodable {
+        let pages, rows: [Int]
+        let spans: [ClosedRange<Int>]
+    }
+
     let unruled: [ClosedRange<Int>]
     let radicalIndexes: [ClosedRange<Int>]
+    let rhymeRowOverrides: [RowOverride]
 
     static let book: ColumnRules = {
         guard let url = Bundle.main.url(forResource: "column-rules", withExtension: "json"),
               let data = try? Data(contentsOf: url),
               let rules = try? JSONDecoder().decode(Self.self, from: data) else {
             assertionFailure("无法读取 column-rules.json")
-            return Self(unruled: [], radicalIndexes: [])
+            return Self(unruled: [], radicalIndexes: [], rhymeRowOverrides: [])
         }
         return rules
     }()
@@ -20,7 +26,7 @@ private nonisolated struct ColumnRules: Decodable {
 
 /// 《等韻》界栏和掌图。采用与 Web 版 RhymeRules 相同的版面坐标，指节文字来自字格。
 nonisolated enum RhymeRules {
-    static func path(for paper: ReplicaPaper, layout: PageLayout) -> Path {
+    static func path(for paper: ReplicaPaper) -> Path {
         let width = paper.grid.width / 2
         let height = paper.grid.height
         var path = Path()
@@ -31,18 +37,22 @@ nonisolated enum RhymeRules {
         func vertical(_ xs: [CGFloat], from top: CGFloat = 0) {
             for x in xs { line(x, top, x, height) }
         }
-        func rows(_ left: CGFloat, _ right: CGFloat) {
-            for y: CGFloat in [2, 6, 10, 14] { line(left, y, right, y) }
+        func rows(_ left: Int, _ right: Int) {
+            let overrides = ColumnRules.book.rhymeRowOverrides.filter { $0.pages.contains(paper.pageNumber) }
+            for y in [2, 6, 10, 14] {
+                let spans = overrides.first { $0.rows.contains(y) }?.spans ?? [left...right]
+                for span in spans {
+                    line(CGFloat(span.lowerBound), CGFloat(y), CGFloat(span.upperBound), CGFloat(y))
+                }
+            }
         }
         let odd = !paper.pageNumber.isMultiple(of: 2)
         switch paper.grid.chart {
         case .text, nil:
             let rules = ColumnRules.book
             guard !rules.unruled.contains(where: { $0.contains(paper.pageNumber) }) else { return path }
-            if rules.radicalIndexes.contains(where: { $0.contains(paper.pageNumber) }) {
+            if paper.grid.extended || rules.radicalIndexes.contains(where: { $0.contains(paper.pageNumber) }) {
                 vertical((1..<Int(width)).map { CGFloat($0) })
-            } else if paper.grid.extended {
-                vertical(layout.columns.dropFirst().map { $0.box.maxX / 2 })
             }
         case .sounds:
             break

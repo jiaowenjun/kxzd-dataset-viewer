@@ -42,6 +42,28 @@ test('御製序 keeps its text grid without rules, including the signature page'
   for (const page of [195, 200, 202]) equal(render(page).includes('m-column-rules'), false)
 })
 
+test('front matter rules cover the full grid without adding selectable columns', () => {
+  for (const [page, columns] of [[30, 1], [36, 2], [52, 4], [86, 8], [152, 8], [174, 2]]) {
+    const html = render(page)
+    equal(html.match(/class="m-band"/g)?.length, columns, String(page))
+    match(html, /M2 0V1 M4 0V1 M6 0V1 M8 0V1 M10 0V1 M12 0V1 M14 0V1/, String(page))
+  }
+  for (const [page, count] of [[190, 6], [191, 7], [201, 7], [243, 9]]) {
+    equal(render(page).match(/M\d+ 0V1\b/g)?.length, count, String(page))
+  }
+})
+
+test('rhyme rules follow the printed margins and gaps on individual rows', () => {
+  const rows = (page: number) => render(page).match(/M\d+ \d+H\d+/g)
+  deepEqual(rows(226), ['M1 2H19', 'M1 6H17', 'M1 10H19', 'M1 14H19'])
+  deepEqual(rows(254), ['M0 2H13', 'M0 6H13', 'M0 10H13', 'M0 14H1', 'M2 14H13'])
+  deepEqual(rows(258), ['M0 2H13', 'M0 6H13', 'M0 10H13', 'M1 14H13'])
+  deepEqual(rows(268), ['M1 2H13', 'M0 6H13', 'M0 10H13', 'M0 14H13'])
+  for (const page of [269, 271]) deepEqual(rows(page), ['M0 2H12', 'M0 6H13', 'M0 10H13', 'M0 14H13'])
+  for (const page of [248, 260, 284, 292]) deepEqual(rows(page), ['M0 2H13', 'M0 6H13', 'M0 10H13', 'M0 14H13'])
+  for (const page of [246, 288, 290]) deepEqual(rows(page), ['M1 2H13', 'M1 6H13', 'M1 10H13', 'M1 14H13'])
+})
+
 test('radical indexes rule all eight columns, including unoccupied ones, and stop before entries', () => {
   const expected = 'M2 0V1 M4 0V1 M6 0V1 M8 0V1 M10 0V1 M12 0V1 M14 0V1'
   let pages = 0

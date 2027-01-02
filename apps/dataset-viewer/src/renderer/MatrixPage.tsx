@@ -72,15 +72,12 @@ function TextItem({ item, left, page, chart, ...selection }: {
   return <div className={classes.join(' ')} style={style} data-composition={item.composition} {...attrs}>{text}</div>
 }
 
-// 区间含首尾两页。目录的空栏没有文字列，按整版大字格绘制，不生成多余的选字区域。
+// 卷首文字页和目录均按整版大字格绘制。空栏可以没有文字列，也不增加选区。
 function ColumnRules({ page, layout }: { page: number; layout: PageLayout }) {
   if (columnRules.unruled.some(([start, end]) => page >= start && page <= end)) return null
+  if (!layout.grid && !columnRules.radicalIndexes.some(([start, end]) => page >= start && page <= end)) return null
   const { cols } = layout.grid ?? grid
-  const full = columnRules.radicalIndexes.some(([start, end]) => page >= start && page <= end)
-  if (!full && !layout.grid) return null
-  const boundaries = full
-    ? Array.from({ length: cols / 2 - 1 }, (_, i) => 2 * (i + 1))
-    : layout.bands.slice(1).map(({ left }) => left + 2)
+  const boundaries = Array.from({ length: cols / 2 - 1 }, (_, i) => 2 * (i + 1))
   if (!boundaries.length) return null
   return <svg className="m-column-rules" viewBox={`0 0 ${cols} 1`} preserveAspectRatio="none" aria-hidden="true">
     <path d={boundaries.map(x => `M${x} 0V1`).join(' ')} />

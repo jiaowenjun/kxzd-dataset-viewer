@@ -38,7 +38,7 @@ nonisolated struct ReplicaDecorations: Sendable {
     var shapes: [Shape] = []
 
     init(paper: ReplicaPaper, layout: PageLayout) {
-        rules = RhymeRules.path(for: paper, layout: layout)
+        rules = RhymeRules.path(for: paper)
         seamBoxes = layout.seams.map(paper.seamBox)
     }
 
