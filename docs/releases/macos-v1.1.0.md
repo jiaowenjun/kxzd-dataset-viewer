@@ -25,3 +25,22 @@
 - 应用源码提交 `d955837`，发布标签 `macos-v1.1.0`，数据集 v0.1.0 锁定提交 `2a45d1bd2743881e24d6b5afb519222341363760`。
 - 275 项原生单元测试通过。卷首 279 个可读页的标注解析通过，核对 37 个列缝字。全书 7,040 页正文检索索引重建无遗漏。
 - DMG 已挂载核验签名与内嵌资源。Tauri 迁移包已用内置公钥验证文件和版本签名。Sparkle 2.11.2 已验证两个更新源的手动下载提示，保留 1.0.0 的公钥和旧条目。未执行自动安装和重启。
+
+## 双站发布与线上验收
+
+- [GitHub](https://github.com/jiaowenjun/kxzd-dataset-viewer/releases/tag/macos-v1.1.0) 和 [Gitee](https://gitee.com/jiaowenjun/kxzd-dataset-viewer/releases/tag/macos-v1.1.0) 的 `macos-v1.1.0` 标签均指向 `d4ba740186f007a9d0f2fa408ee0f4912179857c`。两个站点各回下载 6 个附件，大小和 SHA-256 均与本地一致。
+- 本次发布机没有 1.0.0 的 Sparkle 签名密钥。原生应用内本次提供手动安装提示，点击后打开对应发布页。两个线上 `appcast.xml` 均用 Sparkle 2.11.2 解析，构建 1 能识别构建 2 的信息条目。未在用户机器上覆盖安装或测试完整的更新弹窗。补签时需在原发布机核对 DMG 的 SHA-256 和应用内公钥，使用原密钥签署已发布的 DMG，验签后更新两个分支上的信息条目。
+- [GitHub 更新源](https://raw.githubusercontent.com/jiaowenjun/kxzd-dataset-viewer/native-migration/appcast.xml) 对应提交 `e3604d4`，[Gitee 更新源](https://gitee.com/jiaowenjun/kxzd-dataset-viewer/raw/native-migration/appcast.xml) 对应 `1c814c7`。两个 `native-migration` 分支的 `native.json` 均指向本站 1.1.0 迁移包。两个 Release 中的同名附件统一保存 GitHub 地址。
+- GitHub 通用最新版及两站 Tauri 更新清单保持 v0.3.0。Gitee 最新发行版为原生版。官网已更新 Mac 下载链接，Windows 入口在 Gitee 查询对应桌面版本。模拟中美两区实测，Mac 均直达新版 DMG，Windows 分别回退到 Gitee v0.3.0 发布页和 GitHub 通用最新版页。
+- 官网使用发布标签在独立工作目录构建，类型检查和 28 项首页及更新日志测试通过。快速部署保留 Web v0.3.0、数据集 v0.1.0 和 7,658 页清单。线上抽查第 2、164、195、200、202、284、312、5781 页通过。当前路径为 `/var/www/guji-ocr/releases/20270102T080810Z-v0.3.0-d4ba740`，回滚目标为 `/var/www/guji-ocr/releases/20270102T065554Z-v0.3.0-620514e`。
+
+## 附件 SHA-256
+
+```text
+5b09eb4904608b61f07523e8693fdb29024e1cf682a2e218f5804d08c47a4f2a  KangxiDictionary-1.1.0-2.dmg
+e1bafaed83e82afcc8a8c61480bf337776cfc6ac3c67097835f5e32f156ce06e  KangxiDictionary-1.1.0-2.app.tar.gz
+39ac5b099b52b95ce05dd5ae4fa6b8ed24f58401e4cc7e939bb314485fc92424  KangxiDictionary-1.1.0-2.app.tar.gz.sig
+2c640a563579712092b6218329a162467381add95cee36b4fee1c07d54e37edf  native.json
+99996a873effcb3fca506116758a5b87506b27ddf401f9aacd2d03935e3c097d  appcast.xml
+07d0cea0c824ba4a285b3c633dcd12b7712cb4fd9c6646f3cbacf3cbcc54e3cf  SHA256SUMS
+```
