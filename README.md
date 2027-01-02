@@ -144,12 +144,15 @@
 
 | 平台 | 安装包 | 要求 |
 | --- | --- | --- |
-| macOS | `kxzd-dataset-viewer_<版本>_macos-aarch64.dmg` | Apple Silicon，macOS 13.3 或更高版本 |
+| macOS 原生版 | [网站首页下载](https://weimo.ink/kxzd-dataset/) | Apple Silicon，macOS 27.2 或更高版本 |
+| macOS Tauri 版 | `kxzd-dataset-viewer_<版本>_macos-aarch64.dmg` | Apple Silicon，macOS 13.3 或更高版本 |
 | Windows | `kxzd-dataset-viewer_<版本>_x64-setup.exe` | 64 位；装给当前用户，不需要管理员权限 |
 
-从 [GitHub Releases](https://github.com/jiaowenjun/kxzd-dataset-viewer/releases/latest)（国外访问）或 [Gitee 发行版](https://gitee.com/jiaowenjun/kxzd-dataset-viewer/releases/latest)（国内访问）下载，暂不支持 Linux。客户端与网站界面相同，已下载的分集离线可用，未下载的分集在线读取，应用自身会自动检查更新。
+Windows 和 Tauri 安装包见 [GitHub Releases](https://github.com/jiaowenjun/kxzd-dataset-viewer/releases/latest) 或 [Gitee 发行版](https://gitee.com/jiaowenjun/kxzd-dataset-viewer/releases/latest)。已下载的分集离线可用，未下载的分集可在线读取。暂不支持 Linux。
 
-两个安装包都没有平台方的代码签名。macOS 首次打开若被 Gatekeeper 拦截，到「系统设置 › 隐私与安全性」点「仍要打开」；Windows 首次运行时 SmartScreen 会提示「已保护你的电脑」，点「更多信息 › 仍要运行」。
+Tauri Mac 版从 v0.2.4 起停止自动更新应用。切换到原生版前，请记下阅读页码和数据集目录。只移除旧应用，保留数据集目录。使用访达将原生版拖入「应用程序」，启动后选择原目录即可复用数据。
+
+macOS 安装包使用 ad-hoc 签名，未经 Apple 公证。首次打开若被 Gatekeeper 拦截，请先核实下载来源和校验和，确认可信后到「系统设置 › 隐私与安全性」点「仍要打开」；Windows 首次运行时 SmartScreen 会提示「已保护你的电脑」，点「更多信息 › 仍要运行」。
 
 ### 数据集下载器
 
