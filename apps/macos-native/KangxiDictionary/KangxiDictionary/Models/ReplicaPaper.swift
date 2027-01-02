@@ -5,9 +5,13 @@ import Foundation
 /// 采用桌面端的第 312 页纸面基准。原图像素坐标不参与逻辑格定位。
 nonisolated struct ReplicaPaper: Sendable {
     static let page = CGRect(x: 0, y: 0, width: 1891, height: 3284)
+    let grid: PageLayout.Grid
+    let pageNumber: Int
     let inner: CGRect
     let spineLeft: Bool
     let raised: [CGRect]
+    private var raisedMarks: CGRect = .null
+    // 版心和鱼尾沿用常规字号，正文的格距独立变化。
     var unit: CGFloat { inner.width / 16 }
     var row: CGFloat { inner.height / 24 }
     var ruleY: CGFloat { inner.minY + inner.height * 0.747 + 88 * Self.page.width / 1904 }
@@ -16,7 +20,7 @@ nonisolated struct ReplicaPaper: Sendable {
     }
     var focus: CGRect {
         // 版框适配另留 6% 横向安全边距，确保一整格宽的鱼尾也在可见区。
-        let body = raised.reduce(inner) { $0.union($1) }
+        let body = raised.reduce(inner.union(raisedMarks)) { $0.union($1) }
         return body.insetBy(dx: -unit * 0.05, dy: 0)
     }
 
@@ -26,19 +30,62 @@ nonisolated struct ReplicaPaper: Sendable {
         let box = CGRect(x: origin, y: 693.914, width: width, height: 2932.585 - 693.914)
         inner = box
         spineLeft = layout.spineLeft
-        raised = layout.columns.flatMap(\.cells).filter(\.raised).map {
-            Self.project($0.box, into: box)
-        }.sorted { $0.minX < $1.minX }
+        grid = layout.grid
+        pageNumber = layout.page
+        var extensions: [CGRect] = []
+        for cell in layout.columns.flatMap(\.cells) where cell.raised {
+            let rect = Self.project(cell.box, into: box, grid: layout.grid)
+            if layout.grid.chart != nil && RhymeMark(rawValue: cell.text) != nil {
+                // 图外的清浊符号要纳入「适合版框」，但不在边框上加抬头框。
+                raisedMarks = raisedMarks.union(Self.markBox(rect))
+            } else {
+                extensions.append(rect)
+            }
+        }
+        raised = extensions.sorted { $0.minX < $1.minX }
     }
 
-    private static func project(_ grid: CGRect, into box: CGRect) -> CGRect {
-        CGRect(
-            x: box.minX + grid.minX * box.width / 16, y: box.minY + grid.minY * box.height / 24,
-            width: grid.width * box.width / 16, height: grid.height * box.height / 24
-        )
+    private static func markBox(_ rect: CGRect) -> CGRect {
+        rect.offsetBy(dx: 0, dy: -37 * Self.page.width / 1904)
     }
 
-    func project(_ grid: CGRect) -> CGRect { Self.project(grid, into: inner) }
+    private static func project(_ rect: CGRect, into box: CGRect, grid: PageLayout.Grid) -> CGRect {
+        // 第 200 页左四列十六行、右七列十八行，左右各占半版。
+        let mixed = grid.chart == .mixed
+        func column(_ x: CGFloat) -> CGFloat {
+            guard mixed else { return box.minX + x * box.width / grid.width }
+            if x <= 8 { return box.minX + x * box.width / 16 }
+            return box.midX + (x - 8) * box.width / 28
+        }
+        let pitch = box.height / (mixed && rect.minX < 8 ? 16 : grid.height)
+        return CGRect(x: column(rect.minX), y: box.minY + rect.minY * pitch,
+                      width: column(rect.maxX) - column(rect.minX), height: rect.height * pitch)
+    }
+
+    func project(_ gridBox: CGRect) -> CGRect { Self.project(gridBox, into: inner, grid: grid) }
+
+    /// 文字、线框、复刻命中和勘误裁片共用实际字格。
+    func cellBox(_ cell: PageLayout.Cell) -> CGRect {
+        let x = cell.box.minX, y = cell.box.minY
+        let box = project(cell.box)
+        if grid.chart == .palm && (x == 4 || x == 6) && y < 8 {
+            return box.offsetBy(dx: box.width * (x == 6 ? 0.24 : 0.23), dy: -0.24 * box.height)
+        }
+        if pageNumber == 284 && grid.chart == .table && x == 20 && (11...13).contains(y) {
+            let offset = (0.5 + (12 - y) / 3) * box.height
+            return box.insetBy(dx: 0, dy: box.height / 6).offsetBy(dx: 0, dy: offset)
+        }
+        if cell.raised && grid.chart != nil && RhymeMark(rawValue: cell.text) != nil {
+            return Self.markBox(box)
+        }
+        return box
+    }
+
+    func seamBox(_ seam: PageLayout.Seam) -> CGRect {
+        let center = project(CGRect(origin: seam.center, size: .zero)).origin
+        let size = inner.height / grid.height * 0.62
+        return CGRect(x: center.x - size / 2, y: center.y - size / 2, width: size, height: size)
+    }
 
     func outlines(for layout: PageLayout) -> ScanAnnotations {
         var result = ScanAnnotations(bodyFrame: focus)
@@ -48,8 +95,11 @@ nonisolated struct ReplicaPaper: Sendable {
             for run in column.runs { result.append(project(run).vertices, to: .small) }
             for cell in column.cells where !cell.text.isEmpty {
                 let layer: AnnotationLayer = cell.large ? (cell.circled ? .circledGlyph : .largeGlyph) : .smallGlyph
-                result.append(project(cell.box).vertices, to: layer)
+                result.append(cellBox(cell).vertices, to: layer)
             }
+        }
+        for seam in layout.seams {
+            result.append(seamBox(seam).vertices, to: .seam)
         }
         for title in layout.titles {
             result.append(project(title.box).vertices, to: .bookTitle, open: title.edges)
@@ -155,6 +205,7 @@ nonisolated struct ReplicaPage: Sendable {
     let annotations: ScanAnnotations
     let letters: [Letter]
     let rings: [Ring]
+    let decorations: ReplicaDecorations
 
     init(layout: PageLayout, fonts: BookFonts, replacements: [String: String] = [:]) {
         let sheet = ReplicaPaper(layout: layout)
@@ -162,6 +213,7 @@ nonisolated struct ReplicaPage: Sendable {
         annotations = sheet.outlines(for: layout)
         var text: [Letter] = []
         var circles: [Ring] = []
+        var art = ReplicaDecorations(paper: sheet, layout: layout)
         func vertical(_ string: String, x: CGFloat, y: CGFloat, size: CGFloat, pitch: CGFloat,
                       large: Bool, cellID: String? = nil) {
             for (index, scalar) in string.unicodeScalars.enumerated() {
@@ -175,7 +227,12 @@ nonisolated struct ReplicaPage: Sendable {
             for cell in column.cells {
                 let value = replacements[cell.id] ?? cell.text
                 guard !value.isEmpty else { continue }
-                let box = sheet.project(cell.box)
+                let box = sheet.cellBox(cell)
+                if layout.grid.extended {
+                    art.typeset(cell, text: value, box: box, paper: sheet, fonts: fonts,
+                                letters: &text, rings: &circles)
+                    continue
+                }
                 if cell.circled {
                     let diameter = box.width * 0.85
                     let rect = CGRect(x: box.midX - diameter / 2, y: box.midY - diameter / 2,
@@ -189,6 +246,11 @@ nonisolated struct ReplicaPage: Sendable {
                          pitch: box.height / CGFloat(count), large: cell.large, cellID: cell.id)
             }
         }
+        for seam in layout.seams {
+            let box = sheet.seamBox(seam)
+            vertical(seam.text, x: box.midX, y: box.minY, size: box.width, pitch: box.height, large: false)
+        }
+        decorations = art
         let spine = sheet.spine
         let fold = sheet.spineLeft ? spine.minX : spine.maxX
         let size = sheet.unit * 0.8

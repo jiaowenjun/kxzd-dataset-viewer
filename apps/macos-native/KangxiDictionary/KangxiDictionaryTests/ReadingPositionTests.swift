@@ -18,7 +18,8 @@ struct ReadingPositionTests {
             let entries = numbers.map {
                 CollectionManifest.Page(
                     page: $0, page_id: String(format: "kwyd-%05d", $0),
-                    image_status: "not_available", image: nil
+                    image_status: $0 == 311 ? "available" : "not_available",
+                    image: $0 == 311 ? .init(path: "images/311.jpg", width: 10, height: 20, sha256: "abc") : nil
                 )
             }
             let collection = try DatasetService.makeCollection(
@@ -121,7 +122,8 @@ struct ReadingPositionTests {
             #expect(throws: PageInputError.invalid) { try position.jump(text) }
         }
         #expect(throws: PageInputError.blank(329)) { try position.jump("329") }
-        for number in [309, 792, 7732] {
+        #expect(throws: PageInputError.blank(309)) { try position.jump("309") }
+        for number in [792, 7732] {
             #expect(throws: PageInputError.unavailable(number)) { try position.jump(String(number)) }
         }
         #expect(position.page == 313)

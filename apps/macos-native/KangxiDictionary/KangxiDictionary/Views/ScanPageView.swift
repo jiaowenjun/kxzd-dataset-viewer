@@ -88,8 +88,11 @@ struct ScanPageView: View {
 
     private func spread(_ current: LoadedPage, in proxy: GeometryProxy) -> some View {
         let panes = ReaderPanes(width: proxy.size.width, preferences: preferences, translation: translation)
+        // 书衣、印记等没有正文。在单栏复刻模式保留原图，双栏和纯文本模式显示标注说明。
+        let showScan = panes.mode == .scan || (!panes.divided && panes.mode == .replica
+            && current.document?.content != nil && current.document?.layout == nil && current.image != nil)
         let scanViewport = current.image.flatMap { image -> ScanViewport? in
-            guard panes.divided || panes.mode == .scan else { return nil }
+            guard panes.divided || showScan else { return nil }
             return ScanViewport(
                 page: CGRect(x: 0, y: 0, width: image.width, height: image.height),
                 bodyFrame: current.bodyFrame,
@@ -127,7 +130,7 @@ struct ScanPageView: View {
                 Divider().frame(width: ReaderPanes.divider)
             }
             Group {
-                if panes.mode == .scan {
+                if showScan {
                     original(current, viewport: scanView)
                 } else if current.document != nil && current.prepared == nil {
                     ProgressView("正在准备排版…")
@@ -146,6 +149,11 @@ struct ScanPageView: View {
                                         selection: selection.projection)
                             .accessibilityLabel("康熙字典第 \(String(page)) 页复刻排版")
                     }
+                } else if let content = current.document?.content {
+                    Text(content.note)
+                        .multilineTextAlignment(.center)
+                        .foregroundStyle(.secondary)
+                        .padding()
                 } else {
                     unavailable(
                         panes.mode.includesText ? "本页暂无纯文本" : "本页无法复刻排版",

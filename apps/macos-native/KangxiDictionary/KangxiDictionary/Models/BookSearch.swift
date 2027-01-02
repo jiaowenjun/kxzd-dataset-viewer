@@ -164,7 +164,8 @@ nonisolated struct BookSearchIndex: Sendable {
     init(collections: [[SearchLeaf]], skipped: Int = 0) {
         self.skipped = skipped
         roots = collections.flatMap { rows in
-            ContentsNode.build(from: rows.compactMap { row in row.register.map { (row.page, $0) } })
+            ContentsNode.frontMatter(pages: rows.map(\.page)) +
+                ContentsNode.build(from: rows.compactMap { row in row.register.map { (row.page, $0) } })
         }
         var starts = Set<Int>()
         func visit(_ nodes: [ContentsNode]) {

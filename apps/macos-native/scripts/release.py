@@ -109,8 +109,10 @@ def verify(app, release, team=None, *, adhoc=False):
     check_identity(sparkle, release)
     for child in ["Updater.app", "Autoupdate", "XPCServices/Installer.xpc", "XPCServices/Downloader.xpc"]:
         check_identity(sparkle / "Versions/Current" / child, release)
-    for file in [DESKTOP / "modelscope.json", *(DESKTOP / "download/legacy").glob("*.json.gz")]:
-        require(digest(resources / file.name) == digest(file), "内嵌清单与仓库不符 " + file.name)
+    for file in [DESKTOP / "modelscope.json", *(DESKTOP / "download/legacy").glob("*.json.gz"),
+                 PROJECT.parent / "KangxiDictionary/PageKinds.json",
+                 REPO / "apps/dataset-viewer/src/renderer/biansi-outlines.json"]:
+        require(digest(resources / file.name) == digest(file), "内嵌资源与仓库不符 " + file.name)
     manifest = json.loads((resources / "modelscope.json").read_bytes())
     require(manifest["version"] == json.loads(LOCK.read_bytes())["dataset"]["releaseVersion"], "数据版本不符")
     print("Release" if release else "ad-hoc" if adhoc else "本地检查", info["CFBundleShortVersionString"], info["CFBundleVersion"],

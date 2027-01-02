@@ -105,7 +105,7 @@ struct TauriMigrationTests {
 
     @Test func ignoresInvalidOrEmptyHandoffs() {
         for invalid in ["", "{}", #"{"schema":1,"page":null,"datasetDir":null}"#,
-                        #"{"schema":2,"page":310}"#, #"{"schema":1,"page":309}"#,
+                        #"{"schema":2,"page":310}"#, #"{"schema":1,"page":1}"#,
                         #"{"schema":1,"page":100000}"#, #"{"schema":1,"page":"310"}"#,
                         #"{"schema":1,"datasetDir":"../book"}"#, #"{"schema":1,"datasetDir":"/x/../y"}"#,
                         #"{"schema":1,"datasetDir":"/"}"#, #"{"schema":1,"datasetDir":"/x\u0000y"}"#] {

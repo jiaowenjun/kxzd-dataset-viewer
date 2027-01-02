@@ -344,7 +344,9 @@ nonisolated struct DatasetDownloadService: Sendable {
                 throw LibraryError("标注版本或页码不匹配：\(path)")
             }
             let title = doc.layout_detection?.fish_tail_column?.source_register
-            rows.append([page.page, doc.transcription, title as Any? ?? NSNull()])
+            if !SearchText.compact(doc.transcription).isEmpty {
+                rows.append([page.page, doc.transcription, title as Any? ?? NSNull()])
+            }
             if let title, !title.isEmpty { labels.append([page.page, title]) }
         }
         let files = [".kxzd-reader/\(name).json", ".kxzd-reader/\(name).registers.json"]

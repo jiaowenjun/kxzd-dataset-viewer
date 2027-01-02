@@ -41,9 +41,11 @@ struct AnnotationTests {
         #expect(result.available(in: .frame) == [.frame])
     }
 
-    @Test func separatesSevenLayersAndOmitsFishTailAndEmptyCells() throws {
+    @Test func separatesNineLayersAndOmitsFishTailAndEmptyCells() throws {
         let result = try #require(decode("""
         "frame_annotation":{"coordinate_space":"original-image-pixels","geometry":{"type":"bbox","xyxy":[0,0,200,400]}},
+        "seams":[{"id":"g","text":"開","left_column_id":"a","right_column_id":"b","items":[{"bbox_xyxy":[5,40,15,50]}]}],
+        "page_content":{"kind":"seal_leaf","note":"钤印","elements":[{"bbox_xyxy":[10,350,80,380]}]},
         "columns":[{"class":"body-column","bbox_xyxy":[10,10,60,340]},
                    {"class":"fish-tail-column","bbox_xyxy":[1,10,9,340]}],
         "regions":[{"class":"small-text-run","bbox_xyxy":[30,110,60,340]}],
@@ -63,7 +65,7 @@ struct AnnotationTests {
         for layer in AnnotationLayer.allCases { #expect(result.layers[layer]?.count == 1) }
         #expect(result.layers[.circledGlyph]?.outline.boundingRect == CGRect(x: 10, y: 60, width: 50, height: 50))
         #expect(!result.humanFrame)
-        #expect(result.available(in: .inline) == [.bookTitle, .circledGlyph])
+        #expect(result.available(in: .inline) == [.bookTitle, .circledGlyph, .seam, .accessory])
     }
 
     @Test func circleReferencesAreIndependentOfGlyphFlagsAndInvalidLinksAreSkipped() throws {
@@ -121,7 +123,7 @@ struct AnnotationTests {
     @Test func layerOrderAndGroupsEachCoverEveryLayerOnce() {
         let grouped = AnnotationLayer.Group.allCases.flatMap(\.layers)
         for list in [grouped, AnnotationLayer.drawOrder] {
-            #expect(list.count == 7)
+            #expect(list.count == AnnotationLayer.allCases.count)
             #expect(Set(list) == Set(AnnotationLayer.allCases))
         }
         #expect(AnnotationLayer.drawOrder.first == .smallGlyph)

@@ -28,13 +28,29 @@ nonisolated final class BookFonts: @unchecked Sendable {
         let glyph: CGGlyph
     }
 
-    func resolve(_ scalar: Unicode.Scalar, large preferLarge: Bool) -> Face {
+    func resolve(_ scalar: Unicode.Scalar, large preferLarge: Bool, rhyme: Bool = false) -> Face {
         let units = Array(String(scalar).utf16)
         func match(_ font: CTFont?) -> Face? {
             guard let font else { return nil }
             var ids = [CGGlyph](repeating: 0, count: units.count)
             CTFontGetGlyphsForCharacters(font, units, &ids, units.count)
             guard let glyph = ids.first(where: { $0 != 0 }) else { return nil }
+            // CTFontGetGlyphsForCharacters 不执行 GSUB。《等韻》仅这三个字启用原刻字形。
+            if rhyme && "㕯餩𢾐".unicodeScalars.contains(scalar) {
+                let feature = [kCTFontOpenTypeFeatureTag: "ss01" as CFString,
+                               kCTFontOpenTypeFeatureValue: 1 as CFNumber] as CFDictionary
+                let descriptor = CTFontDescriptorCreateWithAttributes(
+                    [kCTFontFeatureSettingsAttribute: [feature]] as CFDictionary)
+                let variant = CTFontCreateCopyWithAttributes(font, 1, nil, descriptor)
+                let string = CFAttributedStringCreate(nil, String(scalar) as CFString,
+                    [kCTFontAttributeName: variant] as CFDictionary)!
+                let line = CTLineCreateWithAttributedString(string)
+                if let run = (CTLineGetGlyphRuns(line) as? [CTRun])?.first, CTRunGetGlyphCount(run) == 1 {
+                    var id = CGGlyph()
+                    CTRunGetGlyphs(run, CFRange(location: 0, length: 1), &id)
+                    if id != 0 { return Face(font: variant, glyph: id) }
+                }
+            }
             return Face(font: font, glyph: glyph)
         }
         let detail = small ?? planes[scalar.value >> 16]

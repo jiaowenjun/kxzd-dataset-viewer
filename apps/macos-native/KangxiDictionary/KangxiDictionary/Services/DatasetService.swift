@@ -1,8 +1,14 @@
 import Foundation
 
 nonisolated enum DatasetService {
-    // 与桌面阅读器一致，从子集上卷首开始，跳过已核实的空白页。
-    private static let firstReadingPage = 310
+    // v0.1.0 的空白叶也有正式标注。与首页目录一起加载页类，避免打开书时下载或解析全书。
+    private static let kinds: [String: [Int]] = {
+        guard let file = Bundle.main.url(forResource: "PageKinds", withExtension: "json"),
+              let data = try? Data(contentsOf: file) else { return [:] }
+        return (try? JSONDecoder().decode([String: [Int]].self, from: data)) ?? [:]
+    }()
+    static let nonBody = Set(kinds.values.joined())
+    static let blankLeaves = Set(kinds["blank_leaf"] ?? [])
 
     @concurrent
     static func open(_ source: DatasetSource, matching directory: URL? = nil) async throws -> (dataset: LocalDataset, bookmark: Data?) {
@@ -122,7 +128,8 @@ nonisolated enum DatasetService {
         _ volume: Volume, folder: URL, entries: [CollectionManifest.Page],
         omitted: [Coverage.Entry], lastPage: inout Int
     ) throws -> LocalCollection {
-        let blank = Set(omitted.filter { $0.status == "blank" }.map(\.page))
+        let missing = Set(omitted.map(\.page))
+        var blank = Set(omitted.filter { $0.status == "blank" }.map(\.page))
         var pages: [CollectionManifest.Page] = []
         for entry in entries {
             guard entry.page > lastPage,
@@ -130,13 +137,14 @@ nonisolated enum DatasetService {
                 throw CatalogError.badPage(volume.name, entry.page)
             }
             lastPage = entry.page
-            if entry.page >= firstReadingPage && !blank.contains(entry.page) {
-                pages.append(entry)
-            }
+            if blankLeaves.contains(entry.page) { blank.insert(entry.page) }
+            // 旧版可能有标注而没有原图，仍允许阅读其复刻页。
+            if blank.contains(entry.page) || (entry.image == nil && missing.contains(entry.page)) { continue }
+            pages.append(entry)
         }
         return LocalCollection(
             volume: volume, folder: folder, pages: pages,
-            withoutAnnotation: Set(omitted.map(\.page)), blankPages: blank
+            withoutAnnotation: missing, blankPages: blank
         )
     }
 
@@ -168,7 +176,8 @@ nonisolated enum DatasetService {
             let directory = collection.folder.appending(path: "labels/annotations")
             // 武英殿本的右页没有鱼尾题名。无图页仍可能有标注。
             let pages = collection.pages.filter {
-                !collection.withoutAnnotation.contains($0.page) && $0.image?.path.hasSuffix("_R.jpg") != true
+                $0.page >= ContentsNode.firstDictionaryPage && !nonBody.contains($0.page)
+                    && !collection.withoutAnnotation.contains($0.page) && $0.image?.path.hasSuffix("_R.jpg") != true
             }
             if let cached = try RegisterIndex.load(pages, collection: collection, root: root) {
                 let nodes = ContentsNode.build(from: cached)

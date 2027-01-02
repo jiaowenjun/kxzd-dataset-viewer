@@ -28,7 +28,7 @@ nonisolated struct TauriMigration: Codable, Equatable {
             guard path.hasPrefix("/"), !path.contains("\0"), path != "/",
                   !path.split(separator: "/").contains("..") else { return nil }
         }
-        if let page = value.page, !(310...99999).contains(page) { return nil }
+        if let page = value.page, !(2...99999).contains(page) { return nil }
         return value
     }
 

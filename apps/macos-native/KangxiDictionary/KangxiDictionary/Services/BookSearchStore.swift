@@ -124,7 +124,8 @@ nonisolated struct SearchSource {
         for path in ["manifest.json", "labels/coverage.json"] {
             if let modified = record(collection.folder.appending(path: path)) { newest = max(newest, modified) }
         }
-        for page in collection.pages where !collection.withoutAnnotation.contains(page.page) {
+        for page in collection.pages where !collection.withoutAnnotation.contains(page.page)
+            && !DatasetService.nonBody.contains(page.page) {
             try Task.checkCancellation()
             let filename = page.page_id + ".json"
             if remote && cached[filename] == nil { continue }

@@ -36,11 +36,8 @@ extension ReplicaPage {
         context.clip(to: ReplicaPaper.page)
         let dark = colorScheme == .dark
         let ink = enhanced ? CGColor(gray: dark ? 1 : 0, alpha: 1) : (dark ? DarkReaderPalette.ink : CGColor(gray: 0.13, alpha: 1))
-        if dark {
-            context.setFillColor(DarkReaderPalette.paper)
-        } else {
-            context.setFillColor(red: 0.993, green: 0.977, blue: 0.933, alpha: 1)
-        }
+        let background = dark ? DarkReaderPalette.paper : CGColor(red: 0.993, green: 0.977, blue: 0.933, alpha: 1)
+        context.setFillColor(background)
         context.fill(ReplicaPaper.page)
         // 抬头字格伸出版框，桌面端这部分以阅读区底色衬底。
         if dark && !paper.raised.isEmpty {
@@ -80,10 +77,34 @@ extension ReplicaPage {
             context.strokePath()
         } else {
             paper.drawRules(in: context, scale: transform.a)
+            if !decorations.rules.isEmpty {
+                context.setAlpha(paper.grid.chart == nil ? 0.55 : 0.75)
+                context.addPath(decorations.rules.cgPath)
+                context.strokePath()
+                context.setAlpha(1)
+            }
             if let titles = annotations.layers[.bookTitle] {
                 context.addPath(titles.outline.cgPath)
                 context.strokePath()
             }
+        }
+        for shape in decorations.shapes {
+            context.saveGState()
+            if let crop { context.setAlpha(crop.opacity(of: shape.cellID)) }
+            if !selection.caret && selection.replicaIDs.contains(shape.cellID) {
+                context.setFillColor(SelectionPalette.ink)
+                context.setStrokeColor(SelectionPalette.ink)
+            }
+            context.addPath(shape.fill.cgPath)
+            context.fillPath(using: .evenOdd)
+            context.addPath(shape.stroke.cgPath)
+            context.strokePath()
+            context.restoreGState()
+        }
+        if crop == nil && !decorations.seamBoxes.isEmpty {
+            context.setFillColor(background)
+            context.fill(decorations.seamBoxes)
+            context.setFillColor(ink)
         }
         // 圈线继承所在字的墨色，深色模式下选中后也能在黄底上看清。
         for ring in rings {

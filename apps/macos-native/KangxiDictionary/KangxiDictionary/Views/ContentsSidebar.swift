@@ -59,6 +59,7 @@ struct ContentsSidebar: View {
     var body: some View {
         let matches = roots.compactMap { $0.matching(filter) }
         let ids = path.map(\.id)
+        let firstBranch = roots.first { !$0.children.isEmpty }
         // 只选中筛选结果中的行。清空筛选时重新定位当前行，不跳回起始页。
         let visibleID = path.last.flatMap { node in
             filter.isEmpty || matches.contains(where: { $0.path(to: node.id) != nil }) ? node.id : nil
@@ -80,28 +81,29 @@ struct ContentsSidebar: View {
                     scrolledPath = []
                     return
                 }
-                // List 按需创建屏幕外的子行。先让新路径的父行进入视口，再定位选中行。
+                // 先等筛选后的 List 完成布局。仅让出执行权可能在同一帧内连续滚动，
+                // 此时屏幕外的 DisclosureGroup 尚未创建子行，最后一条定位会丢失。
                 for id in ids where id == visibleID || !scrolledPath.contains(id) {
-                    await Task.yield()
-                    guard !Task.isCancelled else { return }
+                    do { try await Task.sleep(for: .milliseconds(35)) }
+                    catch { return }
                     proxy.scrollTo(id)
                 }
                 scrolledPath = ids
             }
-            // 更换列表时即使选中行相同，也要在新表展开后重新定位。
-            .id(filter.isEmpty)
             .onChange(of: ids, initial: true) {
                 branches.reveal(ids, filtering: !filter.isEmpty)
             }
         }
+        // 筛选表和完整目录不能复用旧表的滚动代理，即使选中的叶节点相同。
+        .id(filter.isEmpty)
         .overlay {
             if !roots.isEmpty && matches.isEmpty {
                 Text(indexing == nil ? "没有匹配的目录项" : "正在检索目录…")
                     .foregroundStyle(.secondary)
             }
         }
-        .onChange(of: roots.first?.children.first?.id, initial: true) {
-            guard let root = roots.first, let first = root.children.first else { return }
+        .onChange(of: firstBranch?.children.first?.id, initial: true) {
+            guard let root = firstBranch, let first = root.children.first else { return }
             branches.expanded.insert(root.id)
             branches.expanded.insert(first.id)
         }

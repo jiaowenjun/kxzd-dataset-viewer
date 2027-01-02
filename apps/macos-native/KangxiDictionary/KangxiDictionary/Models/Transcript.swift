@@ -33,7 +33,7 @@ nonisolated struct Transcript: Sendable {
         var result = ""
         var ranges: [String: NSRange] = [:]
         let centered = Set((doc.cells ?? []).compactMap { entry -> String? in
-            guard let cell = entry.value, let grid = cell.grid,
+            guard let cell = entry.value, let grid = cell.gridBox(in: layout?.grid ?? .init()),
                   grid.minX.truncatingRemainder(dividingBy: 1) == 0.5 else { return nil }
             return cell.id
         })

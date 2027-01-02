@@ -205,7 +205,7 @@ struct ReaderAccessibilityTests {
 struct ReaderAppearanceTests {
     @Test func eachLayerHasDistinctMonochromePattern() {
         let patterns = AnnotationLayer.allCases.map(\.dashPattern)
-        #expect(Set(patterns).count == 7)
+        #expect(Set(patterns).count == AnnotationLayer.allCases.count)
         #expect(patterns.flatMap { $0 }.allSatisfy { $0 > 0 && $0.isFinite })
     }
 

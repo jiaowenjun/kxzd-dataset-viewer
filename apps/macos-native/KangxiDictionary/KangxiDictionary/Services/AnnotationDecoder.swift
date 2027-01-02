@@ -8,9 +8,30 @@ nonisolated enum AnnotationDecoder {
         init(from decoder: Decoder) { value = try? Value(from: decoder) }
     }
 
+    struct Content: Decodable, Sendable {
+        let kind, note: String
+        let elements: [Entry<Region>]?
+    }
+
+    struct Seam: Decodable {
+        let id, text, right_column_id, left_column_id: String
+        let items: [Entry<Region>]
+    }
+
     struct Document: Decodable {
         struct Source: Decodable { let source_page: Int }
-        struct Profile: Decodable { let grid_profile: String? }
+        struct Profile: Decodable {
+            struct Dimensions: Decodable {
+                let width, height, large_cell_width, large_cell_height: Int
+            }
+            struct Rhyme: Decodable {
+                let chart: PageLayout.Chart
+                let body_font: String
+            }
+            let grid_profile, schema_version: String?
+            let grid: Dimensions?
+            let rhyme: Rhyme?
+        }
         struct Detection: Decodable {
             struct Tail: Decodable { let source_register, side: String? }
             let fish_tail_column: Tail?
@@ -27,6 +48,8 @@ nonisolated enum AnnotationDecoder {
         let columns, regions, marks, cells: [Entry<Region>]?
         let glyphs: [Entry<Glyph>]?
         let page_layout: Entry<Profile>?
+        let page_content: Entry<Content>?
+        let seams: [Entry<Seam>]?
         let layout_detection: Entry<Detection>?
         let transcription: Entry<String>?
         let reading_order: Entry<[String]>?
@@ -38,6 +61,7 @@ nonisolated enum AnnotationDecoder {
         let circled: Bool?
         let text: String?
         let ligature: Bool?
+        let composition: PageLayout.Composition?
         let geometry_status: Status?
     }
 
@@ -50,7 +74,8 @@ nonisolated enum AnnotationDecoder {
 
         let id, `class`, column_id, glyph_id: String?
         let empty: Bool?
-        let order: Int?
+        let order, index_cp: Int?
+        let grid_anchor: [CGFloat]?
         let grid_bbox: Entry<[CGFloat]>?
         let geometry_status, coordinate_space, annotation_source: String?
         let geometry: Geometry?
@@ -137,6 +162,17 @@ nonisolated enum AnnotationDecoder {
             }
         }
 
+        // 列缝字和非正文元素有独立像素框，不参与正文读序。
+        for seam in doc.seams ?? [] {
+            for item in seam.value?.items ?? [] {
+                if let points = item.value?.points(in: bounds) { result.append(points, to: .seam) }
+            }
+        }
+        let content = doc.page_content?.value
+        for element in content?.elements ?? [] {
+            if let points = element.value?.points(in: bounds) { result.append(points, to: .accessory) }
+        }
+
         var circled = Set<String>()
         for entry in doc.marks ?? [] {
             guard let mark = entry.value else { continue }
@@ -181,9 +217,9 @@ nonisolated enum AnnotationDecoder {
             polygons[id] = cell.points(in: bounds)
         }
         let layout = PageLayout.build(doc, circled: circled)
-        let transcript = Transcript.build(doc, layout: layout, circled: circled)
+        let transcript = content == nil ? Transcript.build(doc, layout: layout, circled: circled) : nil
         return PageDocument(
-            annotations: result, layout: layout, transcript: transcript,
+            annotations: result, layout: layout, transcript: transcript, content: content,
             selectionIndex: PageSelectionIndex(
                 transcript: transcript, layout: layout, polygons: polygons, glyphIDs: glyphIDs
             )

@@ -1,7 +1,7 @@
 import Foundation
 
 nonisolated enum AnnotationLayer: String, CaseIterable, Sendable {
-    case frame, body, small, largeGlyph, smallGlyph, bookTitle, circledGlyph
+    case frame, body, small, largeGlyph, smallGlyph, bookTitle, circledGlyph, seam, accessory
 
     var title: String {
         switch self {
@@ -12,11 +12,13 @@ nonisolated enum AnnotationLayer: String, CaseIterable, Sendable {
         case .smallGlyph: "小字"
         case .bookTitle: "书名框"
         case .circledGlyph: "带圈大字"
+        case .seam: "列缝字"
+        case .accessory: "非正文元素"
         }
     }
 
     // 小字格位于最底层，书名和版框始终在字格之上。
-    static let drawOrder: [Self] = [.smallGlyph, .body, .small, .largeGlyph, .circledGlyph, .bookTitle, .frame]
+    static let drawOrder: [Self] = [.smallGlyph, .body, .small, .largeGlyph, .circledGlyph, .seam, .accessory, .bookTitle, .frame]
 
     enum Group: String, CaseIterable {
         case frame = "版框"
@@ -27,7 +29,7 @@ nonisolated enum AnnotationLayer: String, CaseIterable, Sendable {
             switch self {
             case .frame: [.frame, .body, .small]
             case .glyph: [.largeGlyph, .smallGlyph]
-            case .inline: [.bookTitle, .circledGlyph]
+            case .inline: [.bookTitle, .circledGlyph, .seam, .accessory]
             }
         }
     }

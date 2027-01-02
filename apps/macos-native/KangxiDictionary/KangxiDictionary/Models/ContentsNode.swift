@@ -10,6 +10,18 @@ nonisolated struct ContentsNode: Identifiable, Sendable {
     let page: Int
     var children: [ContentsNode] = []
 
+    // 卷首的鱼尾可能只有叶码，或只在篇末印题。按本版篇首建目录，并保留实际可用的入口。
+    static let firstDictionaryPage = 310
+    static func frontMatter(pages: [Int]) -> [ContentsNode] {
+        guard let first = pages.first, first < firstDictionaryPage else { return [] }
+        let starts = [(8, "御製序"), (28, "上諭"), (32, "職名"), (38, "凡例"),
+                      (54, "總目"), (86, "檢字"), (152, "辨似"), (190, "等韻")]
+        let present = Set(pages)
+        return starts.compactMap { page, title in
+            present.contains(page) ? ContentsNode(level: .collection, title: title, page: page) : nil
+        }
+    }
+
     // 集和首卷常常同页。集的 ID 在后台读完卷首标注后也应保持不变。
     var id: String {
         level == .collection ? "collection-\(title)" : "\(level.rawValue)-\(page)"

@@ -666,10 +666,7 @@ struct ContentView: View {
 
     private func install(_ loaded: LocalDataset, retain: Bool, focus: Bool = true) {
         focusAfterInstall = focus
-        roots = loaded.collections.compactMap { collection in
-            guard let first = collection.pages.first else { return nil }
-            return ContentsNode(level: .collection, title: collection.volume.name, page: first.page)
-        }
+        roots = loaded.collections.flatMap(\.contentsRoots)
         query = ""
         filterPresented = false
         requestingPage = false
@@ -742,8 +739,8 @@ struct ContentView: View {
     }
 
     private func follow(_ link: ReaderLink) {
-        if link.page < 310, link.target == nil, let first = reading?.dataset.pageNumbers.first {
-            // 桌面版的旧卷首链接指向当前可读的第一页。
+        if link.page == 1, link.target == nil, let first = reading?.dataset.pageNumbers.first {
+            // 旧链接的第 1 页没有独立原图。
             pendingLink = nil
             navigationError = nil
             returnLink = nil

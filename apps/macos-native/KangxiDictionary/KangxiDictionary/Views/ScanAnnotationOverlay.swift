@@ -12,6 +12,8 @@ extension AnnotationLayer {
         case .smallGlyph: [1, 2]
         case .circledGlyph: [4, 2, 1, 2, 1, 2]
         case .bookTitle: [10, 3, 3, 3]
+        case .seam: [3, 2, 1, 2]
+        case .accessory: [8, 2, 2, 2]
         }
     }
 
@@ -25,6 +27,8 @@ extension AnnotationLayer {
         case .smallGlyph: 0x087d9e
         case .circledGlyph: 0xbd428e
         case .bookTitle: 0xce2354
+        case .seam: 0xa65500
+        case .accessory: 0x387954
         }
         return Color(
             red: Double(rgb >> 16) / 255,

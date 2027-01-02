@@ -41,6 +41,15 @@ nonisolated struct LocalCollection: Sendable {
     let pages: [CollectionManifest.Page]
     let withoutAnnotation: Set<Int>
     let blankPages: Set<Int>
+
+    var contentsRoots: [ContentsNode] {
+        let numbers = pages.map(\.page)
+        var roots = ContentsNode.frontMatter(pages: numbers)
+        if let start = numbers.first(where: { $0 >= ContentsNode.firstDictionaryPage }) {
+            roots.append(ContentsNode(level: .collection, title: volume.name, page: start))
+        }
+        return roots
+    }
 }
 
 nonisolated struct LocalDataset: Identifiable, Sendable {

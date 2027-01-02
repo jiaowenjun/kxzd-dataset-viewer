@@ -47,7 +47,7 @@ nonisolated struct PageSelectionIndex: Sendable {
         if let layout {
             let paper = ReplicaPaper(layout: layout)
             for column in layout.columns {
-                for cell in column.cells { replica[cell.id] = paper.project(cell.box) }
+                for cell in column.cells { replica[cell.id] = paper.cellBox(cell) }
             }
         }
         let text = transcript.text as NSString
