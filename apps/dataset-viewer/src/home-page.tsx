@@ -33,7 +33,7 @@ const RELEASES: Record<ReleaseSource, string> = {
   gitee: 'https://gitee.com/jiaowenjun/kxzd-dataset-viewer/releases',
 }
 // macOS 原生版独立发布，通用 latest 中的 DMG 是旧的 Tauri 版。
-const NATIVE_MAC_DMG = 'macos-v1.0.0/KangxiDictionary-1.0.0-1.dmg'
+const NATIVE_MAC_DMG = 'macos-v1.1.0/KangxiDictionary-1.1.0-2.dmg'
 const RELEASE_APIS: Record<ReleaseSource, string> = {
   github: 'https://api.github.com/repos/jiaowenjun/kxzd-dataset-viewer/releases/latest',
   gitee: 'https://gitee.com/api/v5/repos/jiaowenjun/kxzd-dataset-viewer/releases/latest',
@@ -70,10 +70,17 @@ export async function resolveDownload(
   const source = mainland ? 'gitee' : 'github'
   if (platform === 'mac') return { href: `${RELEASES[source]}/download/${NATIVE_MAC_DMG}` }
 
-  const fallback = `${RELEASES[source]}/latest`
+  // Gitee 的最新发行版可能是独立的 Mac 版，Windows 回退到与官网同版本的桌面发布页。
+  const desktop = `v${import.meta.env.VITE_APP_VERSION}`
+  const fallback = source === 'gitee' ? `${RELEASES.gitee}/tag/${desktop}` : `${RELEASES.github}/latest`
   try {
-    const release = await fetchJson(RELEASE_APIS[source], fetcher) as { assets?: unknown }
-    return { href: windowsInstallerUrl(release) ?? fallback }
+    const release = await fetchJson(RELEASE_APIS[source], fetcher) as { tag_name?: string; assets?: unknown }
+    const installer = windowsInstallerUrl(release)
+    if (!installer && source === 'gitee' && release?.tag_name?.startsWith('macos-v')) {
+      const stable = await fetchJson(RELEASE_APIS.gitee.replace(/latest$/, `tags/${desktop}`), fetcher) as { assets?: unknown }
+      return { href: windowsInstallerUrl(stable) ?? fallback }
+    }
+    return { href: installer ?? fallback }
   } catch {
     return { href: fallback }
   }

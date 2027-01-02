@@ -4,6 +4,10 @@ kxzd-dataset-viewer 的版本历史。应用版本与数据版本相互独立：
 
 macOS 安装包面向 Apple Silicon（Tauri 最低 macOS 13.3，原生版最低 macOS 27.2），ad-hoc 签名、未经 Apple 公证；Windows x64 NSIS 安装包未签名，首次运行可能出现 SmartScreen 提示。下载后请用随包 `SHA256SUMS` 核对摘要。安装包与各版本发布说明见 [GitHub Releases](https://github.com/jiaowenjun/kxzd-dataset-viewer/releases)（[Gitee 镜像](https://gitee.com/jiaowenjun/kxzd-dataset-viewer/releases)）。
 
+## macOS 原生版 1.1.0（2027-01-02）
+
+Swift 原生版支持数据集 v0.1.0，新增卷首目录、列缝字、对角字、《辨似》字形和《等韻》掌图。请从[发布页](https://github.com/jiaowenjun/kxzd-dataset-viewer/releases/tag/macos-v1.1.0)下载 DMG 手动安装，并在「数据集管理」更新「子集」和配套字体。详见[版本说明](docs/releases/macos-v1.1.0.md)。
+
 ## v0.3.0（2027-01-02）
 
 Web 与 Tauri 桌面端支持[数据集 v0.1.0](https://github.com/jiaowenjun/kxzd-ocr-dataset/tree/v0.1.0)。已安装客户端的读者请同时更新数据集，卷首页在「子集」中。

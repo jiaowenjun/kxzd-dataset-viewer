@@ -112,7 +112,7 @@ test('the top bar lists all site links and marks the home page as current', () =
   doesNotMatch(html, /github\.com\/jiaowenjun\/kxzd-ocr-dataset/)
 })
 
-const giteePage = 'https://gitee.com/jiaowenjun/kxzd-dataset-viewer/releases/latest'
+const giteePage = 'https://gitee.com/jiaowenjun/kxzd-dataset-viewer/releases/tag/v9.9.9'
 const githubPage = 'https://github.com/jiaowenjun/kxzd-dataset-viewer/releases/latest'
 const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15'
 
@@ -199,11 +199,23 @@ for (const [country, host] of [['CN', 'gitee.com'], ['US', 'github.com'], [undef
       return Response.json({ country })
     })
     deepEqual(requested, ['https://api.country.is/'])
-    equal(result.href, `https://${host}/jiaowenjun/kxzd-dataset-viewer/releases/download/macos-v1.0.0/KangxiDictionary-1.0.0-1.dmg`)
+    equal(result.href, `https://${host}/jiaowenjun/kxzd-dataset-viewer/releases/download/macos-v1.1.0/KangxiDictionary-1.1.0-2.dmg`)
   })
 }
 
-test('a country lookup timeout defaults to Gitee and a release failure opens its latest page', async () => {
+test('Windows uses the matching desktop release when the latest Gitee release is native Mac', async () => {
+  const installer = 'https://gitee.example/windows.exe'
+  const result = await resolveDownload('windows', async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.includes('country.is')) return Response.json({ country: 'CN' })
+    if (url.endsWith('/latest')) return Response.json({ tag_name: 'macos-v1.1.0', assets: [] })
+    equal(url, 'https://gitee.com/api/v5/repos/jiaowenjun/kxzd-dataset-viewer/releases/tags/v9.9.9')
+    return Response.json({ assets: [{ name: 'viewer_x64-setup.exe', browser_download_url: installer }] })
+  })
+  equal(result.href, installer)
+})
+
+test('a country lookup timeout defaults to Gitee and a release failure opens the desktop tag', async () => {
   const requests: { url: string; signal?: AbortSignal | null }[] = []
   const result = await resolveDownload('windows', async (input: RequestInfo | URL, init?: RequestInit) => {
     requests.push({ url: String(input), signal: init?.signal })
