@@ -1,0 +1,9 @@
+{
+  "version": "1.0.0",
+  "platforms": {
+    "darwin-aarch64-native": {
+      "url": "https://github.com/jiaowenjun/kxzd-dataset-viewer/releases/download/macos-v1.0.0/KangxiDictionary-1.0.0-1.app.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUdWE4UHVoYkVGY0hnaDJEVG01aDUzREhjUTl3c3kvTHN0aXdENVRyTmR4NGtiZllTdS9MZUcrdkc0YVVZZjRKQTE5Sms2Q1Q4emZLb1g1YUVQbWg2S0JITnhlWmxReWdJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODYyOTE2CWZpbGU6S2FuZ3hpRGljdGlvbmFyeS0xLjAuMC0xLmFwcC50YXIuZ3oJdmVyc2lvbjoxLjAuMApRNjAyY1l3MjliUjJnSGNpTU1YeVhoT05XMmlRTC9hWUdUNTB3SmkvWjJ5TE5VZVFDaCs5Uzd5UnpCdnpzWGlMam03VlBOV3NGUnJPbVN4QkZQUGVBZz09Cg=="
+    }
+  }
+}

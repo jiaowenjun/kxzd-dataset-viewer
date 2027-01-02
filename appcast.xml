@@ -1,0 +1,14 @@
+<?xml version="1.0" standalone="yes"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>KangxiDictionary</title>
+        <item>
+            <title>1.0.0</title>
+            <pubDate>Sat, 02 Jan 2027 12:07:33 +0800</pubDate>
+            <sparkle:version>1</sparkle:version>
+            <sparkle:shortVersionString>1.0.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>27.2</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/jiaowenjun/kxzd-dataset-viewer/releases/download/macos-v1.0.0/KangxiDictionary-1.0.0-1.dmg" length="9165842" type="application/octet-stream" sparkle:edSignature="1A59JJdA90pgfN5K0kr3KprB4X+zruMidBFQhiKp6iKowvZAdzQZpwRxnSvECLgucDEYTQMa1n4yh9zTl+zrBg=="/>
+        </item>
+    </channel>
+</rss>
