@@ -20,7 +20,8 @@ on:
         type: string
 
 permissions:
-  contents: read
+  # GitHub only exposes unpublished draft assets to writers. No release is published here.
+  contents: write
 
 jobs:
   sign:
