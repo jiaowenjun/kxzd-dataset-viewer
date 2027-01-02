@@ -35,12 +35,6 @@ tokio-util = { version = "0.7", features = ["io"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 
-[target.'cfg(target_os = "macos")'.dependencies]
-libc = "0.2"
-plist = "1"
-tar = "0.4"
-tempfile = "3"
-
 [dev-dependencies]
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt", "test-util"] }

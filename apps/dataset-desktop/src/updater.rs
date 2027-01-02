@@ -76,7 +76,7 @@ fn env_or(name: &str, default: &str) -> String {
         .unwrap_or_else(|| default.to_string())
 }
 
-/// 主窗口创建后提示本次更新结果，再按原计划静默自检。
+/// 保留已安装更新的首次启动提示。macOS 仅在用户点击菜单时显示原生版安装说明。
 pub fn on_startup(window: &WebviewWindow) {
     let handle = window.app_handle().clone();
     let version = handle.package_info().version.to_string();
@@ -92,27 +92,21 @@ pub fn on_startup(window: &WebviewWindow) {
         Err(error) => tracing::warn!("读取应用更新记录失败: {error}"),
     }
 
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(Duration::from_secs(5)).await;
-        check_update(handle, false).await;
-    });
+    if !cfg!(target_os = "macos") {
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            check_update(handle, false).await;
+        });
+    }
 }
 
 /// 构建更新器：默认端点 UPDATER_ENDPOINTS 按序回退（Gitee 优先、GitHub
 /// 兜底——单端点超时或请求失败自动试下一个），KXZD_UPDATER_URL 可覆盖为
 /// 单端点（本地联调）。
 fn build_updater(handle: &AppHandle) -> Result<tauri_plugin_updater::Updater> {
-    Ok(updater_builder(handle, "KXZD_UPDATER_URL", &UPDATER_ENDPOINTS)?.build()?)
-}
-
-fn updater_builder(
-    handle: &AppHandle,
-    variable: &str,
-    defaults: &[&str],
-) -> Result<tauri_plugin_updater::UpdaterBuilder> {
-    let override_url = env_or(variable, "");
+    let override_url = env_or("KXZD_UPDATER_URL", "");
     let endpoints: Vec<tauri::Url> = if override_url.is_empty() {
-        defaults
+        UPDATER_ENDPOINTS
             .iter()
             .map(|url| url.parse::<tauri::Url>())
             .collect::<Result<Vec<_>, _>>()?
@@ -127,7 +121,8 @@ fn updater_builder(
             client
                 .connect_timeout(Duration::from_secs(30))
                 .read_timeout(Duration::from_secs(30))
-        }))
+        })
+        .build()?)
 }
 
 /// 检查并后台下载更新，校验完成后经确认安装。manual=true 为菜单手动触发

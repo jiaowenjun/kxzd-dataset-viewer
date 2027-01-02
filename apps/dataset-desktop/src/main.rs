@@ -10,8 +10,7 @@
 //!
 //! 窗口打开 Web 营销首页，阅读资源优先来自本地数据集，缺少的资源从固定线上数据版本读取。
 //! 数据集下载由首页按钮和原生应用菜单打开。关窗即退出，数据集本身不随 App 打包。
-//! 应用自身的更新走 `updater` 模块（「文件 › 检查应用更新…」+ 启动静默自检），
-//! 与数据集更新是两个入口、两套清单，互不影响。
+//! 「检查应用更新…」在 macOS 上提示手动安装原生版，Windows 沿用自动更新。数据集更新独立运行。
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -97,13 +96,12 @@ fn main() {
                     let _ = window.eval("window.dispatchEvent(new Event('kxzd-check-dataset'))");
                 }
             }
+            #[cfg(target_os = "macos")]
+            "check-app-update" => updater::native::show_notice(app),
+            #[cfg(not(target_os = "macos"))]
             "check-app-update" => {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move { updater::check_update(app, true).await });
-            }
-            #[cfg(target_os = "macos")]
-            "upgrade-native" => {
-                tauri::async_runtime::spawn(updater::native::upgrade(app.clone()));
             }
             "reload" => reload(app),
             #[cfg(not(target_os = "macos"))]
@@ -164,10 +162,7 @@ fn main() {
 
             app.manage(updater::UpdateState::new(config_dir.clone()));
             #[cfg(target_os = "macos")]
-            app.manage(updater::native::Source {
-                downloader: downloader.clone(),
-                origin: server.url().trim_end_matches('/').to_owned(),
-            });
+            app.manage(downloader.clone());
             let menu = build_menu(&handle)?;
             app.set_menu(menu)?;
             server.set_listener({
@@ -288,16 +283,6 @@ fn build_menu(handle: &AppHandle) -> Result<Menu<tauri::Wry>> {
             &check_app,
         ],
     )?;
-    #[cfg(target_os = "macos")]
-    if updater::native::supported() {
-        file.append(&MenuItem::with_id(
-            handle,
-            "upgrade-native",
-            "升级到 macOS 原生版…",
-            true,
-            None::<&str>,
-        )?)?;
-    }
     #[cfg(target_os = "macos")]
     let menu = Menu::with_items(
         handle,
