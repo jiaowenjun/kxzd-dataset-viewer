@@ -2110,7 +2110,7 @@ dependencies = [
 
 [[package]]
 name = "kxzd-dataset-desktop"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "anyhow",
  "axum",
@@ -2118,12 +2118,15 @@ dependencies = [
  "flate2",
  "fs4",
  "httpdate",
+ "libc",
  "mime_guess",
+ "plist",
  "reqwest",
  "rust-embed",
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "tar",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",

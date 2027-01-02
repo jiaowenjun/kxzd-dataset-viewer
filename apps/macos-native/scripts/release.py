@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 from urllib.parse import urlsplit
 import xml.etree.ElementTree as XML
 
@@ -176,12 +177,16 @@ def build(args):
     print("已生成待公证的 DMG，未上传", dmg)
 
 
+def validate_prefix(value):
+    prefix = urlsplit(value)
+    require(prefix.scheme == "https" and prefix.hostname and prefix.username is None and not prefix.query
+            and not prefix.fragment and value.endswith("/") and not re.search(r"\s", value),
+            "下载前缀须是以 / 结尾的 HTTPS 地址")
+
+
 def finalize(args):
     # 只接受已经公证并装订的成品。此后不再修改 DMG。
-    prefix = urlsplit(args.prefix)
-    require(prefix.scheme == "https" and prefix.hostname and prefix.username is None and not prefix.query
-            and not prefix.fragment and args.prefix.endswith("/") and not re.search(r"\s", args.prefix),
-            "下载前缀须是以 / 结尾的 HTTPS 地址")
+    validate_prefix(args.prefix)
     root = workspace(args.work)
     updates = root / "updates"
     images = list(updates.glob("*.dmg"))
@@ -224,6 +229,66 @@ def finalize(args):
     print("分发文件已在本地校验，未发布", root)
 
 
+def migration_version(info):
+    version = info["CFBundleShortVersionString"]
+    require(re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", version),
+            "迁移包需要三段数字版本号，例如 1.0.0")
+    require(re.fullmatch(r"[1-9][0-9]*", info["CFBundleVersion"]), "需要递增的整数构建号")
+    require(info.get("KXZDTauriMigration") == 1, "原生版不支持阅读进度迁移")
+    return version
+
+
+def migration_archive(app, archive):
+    # 只收录应用本身，保留 Sparkle.framework 的链接和各可执行文件权限。
+    with tarfile.open(archive, "x:gz", dereference=False) as bundle:
+        bundle.add(app, arcname=APP)
+
+
+def migration_manifest(version, url, signature):
+    # 普通客户端没有此 target，即使误读这份清单也不能自动切换。
+    return {"version": version, "platforms": {"darwin-aarch64-native": {
+        "url": url, "signature": signature}}}
+
+
+def key_id(text):
+    lines = base64.b64decode(text, validate=True).splitlines()
+    require(len(lines) >= 2, "无效的 Tauri 签名或公钥")
+    raw = base64.b64decode(lines[1], validate=True)
+    require(len(raw) >= 10, "签名或公钥没有密钥 ID")
+    return raw[2:10]
+
+
+def migration(args):
+    validate_prefix(args.prefix)
+    root = workspace(args.work)
+    app = root / "export" / APP
+    require(not app.is_symlink() and app.resolve().is_relative_to(root), "需要工作目录中已导出的应用")
+    info = verify(app, True)
+    version = migration_version(info)
+    run("xcrun", "lipo", "-verify_arch", "arm64", app / "Contents/MacOS/KangxiDictionary")
+    run("xcrun", "stapler", "validate", app)
+    run("spctl", "--assess", "--type", "execute", app)
+    require(os.environ.get("TAURI_SIGNING_PRIVATE_KEY_PATH"), "需要旧版 TAURI_SIGNING_PRIVATE_KEY_PATH")
+    require(not os.environ.get("TAURI_SIGNING_PRIVATE_KEY"), "请只设置 TAURI_SIGNING_PRIVATE_KEY_PATH")
+    output_dir = root / "migration"
+    output_dir.mkdir()
+    archive = output_dir / f"KangxiDictionary-{version}-{info['CFBundleVersion']}.app.tar.gz"
+    migration_archive(app, archive)
+    run("pnpm", "--dir", DESKTOP.parent, "exec", "tauri", "signer", "sign", "--app-version", version, archive)
+    sig = archive.with_name(archive.name + ".sig")
+    signature = sig.read_text().strip()
+    # 比对工具所用的 key ID，避免误用其他项目的密钥。真正的验签由客户端完成。
+    public = (DESKTOP.parent / "updater.pubkey").read_text().strip()
+    require(key_id(signature) == key_id(public), "签名密钥与 Tauri 内置公钥不匹配")
+    manifest = output_dir / "native.json"
+    with manifest.open("x") as stream:
+        json.dump(migration_manifest(version, args.prefix + archive.name, signature), stream, indent=2)
+    with (output_dir / "SHA256SUMS").open("x") as sums:
+        for file in [archive, sig, manifest]:
+            print(digest(file), " " + file.name, file=sums)
+    print("已在本地生成迁移包和原生版专用清单，未上传", output_dir)
+
+
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     commands = cli.add_subparsers(dest="command", required=True)
@@ -240,11 +305,16 @@ def main():
     finish = commands.add_parser("finalize", help="验证已公证 DMG 并生成单版本更新源")
     finish.add_argument("--work", type=Path, required=True)
     finish.add_argument("--prefix", required=True)
+    migrate = commands.add_parser("migration", help="用已公证的原生应用生成 Tauri 专用迁移包（不上传）")
+    migrate.add_argument("--work", type=Path, required=True)
+    migrate.add_argument("--prefix", required=True)
     args = cli.parse_args()
     if args.command == "check":
         verify(args.app, args.release)
     elif args.command == "build":
         build(args)
+    elif args.command == "migration":
+        migration(args)
     else:
         finalize(args)
 

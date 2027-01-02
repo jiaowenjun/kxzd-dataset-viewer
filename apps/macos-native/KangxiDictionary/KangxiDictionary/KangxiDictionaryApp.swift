@@ -12,10 +12,11 @@ import SwiftUI
 struct KangxiDictionaryApp: App {
     // 启动时只恢复一次。⌘N 创建的窗口仍可独立选择另一份数据集。
     @State private var startupBookmark = ReaderSample.isolated ? nil : DatasetSource.lastBookmark()
+    @State private var startupMigration = ReaderSample.isolated ? nil : TauriMigration.startup()
 
     var body: some Scene {
         WindowGroup {
-            ContentView(startupBookmark: $startupBookmark)
+            ContentView(startupBookmark: $startupBookmark, startupMigration: $startupMigration)
                 #if DEBUG
                 .preferredColorScheme(ReaderSample.scheme)
                 #endif

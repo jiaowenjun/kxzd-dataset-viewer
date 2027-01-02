@@ -1,0 +1,78 @@
+name: sign-macos
+on:
+  workflow_dispatch:
+    inputs:
+      desktop_sha256:
+        description: SHA256 of the Tauri updater archive in the draft
+        required: true
+        type: string
+      native_version:
+        description: Native marketing version (x.y.z)
+        required: true
+        type: string
+      native_build:
+        description: Native build number
+        required: true
+        type: string
+      native_sha256:
+        description: SHA256 of the native updater archive in the draft
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      NATIVE: ${{ inputs.native_version }}
+      BUILD: ${{ inputs.native_build }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: pnpm --dir apps/dataset-desktop install --frozen-lockfile --ignore-scripts
+      - name: Check draft targets and verify both archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DESKTOP_SHA: ${{ inputs.desktop_sha256 }}
+          NATIVE_SHA: ${{ inputs.native_sha256 }}
+        run: |
+          set -euo pipefail
+          desktop=$(node -p "require('./apps/dataset-desktop/tauri.conf.json').version")
+          [[ $desktop =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $NATIVE =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $BUILD =~ ^[1-9][0-9]*$ ]]
+          mkdir packages
+          fetch_draft() {
+            local tag=$1 file=$2 hash=$3
+            [[ $hash =~ ^[a-f0-9]{64}$ ]]
+            gh release view "$tag" --json isDraft,targetCommitish |
+              jq -e --arg sha "$GITHUB_SHA" '.isDraft and .targetCommitish == $sha'
+            gh release download "$tag" -p "$file" -D packages
+            echo "$hash  packages/$file" | sha256sum -c -
+          }
+          fetch_draft "v$desktop" kxzd-dataset-viewer.app.tar.gz "$DESKTOP_SHA"
+          fetch_draft "macos-v$NATIVE" "KangxiDictionary-$NATIVE-$BUILD.app.tar.gz" "$NATIVE_SHA"
+          echo "DESKTOP=$desktop" >> "$GITHUB_ENV"
+      - name: Sign version-bound Tauri updates
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          cd apps/dataset-desktop
+          pnpm exec tauri signer sign --app-version "$DESKTOP" "$GITHUB_WORKSPACE/packages/kxzd-dataset-viewer.app.tar.gz" >/dev/null
+          pnpm exec tauri signer sign --app-version "$NATIVE" "$GITHUB_WORKSPACE/packages/KangxiDictionary-$NATIVE-$BUILD.app.tar.gz" >/dev/null
+      - uses: actions/upload-artifact@v7
+        with:
+          name: macos-updater-signatures
+          path: packages/*.sig
+          if-no-files-found: error

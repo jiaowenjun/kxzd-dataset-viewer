@@ -5,10 +5,14 @@ nonisolated enum DatasetService {
     private static let firstReadingPage = 310
 
     @concurrent
-    static func open(_ source: DatasetSource) async throws -> (dataset: LocalDataset, bookmark: Data?) {
+    static func open(_ source: DatasetSource, matching directory: URL? = nil) async throws -> (dataset: LocalDataset, bookmark: Data?) {
         let finish = ReaderMetrics.begin("OpenDataset")
         defer { finish() }
         let (root, currentBookmark) = try source.resolve()
+        // 先核对系统返回的书签或选择结果。来自旧版的路径不能代替授权。
+        if let directory, root.standardizedFileURL.path != directory.standardizedFileURL.path {
+            throw LibraryError("请选择 Tauri 版使用的原目录。要打开其他数据集，请先选择「跳过恢复」。")
+        }
         return try await withAccess(to: root) {
             try checkReadable(root)
             let record = try InstallRecord.read(root)

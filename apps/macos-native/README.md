@@ -23,7 +23,9 @@ open apps/macos-native/KangxiDictionary/KangxiDictionary.xcodeproj
 
 原图和标注需要单独准备。挂载存放 [kxzd-ocr-dataset](https://github.com/jiaowenjun/kxzd-ocr-dataset) 的移动盘，或使用另一份本地副本。版本参见 [dataset.lock.json](../../dataset.lock.json)。若沿用原工作盘，根目录为 `/Volumes/GujiOCR-Work/kxzd-ocr-dataset/repo`。换盘后检查符号链接和下列文件是否可读。
 
-也可直接选择 Tauri 下载器使用的目录。当前换机时核对的是 `~/Library/Application Support/ink.weimo.kxzd-dataset/modelscope/65d464d8`，已安装 v0.0.8 的「子集」「丑集」「補遺」及配套字体，共 1,214 个可读页。其他机器以下载器显示的实际目录为准。⌘O 只读打开，不自动下载。写入前请在 ⇧⌘D「数据集管理」中单独选择下载目录。空白窗口可以从同一面板开启「在线阅读」。
+也可直接选择 Tauri 下载器使用的目录。当前换机时核对的是 `~/Library/Application Support/ink.weimo.kxzd-dataset/modelscope/65d464d8`，已安装 v0.0.8 的「子集」「丑集」「補遺」及配套字体，共 1,214 个可读页。其他机器以下载器显示的实际目录为准。⌘O 只读打开，不自动下载。⇧⌘D「数据集管理」可设置下载目录或开启「在线阅读」。
+
+从 Tauri 过渡版升级时，原生版使用原目录中的文件，恢复上次的页码和缩放。已保存且有效的阅读书签只有在指向原目录时才会直接使用。首次授权默认只读。原生版尚未设置下载目录时，可勾选「同时用作下载和更新目录（读写）」后再打开原目录，一次选择即可分别保存两种授权。已有下载目录即使离线也不会被替换。读写授权失败不影响阅读。
 
 在 Xcode 按 ⌘R，首次运行、从旧版升级或换机后按 ⌘O、选择「文件 → 打开数据集…」或点击空白窗口的「选择文件夹…」，选择**包含 `data/catalog.json` 的根目录**。可在文件选择器按 ⇧⌘G 输入路径。旧版只保存了目录路径的摘要和阅读进度，需要重新授权一次。之后每次启动时，首个窗口自动打开上次成功选择的数据集并恢复阅读进度。⌘N 新窗口保留独立的选择入口。无需启动 Web 服务。
 

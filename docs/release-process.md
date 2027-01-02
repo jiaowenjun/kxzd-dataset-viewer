@@ -84,6 +84,35 @@ cp "$CARGO_TARGET_DIR/release/bundle/dmg/康熙字典_<版本>_aarch64.dmg" \
 
 不发布 App ZIP。`createUpdaterArtifacts` 同时在 `bundle/macos/` 产出 `康熙字典.app.tar.gz` 与 `.sig`（macOS 应用内更新包）。构建后检查 DMG 的架构、签名状态和可挂载性。
 
+### 原生版迁移包
+
+普通应用清单 `latest.json` 中的 `darwin-aarch64` 始终指向兼容原系统的 Tauri 包。保留 GitHub 原有 latest 别名和 Gitee 的 `app-latest` 分支，避免久未启动的旧客户端跳过过渡版。原生版发布不能占用这个 latest 别名。不能把原生版 DMG 或迁移包填入普通更新清单。
+
+通过[原生版归档流程](../apps/macos-native/README.md#166-签名打包及分发)准备三段版本号（如 `1.0.0`）、递增构建号、Sparkle 更新源与公钥。Developer ID 渠道的原生版应用需要 Developer ID 签名、公证，并将票据装订到 `export/KangxiDictionary.app` 本身。仅装订 DMG 无法满足独立迁移包的验收要求。
+
+以下命令只生成本地产物。将 `NATIVE_ROOT` 指向含 `export/` 的外置盘单版本归档目录，将 `NATIVE_PREFIX` 指向以斜杠结尾的 HTTPS 下载前缀。使用过渡版内置公钥对应的私钥，沿用桌面端锁定版本的 Tauri CLI。
+
+```sh
+(
+  unset TAURI_SIGNING_PRIVATE_KEY
+  export TAURI_SIGNING_PRIVATE_KEY_PATH="$HOME/.tauri-keys/kxzd-dataset-updater.key"
+  python3 -B apps/macos-native/scripts/release.py migration \
+    --work "$NATIVE_ROOT" --prefix "$NATIVE_PREFIX"
+)
+```
+
+`migration/` 下生成带版本的 `.app.tar.gz`、带版本签名的 `.sig`、`native.json` 和 `SHA256SUMS`。签名绑定三段版本号。清单唯一平台键为 `darwin-aarch64-native`。默认读取 Gitee 和 GitHub 的 `native-migration` 分支根目录 `native.json`，先 Gitee 后 GitHub。每个清单的下载地址指向对应的签名包。新通道不经过 `release.sh`，原生后续更新使用 Sparkle appcast。
+
+在独立可写目录中用测试副本、测试数据和私有 HTTPS 源验证。设置 `KXZD_NATIVE_UPDATER_URL` 指向迁移清单，可另设 `KXZD_UPDATER_URL` 隔离普通自检。验证旧系统隐藏菜单、选择「稍后」、错误签名与版本被拒、断开外置盘、重新授权、跨分集恢复页码和缩放，以及原生版的下一次 Sparkle 更新。系统拒绝启动时，原始 Tauri 应用和配置应保持可用。
+
+#### 无公证的 ad-hoc 渠道
+
+本次原生版 1.0.0（构建 1）与 Tauri 0.2.3 并排安装。使用 Release 配置，指定 `CODE_SIGN_IDENTITY=- CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO KXZD_DISTRIBUTION=adhoc`。设置原生 Sparkle 公钥、GitHub 与 Gitee 的 `native-migration/appcast.xml` 源。用 `release.py` 的 `verify(app, False)` 核对嵌套代码、资源和沙箱，再用 `check_info(info, entitlements, True)` 排除调试权限，检查更新配置。用 `migration_archive` 打包同一应用，保留符号链接。单独对 DMG 运行 Sparkle `generate_appcast --account com.jwj.KangxiDictionary` 并验证签名。Developer ID 流程仍独立要求公证和装订。
+
+更新私钥仅在 GitHub Actions 时，在同一 main 提交创建两个草稿，分别附上 Tauri 与原生版的 .app.tar.gz。手动触发 `sign-macos`，传入两个归档各自的 SHA-256、原生版本和构建号。下载签名后用内置公钥核验版本和内容。验证安装与数据保留后，先发布 `macos-v1.0.0`（禁用 latest），再更新专用清单和发布 `v0.2.3`。对两个镜像分别检查清单、签名和附件。
+
+Tauri 会标记网络下载的原生应用，保留系统首次运行检查。用户可选择继续使用 Tauri。同名应用仅在签名有效且代码摘要匹配时可重试，不覆盖其他应用。
+
 ## 5. 构建 Windows 安装包
 
 Windows NSIS 安装包使用 GitHub Actions 的 `app-windows` 手动工作流构建。先把版本提交和 tag 推送到 GitHub，再在 Actions 页面选择该 tag 运行工作流。工作流会使用锁定数据，跑桌面端测试，用 `TAURI_SIGNING_PRIVATE_KEY` Secret 生成 x64 安装包和更新签名，做启动检查，并把以下文件作为 artifact（`kxzd-dataset-windows-x64`）保存：

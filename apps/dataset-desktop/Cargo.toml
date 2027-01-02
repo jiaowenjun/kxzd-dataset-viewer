@@ -1,6 +1,6 @@
 [package]
 name = "kxzd-dataset-desktop"
-version = "0.2.2"
+version = "0.2.3"
 edition = "2021"
 description = "康熙字典 OCR 数据集离线查看器（Tauri 壳 + 内嵌回环静态服务）"
 publish = false
@@ -34,6 +34,12 @@ tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "rt", "sy
 tokio-util = { version = "0.7", features = ["io"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+plist = "1"
+tar = "0.4"
+tempfile = "3"
 
 [dev-dependencies]
 tempfile = "3"

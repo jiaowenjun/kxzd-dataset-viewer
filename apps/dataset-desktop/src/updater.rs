@@ -12,6 +12,9 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_updater::{Update, UpdaterExt};
 use tokio::sync::Mutex;
 
+#[cfg(target_os = "macos")]
+pub mod native;
+
 struct DownloadedUpdate {
     update: Update,
     bytes: Vec<u8>,
@@ -99,10 +102,17 @@ pub fn on_startup(window: &WebviewWindow) {
 /// 兜底——单端点超时或请求失败自动试下一个），KXZD_UPDATER_URL 可覆盖为
 /// 单端点（本地联调）。
 fn build_updater(handle: &AppHandle) -> Result<tauri_plugin_updater::Updater> {
-    let mut builder = handle.updater_builder();
-    let override_url = env_or("KXZD_UPDATER_URL", "");
+    Ok(updater_builder(handle, "KXZD_UPDATER_URL", &UPDATER_ENDPOINTS)?.build()?)
+}
+
+fn updater_builder(
+    handle: &AppHandle,
+    variable: &str,
+    defaults: &[&str],
+) -> Result<tauri_plugin_updater::UpdaterBuilder> {
+    let override_url = env_or(variable, "");
     let endpoints: Vec<tauri::Url> = if override_url.is_empty() {
-        UPDATER_ENDPOINTS
+        defaults
             .iter()
             .map(|url| url.parse::<tauri::Url>())
             .collect::<Result<Vec<_>, _>>()?
@@ -110,12 +120,14 @@ fn build_updater(handle: &AppHandle) -> Result<tauri_plugin_updater::Updater> {
         vec![override_url.parse::<tauri::Url>()?]
     };
     // 与数据集下载一致，限制连接及读取停滞时间，避免后台任务一直占用更新入口。
-    builder = builder.endpoints(endpoints)?.configure_client(|client| {
-        client
-            .connect_timeout(Duration::from_secs(30))
-            .read_timeout(Duration::from_secs(30))
-    });
-    Ok(builder.build()?)
+    Ok(handle
+        .updater_builder()
+        .endpoints(endpoints)?
+        .configure_client(|client| {
+            client
+                .connect_timeout(Duration::from_secs(30))
+                .read_timeout(Duration::from_secs(30))
+        }))
 }
 
 /// 检查并后台下载更新，校验完成后经确认安装。manual=true 为菜单手动触发
@@ -142,6 +154,7 @@ pub async fn check_update(handle: AppHandle, manual: bool) {
         &handle,
         "应用更新已就绪",
         &format!("v{version} 已下载并通过校验。\n\n是否立即安装更新并重启应用？"),
+        "立即重启更新",
     )
     .await;
     if !go {
@@ -219,14 +232,16 @@ async fn download_update(handle: &AppHandle, manual: bool) -> Option<DownloadedU
 // 原生对话框（异步等待用户确认）
 // --------------------------------------------------------------------------- //
 
-async fn dialog_ask(handle: &AppHandle, title: &str, message: &str) -> bool {
+async fn dialog_ask(handle: &AppHandle, title: &str, message: &str, confirm: &str) -> bool {
     let (send, receive) = tokio::sync::oneshot::channel();
-    handle
-        .dialog()
-        .message(message)
+    let mut dialog = handle.dialog().message(message);
+    if let Some(window) = handle.get_webview_window("main") {
+        dialog = dialog.parent(&window);
+    }
+    dialog
         .title(title)
         .buttons(MessageDialogButtons::OkCancelCustom(
-            "立即重启更新".into(),
+            confirm.into(),
             "稍后".into(),
         ))
         .show(move |ok| {

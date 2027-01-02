@@ -17,6 +17,10 @@ struct ContentView: View {
     @Environment(\.isFocusEffectEnabled) private var focusEffectsEnabled
     @Environment(\.appearsActive) private var active
     @Binding var startupBookmark: Data?
+    @Binding var startupMigration: TauriMigration?
+    @State private var migration: TauriMigration?
+    @State private var shareDownloadDirectory = false
+    @State private var downloadDirectoryFailed = false
     @State private var unavailableBookmark: Data?
     @State private var bookmarkFailed = false
     @State private var reading: ReadingPosition?
@@ -161,6 +165,16 @@ struct ContentView: View {
                 return
             }
             #endif
+            if let incoming = startupMigration {
+                startupMigration = nil
+                let previous = startupBookmark
+                startupBookmark = nil
+                migration = incoming
+                if incoming.directory != nil, let previous {
+                    await loadDataset(.saved(previous))
+                }
+                return
+            }
             guard let data = startupBookmark else { return }
             startupBookmark = nil
             guard dataset == nil, !showingPicker else { return }
@@ -205,6 +219,10 @@ struct ContentView: View {
             allowedContentTypes: [.folder],
             onCompletion: handleFolderSelection
         )
+        .fileDialogDefaultDirectory(migration?.directory)
+        .fileDialogMessage(migration?.directory == nil ? nil : Text(sharingOriginalDirectory
+            ? "请选择原目录，用于阅读、下载和更新。已下载的分集会直接使用。"
+            : "请选择原目录以只读方式继续阅读。已下载的分集会直接使用。"))
         .alert("无法打开数据集", isPresented: showingError) {
             Button("好", role: .cancel) {}
         } message: {
@@ -214,6 +232,11 @@ struct ContentView: View {
             Button("好", role: .cancel) {}
         } message: {
             Text("本次可以继续阅读。下次启动时可能需要重新选择文件夹。")
+        }
+        .alert("原目录已只读打开", isPresented: $downloadDirectoryFailed) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text("未能将原目录设为下载目录。你可以继续阅读，或在「数据集管理」中选择可写入的目录。")
         }
         .alert("无法定位搜索结果", isPresented: $search.invalidLocation) {
             Button("重建索引") { search.open(rebuilding: true) }
@@ -432,13 +455,28 @@ struct ContentView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if dataset == nil {
             ContentUnavailableView {
-                if unavailableBookmark != nil {
+                if migration != nil {
+                    Label("从 Tauri 版继续阅读", systemImage: "book.pages")
+                } else if unavailableBookmark != nil {
                     Label("无法打开上次的数据集", systemImage: "folder.badge.questionmark")
                 } else {
                     Label("康熙字典", systemImage: "books.vertical")
                 }
             } description: {
-                if unavailableBookmark != nil {
+                if let migration {
+                    if let page = migration.page { Text("上次读到第 \(page) 页。") }
+                    if let path = migration.datasetDir {
+                        Text("直接使用原目录中的分集和字体，无需复制或重新下载。")
+                        Text(verbatim: path).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                        if downloads.canSetInitialDirectory() {
+                            Toggle("同时用作下载和更新目录（读写）", isOn: $shareDownloadDirectory)
+                                .toggleStyle(.checkbox)
+                                .accessibilityIdentifier("tauri.shareDownloadDirectory")
+                        }
+                    } else {
+                        Text("可开启在线阅读，或选择包含这一页的数据集。")
+                    }
+                } else if unavailableBookmark != nil {
                     Text("请确认磁盘已连接、目录可读后重试，或重新选择数据集文件夹。")
                 } else {
                     Text("选择本地数据集，或在「数据集管理」中下载分集、在线阅读。")
@@ -447,9 +485,18 @@ struct ContentView: View {
                 if let data = unavailableBookmark {
                     Button("重试") { Task { await loadDataset(.saved(data)) } }
                 }
-                Button("选择文件夹…", action: chooseDataset)
+                if let migration, migration.datasetDir == nil {
+                    Button("在线继续阅读") { toggleOnline() }
+                }
+                Button(migration?.directory == nil ? "选择文件夹…" : "授权并打开原目录…", action: chooseDataset)
                     .buttonStyle(.borderedProminent)
                 Button("数据集管理…") { managingDataset = true }
+                if migration != nil {
+                    Button("跳过恢复") {
+                        finishMigration()
+                        if let data = DatasetSource.lastBookmark() { Task { await loadDataset(.saved(data)) } }
+                    }
+                }
             }
         } else if let position = reading {
             ScanPageView(
@@ -540,10 +587,23 @@ struct ContentView: View {
             if let reading, let root = OfflineReadingProgress.bookmarkRoot(for: reading, local: offline) {
                 ReadingBookmark(page: request.page, settings: scanSettings).save(for: root)
             }
+            if let migration, migration.matches(book.root), request.page == migration.page {
+                finishMigration()
+            }
         } else {
             selection = SelectionController()
             if case .search = request.selectionTarget { search.invalidLocation = true }
         }
+    }
+
+    private func finishMigration() {
+        migration?.finish()
+        migration = nil
+        shareDownloadDirectory = false
+    }
+
+    private var sharingOriginalDirectory: Bool {
+        migration?.directory != nil && shareDownloadDirectory && downloads.canSetInitialDirectory()
     }
 
     private func chooseDataset() {
@@ -568,29 +628,37 @@ struct ContentView: View {
     private func handleFolderSelection(_ result: Result<URL, Error>) {
         switch result {
         case .success(let root):
-            Task { await loadDataset(.selected(root)) }
+            let share = sharingOriginalDirectory
+            Task { await loadDataset(.selected(root), useForDownloads: share) }
         case .failure(let error):
             errorMessage = error.localizedDescription
         }
     }
 
-    private func loadDataset(_ source: DatasetSource) async {
+    private func loadDataset(_ source: DatasetSource, useForDownloads: Bool = false) async {
         guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
         do {
             // 先展示清单中的分集，卷和部首由后台任务逐集补上。
-            let (loaded, folderBookmark) = try await DatasetService.open(source)
+            let (loaded, folderBookmark) = try await DatasetService.open(source, matching: migration?.directory)
             guard !Task.isCancelled else { return }
             source.remember(folderBookmark)
             bookmarkFailed = folderBookmark == nil
             unavailableBookmark = nil
             offline = loaded
             install(loaded, retain: false)
+            // 仅在用户勾选并通过系统选择器确认原目录后，另存下载管理器的读写书签。
+            if useForDownloads, case .selected(let root) = source, downloads.canSetInitialDirectory() {
+                await downloads.choose(root)
+                downloadDirectoryFailed = downloads.failure != nil
+            }
         } catch {
             guard !Task.isCancelled else { return }
             switch source {
-            case .saved(let data): unavailableBookmark = data
+            case .saved(let data):
+                // 另一份数据集的旧书签或失效书签不能阻挡原目录的授权入口。
+                if migration == nil { unavailableBookmark = data }
             case .selected: errorMessage = error.localizedDescription
             }
         }
@@ -621,7 +689,18 @@ struct ContentView: View {
         proof = nil
         returnLink = nil
         outlines.preview = nil
-        reading = ReadingPosition(dataset: loaded, restoring: bookmark?.page)
+        var page = bookmark?.page
+        switch migration?.destination(in: loaded) {
+        case .read(let requested):
+            page = requested
+            scanSettings = ScanSettings(zoom: migration?.scanZoom ?? .page)
+        case .missing(let requested):
+            // 原来可能读的是尚未下载的分集。沿用阅读链接的联网补缺提示。
+            if pendingLink == nil { pendingLink = ReaderLink(page: requested) }
+        case .folderOnly: finishMigration()
+        case .otherDirectory, nil: break
+        }
+        reading = ReadingPosition(dataset: loaded, restoring: page)
         if let pendingLink { follow(pendingLink) }
     }
 
@@ -732,6 +811,7 @@ struct ContentView: View {
         Task {
             defer { refreshing = false }
             while let event = downloads.change {
+                if let migration, !migration.matches(event.root) { return }
                 guard !isLoading, dataset == nil || dataset?.root.standardizedFileURL.path == event.root.standardizedFileURL.path else { return }
                 if proof != nil { refreshAfterProof = true; return }
                 let before = dataset?.id
@@ -792,5 +872,5 @@ struct ContentView: View {
 }
 
 #Preview {
-    ContentView(startupBookmark: .constant(nil))
+    ContentView(startupBookmark: .constant(nil), startupMigration: .constant(nil))
 }

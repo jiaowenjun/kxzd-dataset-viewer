@@ -87,6 +87,11 @@ final class DownloadManager {
         return failure == nil ? "选择下载目录…" : "重新选择下载目录…"
     }
 
+    // 原先的下载盘即使暂时离线也保留。更换已选目录只能通过数据集管理。
+    func canSetInitialDirectory(in defaults: UserDefaults = .standard) -> Bool {
+        !busy && inventory == nil && defaults.data(forKey: Self.bookmark) == nil
+    }
+
     // 另一个窗口可能在确认框打开期间切换下载目录、分集或更新方案。
     struct Confirmation: Equatable {
         let revision: UUID
@@ -329,6 +334,7 @@ struct DownloadManagerView: View {
             case .failure(let error): manager.failure = error.localizedDescription
             }
         }
+        .fileDialogDefaultDirectory(manager.canSetInitialDirectory() ? localRoot : manager.inventory?.root)
         .confirmationDialog("校验并替换所选资源中缺失或不同的文件？",
                             isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
                             titleVisibility: .visible, presenting: pending) { confirmation in

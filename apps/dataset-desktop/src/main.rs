@@ -101,6 +101,10 @@ fn main() {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move { updater::check_update(app, true).await });
             }
+            #[cfg(target_os = "macos")]
+            "upgrade-native" => {
+                tauri::async_runtime::spawn(updater::native::upgrade(app.clone()));
+            }
             "reload" => reload(app),
             #[cfg(not(target_os = "macos"))]
             "about" => show_about(app),
@@ -159,6 +163,11 @@ fn main() {
             ));
 
             app.manage(updater::UpdateState::new(config_dir.clone()));
+            #[cfg(target_os = "macos")]
+            app.manage(updater::native::Source {
+                downloader: downloader.clone(),
+                origin: server.url().trim_end_matches('/').to_owned(),
+            });
             let menu = build_menu(&handle)?;
             app.set_menu(menu)?;
             server.set_listener({
@@ -268,6 +277,27 @@ fn build_menu(handle: &AppHandle) -> Result<Menu<tauri::Wry>> {
         ],
     )?;
 
+    let file = Submenu::with_items(
+        handle,
+        "文件",
+        true,
+        &[
+            &download,
+            &check,
+            &PredefinedMenuItem::separator(handle)?,
+            &check_app,
+        ],
+    )?;
+    #[cfg(target_os = "macos")]
+    if updater::native::supported() {
+        file.append(&MenuItem::with_id(
+            handle,
+            "upgrade-native",
+            "升级到 macOS 原生版…",
+            true,
+            None::<&str>,
+        )?)?;
+    }
     #[cfg(target_os = "macos")]
     let menu = Menu::with_items(
         handle,
@@ -287,17 +317,7 @@ fn build_menu(handle: &AppHandle) -> Result<Menu<tauri::Wry>> {
                     &PredefinedMenuItem::quit(handle, Some(&format!("退出{name}")))?,
                 ],
             )?,
-            &Submenu::with_items(
-                handle,
-                "文件",
-                true,
-                &[
-                    &download,
-                    &check,
-                    &PredefinedMenuItem::separator(handle)?,
-                    &check_app,
-                ],
-            )?,
+            &file,
             &edit,
             &view,
             &Submenu::with_items(
@@ -315,22 +335,15 @@ fn build_menu(handle: &AppHandle) -> Result<Menu<tauri::Wry>> {
     )?;
 
     #[cfg(not(target_os = "macos"))]
+    file.append_items(&[
+        &PredefinedMenuItem::separator(handle)?,
+        &PredefinedMenuItem::quit(handle, Some(&format!("退出{name}")))?,
+    ])?;
+    #[cfg(not(target_os = "macos"))]
     let menu = Menu::with_items(
         handle,
         &[
-            &Submenu::with_items(
-                handle,
-                "文件",
-                true,
-                &[
-                    &download,
-                    &check,
-                    &PredefinedMenuItem::separator(handle)?,
-                    &check_app,
-                    &PredefinedMenuItem::separator(handle)?,
-                    &PredefinedMenuItem::quit(handle, Some(&format!("退出{name}")))?,
-                ],
-            )?,
+            &file,
             &edit,
             &view,
             &Submenu::with_items(

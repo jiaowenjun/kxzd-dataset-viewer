@@ -1251,3 +1251,17 @@ async fn adding_a_group_keeps_locally_verified_fonts_until_an_explicit_update() 
     assert_eq!(fs::read(d.default_dir.join(FONT_FILE)).unwrap(), font);
     assert!(source.ranges(FONT_FILE).is_empty());
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn migration_preserves_default_and_offline_selected_directories() {
+    let (d, home) = downloader(fixture("https://example.org"));
+    assert_eq!(d.migration_dir(), None);
+    let default = home.path().join("数据集");
+    fs::create_dir_all(&default).unwrap();
+    assert_eq!(d.migration_dir(), Some(default));
+    let offline = home.path().join("移动盘");
+    d.select(offline.clone());
+    assert_eq!(d.migration_dir(), Some(offline.clone()));
+    assert!(!offline.exists());
+}

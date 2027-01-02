@@ -429,6 +429,13 @@ impl Downloader {
             .unwrap_or_else(|| self.default_dir.clone())
     }
 
+    /// 显式选择（包括离线外置盘）、旧版指针和已使用的默认目录均可交接。
+    #[cfg(target_os = "macos")]
+    pub fn migration_dir(&self) -> Option<PathBuf> {
+        let selected = self.selected.lock().unwrap().clone();
+        selected.or_else(|| self.default_dir.is_dir().then(|| self.default_dir.clone()))
+    }
+
     fn inventory(&self, dir: &Path, manifest: &Manifest) -> local::Inventory {
         let fingerprint = local::fingerprint(dir, manifest);
         if let Some(cached) = self

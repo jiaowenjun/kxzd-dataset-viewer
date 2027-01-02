@@ -2,7 +2,14 @@
 
 kxzd-dataset-viewer 的版本历史。应用版本与数据版本相互独立：查看器按独立应用版本发布，数据集由 `dataset.lock.json` 单独锁定，因此每个版本同时注明所用的数据快照。
 
-安装包说明适用于所有版本：macOS 安装包面向 Apple Silicon（最低 macOS 13.3），ad-hoc 签名、未经 Apple 公证；Windows x64 NSIS 安装包未签名，首次运行可能出现 SmartScreen 提示。下载后请用随包 `SHA256SUMS` 核对摘要。安装包与各版本发布说明见 [GitHub Releases](https://github.com/jiaowenjun/kxzd-dataset-viewer/releases)（[Gitee 镜像](https://gitee.com/jiaowenjun/kxzd-dataset-viewer/releases)）。
+macOS 安装包面向 Apple Silicon（Tauri 最低 macOS 13.3，原生版最低 macOS 27.2），ad-hoc 签名、未经 Apple 公证；Windows x64 NSIS 安装包未签名，首次运行可能出现 SmartScreen 提示。下载后请用随包 `SHA256SUMS` 核对摘要。安装包与各版本发布说明见 [GitHub Releases](https://github.com/jiaowenjun/kxzd-dataset-viewer/releases)（[Gitee 镜像](https://gitee.com/jiaowenjun/kxzd-dataset-viewer/releases)）。
+
+## v0.2.3（2027-01-02）
+
+Tauri 过渡版与 macOS 原生版 1.0.0 均采用 ad-hoc 签名，未经 Apple 公证。原生版并排安装，若系统阻止首次启动，可继续使用 Tauri。数据快照沿用 `v0.0.8`。
+
+- Apple Silicon 设备在 macOS 27.2 及以上可从「文件」菜单选择「升级到 macOS 原生版…」。普通应用更新仍使用 Tauri 版，Windows 和较早的 macOS 继续使用原有更新渠道。
+- 切换后直接使用原目录中的分集和字体，恢复页码和缩放。首次授权默认只读，尚未设置下载目录时可同时授权在原目录下载和更新。未下载的页面可选择联网补缺。
 
 ## v0.2.2（2026-12-31）
 

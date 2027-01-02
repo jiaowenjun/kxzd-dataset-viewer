@@ -3,6 +3,8 @@ import base64
 import json
 import plistlib
 import struct
+import tarfile
+import tempfile
 import unittest
 import xml.etree.ElementTree as XML
 from pathlib import Path
@@ -71,6 +73,42 @@ class NativeReleaseTests(unittest.TestCase):
             data = (folder / slot["filename"]).read_bytes()
             self.assertEqual(data[:8], b"\x89PNG\r\n\x1a\n")
             self.assertEqual(struct.unpack(">II", data[16:24]), (dimension, dimension))
+
+    def test_migration_requires_a_compatible_app_and_separate_manifest(self):
+        info = dict(self.info, CFBundleShortVersionString="1.0.0", CFBundleVersion="7")
+        self.assertEqual(release.migration_version(info), "1.0.0")
+        for field, invalid in [("CFBundleShortVersionString", "1.0"), ("CFBundleVersion", "../other"),
+                               ("KXZDTauriMigration", 2)]:
+            with self.assertRaises(ValueError):
+                release.migration_version(dict(info, **{field: invalid}))
+        for prefix in ["http://example.org/", "https://user@example.org/", "https://example.org/test"]:
+            with self.assertRaises(ValueError):
+                release.validate_prefix(prefix)
+        url = "https://example.org/native/1.app.tar.gz"
+        manifest = release.migration_manifest("1.0.0", url, "test-signature")
+        self.assertEqual(manifest, {"version": "1.0.0", "platforms": {
+            "darwin-aarch64-native": {"url": url, "signature": "test-signature"}}})
+        public = (release.DESKTOP.parent / "updater.pubkey").read_text().strip()
+        self.assertEqual(len(release.key_id(public)), 8)
+
+    def test_migration_package_preserves_bundle_permissions_and_links(self):
+        with tempfile.TemporaryDirectory() as home:
+            app = Path(home) / release.APP
+            binary = app / "Contents/MacOS/KangxiDictionary"
+            binary.parent.mkdir(parents=True)
+            binary.write_bytes(b"sample")
+            binary.chmod(0o755)
+            (app / "Contents/Current").symlink_to("MacOS")
+            archive = Path(home) / "sample.app.tar.gz"
+            release.migration_archive(app, archive)
+            with tarfile.open(archive) as bundle:
+                self.assertEqual({item.name.split("/")[0] for item in bundle}, {release.APP})
+                self.assertEqual(bundle.getmember(release.APP + "/Contents/MacOS/KangxiDictionary").mode, 0o755)
+                link = bundle.getmember(release.APP + "/Contents/Current")
+                self.assertTrue(link.issym())
+                self.assertEqual(link.linkname, "MacOS")
+            with self.assertRaises(FileExistsError):
+                release.migration_archive(app, archive)
 
     def test_internal_disk_refused_before_any_output(self):
         with self.assertRaises(ValueError):
